@@ -1,7 +1,16 @@
 # Notes
 
-- NIP-73 for external IDs ("osm:node:123456"): https://github.com/nostr-protocol/nips/blob/744bce8fcae0aca07b936b6662db635c8b4253dd/73.md
-- NIP 68/92/94 for place photos and image metadata (add "i" tag for "osm:node:123456" to NIP-68)
-- Places NIP-XX draft PR: https://github.com/nostr-protocol/nips/pull/927
-- NPM package for generating multi-resolution geotags: https://sandwichfarm.github.io/nostr-geotags/#md:nostr-geotags
+- NIP-73 (External Content IDs) is the basis for the `i` tag mechanism, which our
+  place NIPs extend with an `osm:` scheme; NIP-73 itself does not define `osm:`.
+  https://github.com/nostr-protocol/nips/blob/master/73.md
+- Rejected alternative: add an `i` tag to NIP-68 (kind 20) picture events. Chosen: a
+  dedicated kind 360. NIP-68/92/94 remain background (92 `imeta` is load-bearing for
+  kind 360).
+- Places NIP-XX draft PR: https://github.com/nostr-protocol/nips/pull/927 —
+  closed/unmerged; useful as prior art / reviewer prehistory, do not cite as
+  precedent.
+- NPM package for generating multi-resolution geotags:
+  https://sandwichfarm.github.io/nostr-geotags/#md:nostr-geotags
 - AppleSauce docs for AI agents: https://applesauce.build/introduction/mcp-server.html
+- Live data (wss://nostr.kosmos.org, 2026-11-11): 149 kind 360 events, all
+  `i`=`osm:<type>:<id>`, none with a `k` tag, all with empty `.content`.
