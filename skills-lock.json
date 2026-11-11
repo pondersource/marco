@@ -1,23 +1,29 @@
 {
-  "version": 1,
+  "version": 2,
   "skills": {
     "ember-best-practices": {
       "source": "nullvoxpopuli/agent-skills",
       "sourceType": "github",
       "skillPath": "skills/ember-best-practices/SKILL.md",
-      "computedHash": "34e82668e2fa1e6b025ac8cf1015634484bf5d8fbc80e8aa642489d2df79498c"
+      "computedHash": ""
+    },
+    "nak": {
+      "source": "soapbox-pub/nostr-skills",
+      "sourceType": "github",
+      "skillPath": "skills/nak/SKILL.md",
+      "computedHash": "f6d950287b19871525c8112a435498f13372882b86d765de4bcadf69c3863aef"
     },
     "nostr": {
       "source": "soapbox-pub/nostr-skills",
       "sourceType": "github",
       "skillPath": "skills/nostr/SKILL.md",
-      "computedHash": "e1e6834c18d18a5deef4cd9555f6eee0fc0b968acf1c619253999eda76beab8e"
+      "computedHash": "c5f19912c0049c2e9eac116f48bd23dc15c16e7726cc11aa56799f3273685e8f"
     },
     "nostr-zap-integration": {
       "source": "accolver/skill-maker",
       "sourceType": "github",
       "skillPath": "nostr-zap-integration/SKILL.md",
-      "computedHash": "5c0c9a97fb74b6b620340bdc522fc3e813dae34a2af87cfda764733d2632229c"
+      "computedHash": "ee8b9d8fc7a4ec15787e7453d5ea5b1a899c0e6188999b4cf3713971f33abeb7"
     }
   }
 }
