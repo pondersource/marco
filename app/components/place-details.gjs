@@ -16,6 +16,15 @@ import Modal from './modal';
 import PhotoCarousel from './photo-carousel';
 import PhotoGallery from './photo-gallery';
 import PlacePaymentMethods from './place-payment-methods';
+import PlaceShareMenu from './place-share-menu';
+import {
+  canWebShare,
+  canCopyText,
+  hasPublicPlaceId,
+  buildShareText,
+  buildCoordsText,
+  toAbsoluteUrl,
+} from '../utils/share';
 
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
@@ -25,8 +34,11 @@ export default class PlaceDetails extends Component {
   @service nostrAuth;
   @service nostrData;
   @service mapUi;
+  @service toast;
+  @service router;
   @tracked isEditing = false;
   @tracked showLists = false;
+  @tracked showShareMenu = false;
   @tracked isPhotoUploadActive = false;
   @tracked isConnectingNostr = false;
   @tracked isGalleryOpen = false;
@@ -96,6 +108,21 @@ export default class PlaceDetails extends Component {
     return mapToStorageSchema(this.place);
   }
 
+  get marcoUrl() {
+    if (!hasPublicPlaceId(this.place)) return null;
+    return toAbsoluteUrl(this.router.urlFor('place', this.place));
+  }
+
+  get shareCoordsText() {
+    return buildCoordsText(this.place);
+  }
+
+  get showShareButton() {
+    if (this.isEditing) return false;
+    if (!this.marcoUrl && !this.shareCoordsText) return false;
+    return canWebShare() || canCopyText();
+  }
+
   get tags() {
     return this.place.osmTags || {};
   }
@@ -149,6 +176,47 @@ export default class PlaceDetails extends Component {
   @action
   closeLists() {
     this.showLists = false;
+  }
+
+  @action
+  async share(event) {
+    if (event) {
+      event.stopPropagation();
+    }
+
+    // No native share sheet (e.g. Firefox desktop, Chrome on Linux):
+    // fall back to the copy menu instead.
+    if (!canWebShare()) {
+      this.showShareMenu = !this.showShareMenu;
+      return;
+    }
+
+    const data = {
+      title: this.name,
+      text: buildShareText(this.place, this.name),
+    };
+    if (this.marcoUrl) {
+      data.url = this.marcoUrl;
+    }
+
+    if (navigator.canShare && !navigator.canShare(data)) {
+      this.showShareMenu = true;
+      return;
+    }
+
+    try {
+      await navigator.share(data);
+    } catch (e) {
+      // AbortError means the user dismissed the sheet; stay silent.
+      if (e?.name !== 'AbortError') {
+        this.toast.show('Could not share this place');
+      }
+    }
+  }
+
+  @action
+  closeShareMenu() {
+    this.showShareMenu = false;
   }
 
   @action
@@ -517,6 +585,29 @@ export default class PlaceDetails extends Component {
             />
           {{/if}}
         </div>
+
+        {{#if this.showShareButton}}
+          <div class="share-button-wrapper">
+            <button
+              type="button"
+              class="btn btn-outline"
+              aria-haspopup="menu"
+              aria-expanded={{if this.showShareMenu "true" "false"}}
+              {{on "click" this.share}}
+            >
+              <Icon @name="share" @color="var(--link-color)" />
+              Share
+            </button>
+
+            {{#if this.showShareMenu}}
+              <PlaceShareMenu
+                @url={{this.marcoUrl}}
+                @coordsText={{this.shareCoordsText}}
+                @onClose={{this.closeShareMenu}}
+              />
+            {{/if}}
+          </div>
+        {{/if}}
 
         {{#if this.isSaved}}
           <button
