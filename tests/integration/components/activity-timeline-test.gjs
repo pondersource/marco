@@ -16,7 +16,6 @@ module('Integration | Component | activity-timeline', function (hooks) {
     this.sourceMode = 'home';
     this.onSetSourceMode = () => {};
     this.isLoadingMore = false;
-    this.onLoadMore = () => {};
   });
 
   test('it renders a loading state', async function (assert) {
@@ -33,7 +32,7 @@ module('Integration | Component | activity-timeline', function (hooks) {
           @onClose={{this.noop}}
           @onNostrConnected={{this.noop}}
           @isLoadingMore={{this.isLoadingMore}}
-          @onLoadMore={{this.onLoadMore}}
+          @onSentinelVisibility={{this.noop}}
         />
       </template>
     );
@@ -56,7 +55,7 @@ module('Integration | Component | activity-timeline', function (hooks) {
           @onClose={{this.noop}}
           @onNostrConnected={{this.noop}}
           @isLoadingMore={{this.isLoadingMore}}
-          @onLoadMore={{this.onLoadMore}}
+          @onSentinelVisibility={{this.noop}}
         />
       </template>
     );
@@ -79,7 +78,7 @@ module('Integration | Component | activity-timeline', function (hooks) {
           @onClose={{this.noop}}
           @onNostrConnected={{this.noop}}
           @isLoadingMore={{this.isLoadingMore}}
-          @onLoadMore={{this.onLoadMore}}
+          @onSentinelVisibility={{this.noop}}
         />
       </template>
     );
@@ -105,7 +104,7 @@ module('Integration | Component | activity-timeline', function (hooks) {
           @onClose={{this.noop}}
           @onNostrConnected={{this.noop}}
           @isLoadingMore={{this.isLoadingMore}}
-          @onLoadMore={{this.onLoadMore}}
+          @onSentinelVisibility={{this.noop}}
         />
       </template>
     );
@@ -162,7 +161,7 @@ module('Integration | Component | activity-timeline', function (hooks) {
           @onClose={{this.noop}}
           @onNostrConnected={{this.noop}}
           @isLoadingMore={{this.isLoadingMore}}
-          @onLoadMore={{this.onLoadMore}}
+          @onSentinelVisibility={{this.noop}}
         />
       </template>
     );
@@ -193,7 +192,7 @@ module('Integration | Component | activity-timeline', function (hooks) {
           @onClose={{this.noop}}
           @onNostrConnected={{this.noop}}
           @isLoadingMore={{this.isLoadingMore}}
-          @onLoadMore={{this.onLoadMore}}
+          @onSentinelVisibility={{this.noop}}
         />
       </template>
     );
@@ -216,7 +215,7 @@ module('Integration | Component | activity-timeline', function (hooks) {
           @onClose={{this.noop}}
           @onNostrConnected={{this.noop}}
           @isLoadingMore={{this.isLoadingMore}}
-          @onLoadMore={{this.onLoadMore}}
+          @onSentinelVisibility={{this.noop}}
         />
       </template>
     );
@@ -247,7 +246,7 @@ module('Integration | Component | activity-timeline', function (hooks) {
           @onClose={{this.noop}}
           @onNostrConnected={{this.noop}}
           @isLoadingMore={{this.isLoadingMore}}
-          @onLoadMore={{this.onLoadMore}}
+          @onSentinelVisibility={{this.noop}}
         />
       </template>
     );
@@ -294,7 +293,7 @@ module('Integration | Component | activity-timeline', function (hooks) {
           @onClose={{this.noop}}
           @onNostrConnected={{this.noop}}
           @isLoadingMore={{this.isLoadingMore}}
-          @onLoadMore={{this.onLoadMore}}
+          @onSentinelVisibility={{this.noop}}
         />
       </template>
     );
@@ -320,7 +319,7 @@ module('Integration | Component | activity-timeline', function (hooks) {
           @onClose={{this.noop}}
           @onNostrConnected={{this.noop}}
           @isLoadingMore={{this.isLoadingMore}}
-          @onLoadMore={{this.onLoadMore}}
+          @onSentinelVisibility={{this.noop}}
         />
       </template>
     );
@@ -362,7 +361,7 @@ module('Integration | Component | activity-timeline', function (hooks) {
           @onClose={{this.noop}}
           @onNostrConnected={{this.noop}}
           @isLoadingMore={{this.isLoadingMore}}
-          @onLoadMore={{this.onLoadMore}}
+          @onSentinelVisibility={{this.noop}}
         />
       </template>
     );
@@ -404,7 +403,7 @@ module('Integration | Component | activity-timeline', function (hooks) {
           @onClose={{this.noop}}
           @onNostrConnected={{this.noop}}
           @isLoadingMore={{this.isLoadingMore}}
-          @onLoadMore={{this.onLoadMore}}
+          @onSentinelVisibility={{this.noop}}
         />
       </template>
     );

@@ -88,7 +88,10 @@ export default class ActivityTimelineComponent extends Component {
                 <ActivityPhotoItem @item={{item}} @onSelect={{@onSelect}} />
               {{/if}}
             {{/each}}
-            <li class="activity-load-more" {{observeIntersection @onLoadMore}}>
+            <li
+              class="activity-load-more"
+              {{observeIntersection @onSentinelVisibility (not @hasMore)}}
+            >
               {{#if @isLoadingMore}}
                 <div class="activity-load-more-spinner">
                   <Icon @name="loading-ring" @size={{24}} @color="#898989" />

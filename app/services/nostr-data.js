@@ -1,7 +1,17 @@
 import Service, { service } from '@ember/service';
 import { action } from '@ember/object';
 import { tracked } from '@glimmer/tracking';
-import { EMPTY, from, timeout, filter, connect, take, takeUntil } from 'rxjs';
+import {
+  EMPTY,
+  from,
+  timeout,
+  filter,
+  connect,
+  take,
+  takeUntil,
+  defer,
+  of,
+} from 'rxjs';
 import { EventStore } from 'applesauce-core/event-store';
 import { ProfileModel } from 'applesauce-core/models/profile';
 import { MailboxesModel } from 'applesauce-core/models/mailboxes';
@@ -80,6 +90,11 @@ export default class NostrDataService extends Service {
   // loadProfile, resolved in the ContactsModel callback.
   _contactsResolver = null;
   _contactsPromise = null;
+  // True once the kind 3 contacts event has actually been loaded. ContactsModel
+  // emits an empty array *before* the event arrives, so a truthy
+  // `_contactPubkeys` (e.g. an empty Set) does not mean contacts are ready.
+  _contactsLoaded = false;
+  _contactsLoadedCallbacks = new Set();
 
   // Session-only reveal toggle for untrusted content. Not persisted.
   @tracked showUntrustedContent = false;
@@ -130,6 +145,11 @@ export default class NostrDataService extends Service {
         if (!this.cache) return EMPTY;
         return from(this.cache.query(filters));
       },
+      // Ask the user's own relays for missing metadata (profiles, relay lists,
+      // etc.) before falling back to the public directory relays. Without this,
+      // events that only exist on the user's relays (e.g. a sender's kind 0
+      // profile) are never resolved.
+      extraRelays: defer(() => of(this.activeReadRelays)),
       lookupRelays: DIRECTORY_RELAYS,
     });
 
@@ -1038,6 +1058,7 @@ export default class NostrDataService extends Service {
     this.mailboxes = null;
     this.contacts = null;
     this._contactPubkeys = null;
+    this._contactsLoaded = false;
     this.blossomServers = [];
 
     // Create a deferred that resolves when contacts are first loaded
@@ -1066,9 +1087,23 @@ export default class NostrDataService extends Service {
       .subscribe((contacts) => {
         this.contacts = contacts;
         this._contactPubkeys = new Set(contacts.map((c) => c.pubkey));
-        // Resolve the deferred so callers awaiting whenContactsLoaded proceed.
-        this._contactsResolver?.();
-        this._contactsResolver = null;
+
+        // ContactsModel emits an empty array before the kind 3 event is loaded,
+        // so only resolve "contacts loaded" once the event is actually present.
+        if (!this._contactsLoaded && this.store.getReplaceable(3, pubkey)) {
+          this._contactsLoaded = true;
+          // Resolve the deferred so callers awaiting whenContactsLoaded proceed.
+          this._contactsResolver?.();
+          this._contactsResolver = null;
+          for (const callback of this._contactsLoadedCallbacks) {
+            try {
+              callback();
+            } catch (e) {
+              console.debug('[nostr-data] contacts-loaded callback failed', e);
+            }
+          }
+        }
+
         this._updatePlacePhotos();
         // Re-trigger activity photo load now that contacts are available.
         // If no activity load has been requested yet, _activityPhotosSince
@@ -1145,20 +1180,38 @@ export default class NostrDataService extends Service {
   }
 
   /**
-   * Returns a promise that resolves when contacts are first loaded, or
-   * immediately if already loaded. Times out after 5s so callers don't hang
-   * forever if contacts never arrive.
+   * Returns a promise that resolves once the user's contacts (kind 3) have
+   * actually loaded, or after `timeout` ms if they never arrive. Note that
+   * `ContactsModel` emits an empty array before the event is loaded, so this
+   * deliberately does not resolve based on `_contactPubkeys` alone.
    *
    * @param {number} [timeout=5000] Timeout in milliseconds
-   * @returns {Promise<void>}
+   * @returns {Promise<boolean>} True if contacts loaded, false on timeout
    */
   whenContactsLoaded(timeout = 5000) {
-    if (this._contactPubkeys) return Promise.resolve();
-    if (!this._contactsPromise) return Promise.resolve();
+    if (this._contactsLoaded) return Promise.resolve(true);
+    if (!this._contactsPromise) return Promise.resolve(false);
     return Promise.race([
-      this._contactsPromise,
-      new Promise((resolve) => setTimeout(resolve, timeout)),
+      this._contactsPromise.then(() => true),
+      new Promise((resolve) => setTimeout(() => resolve(false), timeout)),
     ]);
+  }
+
+  /**
+   * Registers a callback that fires once the user's contacts have loaded (or
+   * immediately if they already have). Useful for re-fetching data that
+   * depends on the follow list. Returns an unsubscribe function.
+   *
+   * @param {() => void} callback
+   * @returns {() => void}
+   */
+  onContactsLoaded(callback) {
+    if (this._contactsLoaded) {
+      callback();
+      return () => {};
+    }
+    this._contactsLoadedCallbacks.add(callback);
+    return () => this._contactsLoadedCallbacks.delete(callback);
   }
 
   get userDisplayName() {
@@ -1314,6 +1367,7 @@ export default class NostrDataService extends Service {
       this._contactsSub.unsubscribe();
       this._contactsSub = null;
       this._contactPubkeys = null;
+      this._contactsLoaded = false;
     }
     if (this._blossomSub) {
       this._blossomSub.unsubscribe();
@@ -1344,6 +1398,7 @@ export default class NostrDataService extends Service {
     this._cleanupSubscriptions();
     this._clearProfileSubs();
     this._attemptedProfilePubkeys.clear();
+    this._contactsLoadedCallbacks.clear();
 
     if (this._deletionsSub) {
       this._deletionsSub.unsubscribe();

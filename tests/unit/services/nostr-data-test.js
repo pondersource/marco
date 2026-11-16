@@ -257,6 +257,62 @@ module('Unit | Service | nostr-data | contacts', function (hooks) {
     assert.true(true, 'resolved without hanging');
   });
 
+  test('whenContactsLoaded does not resolve on an empty ContactsModel emission', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+    const pubkey = makePubkey(1);
+
+    // loadProfile subscribes to ContactsModel, which emits an empty array
+    // *before* the kind 3 event exists. That must not count as "loaded".
+    await service.loadProfile(pubkey);
+    await new Promise((r) => setTimeout(r, 50));
+
+    assert.false(service._contactsLoaded, 'not marked as loaded');
+    assert.strictEqual(
+      service._contactPubkeys?.size ?? 0,
+      0,
+      'no contact pubkeys yet'
+    );
+
+    const loaded = await service.whenContactsLoaded(150);
+    assert.false(loaded, 'times out without contacts');
+  });
+
+  test('onContactsLoaded fires once the kind 3 event loads', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+    const pubkey = makePubkey(1);
+    const contactA = makePubkey(2);
+
+    await service.loadProfile(pubkey);
+
+    let fired = 0;
+    const unsubscribe = service.onContactsLoaded(() => {
+      fired++;
+    });
+    assert.strictEqual(fired, 0, 'not fired before contacts load');
+
+    service.store.add(makeContactsEvent(pubkey, [contactA]));
+    await new Promise((r) => setTimeout(r, 50));
+
+    assert.strictEqual(fired, 1, 'fired after contacts load');
+    unsubscribe();
+  });
+
+  test('onContactsLoaded fires immediately when contacts already loaded', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+    const pubkey = makePubkey(1);
+    const contactA = makePubkey(2);
+
+    service.store.add(makeContactsEvent(pubkey, [contactA]));
+    await service.loadProfile(pubkey);
+    await new Promise((r) => setTimeout(r, 50));
+
+    let fired = 0;
+    service.onContactsLoaded(() => {
+      fired++;
+    });
+    assert.strictEqual(fired, 1, 'fired synchronously');
+  });
+
   test('kind 3 events are persisted to IDB cache', async function (assert) {
     const service = this.owner.lookup('service:nostr-data');
 

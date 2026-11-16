@@ -9,7 +9,8 @@ import ActivityTimeline from '#components/activity-timeline';
       @sourceMode={{@controller.sourceMode}}
       @onSetSourceMode={{@controller.setSourceMode}}
       @isLoadingMore={{@controller.isLoadingMore}}
-      @onLoadMore={{@controller.loadMore}}
+      @hasMore={{@controller.hasMore}}
+      @onSentinelVisibility={{@controller.onSentinelVisibility}}
       @scrollTop={{@controller.scrollTop}}
       @onSelect={{@controller.selectItem}}
       @onBack={{@controller.backToMenu}}
