@@ -23,7 +23,7 @@ Additional tags MAY be included by clients but are not defined by this specifica
 
 This NIP reuses and builds upon existing Nostr tag conventions:
 
-- `i` tag: see [NIP-73](73.md) (External Content IDs). This NIP defines the `osm:<type>:<id>` scheme, extending NIP-73's external content ids; it is proposed for inclusion in NIP-73.
+- `i` tag: see [NIP-73](73.md) (External Content IDs), whose `osm:<type>:<id>` scheme this NIP uses.
 - `g` tag: first defined in [NIP-52](52.md) (calendar events) and reused by [NIP-99](99.md) (classified listings) and [NIP-CC](CC.md) (geocaching).
 
 Where conflicts arise, this NIP specifies the behavior for review events.
@@ -36,7 +36,7 @@ Kind 30360 is an addressable event and MUST include a `d` tag. The `d` value MUS
 
 #### `i` — Entity Identifier
 
-Identifies the reviewed place using an external content identifier (see [NIP-73](73.md)). This NIP defines the `osm:<type>:<id>` scheme, extending NIP-73's external content ids; it is proposed for inclusion in NIP-73. OpenStreetMap data is the default:
+Identifies the reviewed place using an external content identifier (see [NIP-73](73.md)), whose `osm:<type>:<id>` scheme this NIP uses. OpenStreetMap data is the default:
 
 ```json
 ["i", "osm:<type>:<id>"]
