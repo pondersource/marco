@@ -24,7 +24,7 @@ This NIP reuses existing Nostr tags to link media (image or video, per the `m` t
 
 #### 1. `i` — Entity Identifier
 
-Identifies the exact place using an external content identifier (see [NIP-73](73.md)). This NIP defines the `osm:<type>:<id>` scheme, extending NIP-73's external content ids; it is proposed for inclusion in NIP-73. OpenStreetMap data is the default:
+Identifies the exact place using an external content identifier (see [NIP-73](73.md)), whose `osm:<type>:<id>` scheme this NIP uses. OpenStreetMap data is the default:
 
 ```json
 ["i", "osm:node:123456"]
@@ -164,7 +164,7 @@ NIP-68 is designed for general-purpose social feeds (like Instagram). Place medi
 
 ### External Content Identifier (`osm:`)
 
-This NIP extends NIP-73 with the `osm:<type>:<id>` scheme, which is proposed for inclusion in NIP-73; the scheme may evolve with upstream registration. OSM identifiers reference a live database: elements may be moved, retyped, or deleted, so a referenced element can change or disappear. This is why the `g` geohash is also required — it keeps media discoverable and placeable even if the identifier later becomes stale.
+The `osm:<type>:<id>` scheme is defined by [NIP-73](73.md) (External Content IDs). OSM identifiers reference a live database: elements may be moved, retyped, or deleted, so a referenced element can change or disappear. This is why the `g` geohash is also required — it keeps media discoverable and placeable even if the identifier later becomes stale.
 
 ### Separation from Place Reviews
 
