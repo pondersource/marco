@@ -581,6 +581,7 @@ export default class PlaceDetails extends Component {
             <PlaceListsManager
               @place={{this.saveablePlace}}
               @onClose={{this.closeLists}}
+              @onEdit={{this.startEditing}}
               @isSaved={{this.isSaved}}
             />
           {{/if}}
@@ -607,19 +608,6 @@ export default class PlaceDetails extends Component {
               />
             {{/if}}
           </div>
-        {{/if}}
-
-        {{#if this.isSaved}}
-          <button
-            type="button"
-            class="btn btn-outline"
-            title="Edit"
-            disabled={{this.isEditing}}
-            {{on "click" this.startEditing}}
-          >
-            <Icon @name="edit" @color="var(--link-color)" />
-            Edit
-          </button>
         {{/if}}
       </div>
 

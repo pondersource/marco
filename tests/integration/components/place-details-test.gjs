@@ -723,7 +723,8 @@ module('Integration | Component | place-details', function (hooks) {
 
     assert.dom('.share-button-wrapper').exists();
 
-    await click('button[title="Edit"]');
+    await click('.save-button-wrapper button');
+    await click('.place-lists-manager .edit-item');
 
     assert.dom('.share-button-wrapper').doesNotExist();
   });
@@ -758,5 +759,51 @@ module('Integration | Component | place-details', function (hooks) {
     assert.dom('.place-share-menu').exists();
     assert.dom('.place-share-menu').includesText('Copy link');
     assert.dom('.place-share-menu').includesText('Copy coordinates');
+  });
+
+  test('it opens the edit form from the saved-place dropdown', async function (assert) {
+    class SavedStorage extends Service {
+      lists = [];
+      isPlaceSaved() {
+        return true;
+      }
+    }
+    this.owner.register('service:storage', SavedStorage);
+
+    const place = {
+      id: 'saved-1',
+      title: 'Saved Spot',
+      lat: 40,
+      lon: 40,
+      createdAt: '2023-01-01',
+    };
+
+    await render(<template><PlaceDetails @place={{place}} /></template>);
+
+    assert.dom('.place-lists-manager').doesNotExist();
+    assert.dom('.edit-form').doesNotExist();
+
+    await click('.save-button-wrapper button');
+
+    assert.dom('.place-lists-manager .edit-item').exists();
+    assert
+      .dom('.place-lists-manager .edit-item')
+      .includesText('Edit saved place');
+
+    await click('.place-lists-manager .edit-item');
+
+    assert.dom('.place-lists-manager').doesNotExist();
+    assert.dom('.edit-form').exists();
+  });
+
+  test('it does not offer the edit item for an unsaved place', async function (assert) {
+    const place = { title: 'New Spot', lat: 41, lon: 41 };
+
+    await render(<template><PlaceDetails @place={{place}} /></template>);
+
+    await click('.save-button-wrapper button');
+
+    assert.dom('.place-lists-manager').exists();
+    assert.dom('.place-lists-manager .edit-item').doesNotExist();
   });
 });

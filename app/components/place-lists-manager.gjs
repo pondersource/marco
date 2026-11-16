@@ -6,6 +6,7 @@ import { on } from '@ember/modifier';
 import { fn } from '@ember/helper';
 import { htmlSafe } from '@ember/template';
 import onClickOutside from '../modifiers/on-click-outside';
+import Icon from './icon';
 
 export default class PlaceListsManager extends Component {
   @service storage;
@@ -94,6 +95,12 @@ export default class PlaceListsManager extends Component {
     }
   }
 
+  @action
+  editPlace() {
+    this.args.onClose?.();
+    this.args.onEdit?.();
+  }
+
   <template>
     <div class="place-lists-manager" {{onClickOutside @onClose}}>
       <div class="list-item master-toggle">
@@ -130,6 +137,14 @@ export default class PlaceListsManager extends Component {
           </div>
         {{/each}}
       </div>
+
+      {{#if this.isSaved}}
+        <div class="divider"></div>
+        <button type="button" class="edit-item" {{on "click" this.editPlace}}>
+          <Icon @name="edit" />
+          <span class="list-name">Edit saved place</span>
+        </button>
+      {{/if}}
     </div>
   </template>
 }
