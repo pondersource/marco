@@ -31,6 +31,10 @@ const RECEIPT_ID_1 = '5'.repeat(64);
 const RECEIPT_ID_2 = '6'.repeat(64);
 const ZAP_REQ_ID = '7'.repeat(64);
 
+// Structurally valid 128-char hex signature required by v7's `isEvent()` /
+// `isValidZapRequest()`; the value is not actually verified (fakeVerifyEvent).
+const SIGNATURE = 'f'.repeat(128);
+
 const BOLT11_INVOICE =
   'lnbc20u1p3y0x3hpp5743k2g0fsqqxj7n8qzuhns5gmkk4djeejk3wkp64ppevgekvc0jsdqcve5kzar2v9nr5gpqd4hkuetesp5ez2g297jduwc20t6lmqlsg3man0vf2jfd8ar9fh8fhn2g8yttfkqxqy9gcqcqzys9qrsgqrzjqtx3k77yrrav9hye7zar2rtqlfkytl094dsp0ms5majzth6gt7ca6uhdkxl983uywgqqqqlgqqqvx5qqjqrzjqd98kxkpyw0l9tyy8r8q57k7zpy9zjmh6sez752wj6gcumqnj3yxzhdsmg6qq56utgqqqqqqqqqqqeqqjq7jd56882gtxhrjm03c93aacyfy306m4fq0tskf83c0nmet8zc2lxyyg3saz8x6vwcp26xnrlagf9semau3qm2glysp7sv95693fphvsp54l567';
 
@@ -45,10 +49,10 @@ function makeZapReceiptEvent(opts = {}) {
     content: opts.message || '',
     id: ZAP_REQ_ID,
     created_at: 10000,
-    sig: 'fake',
+    sig: SIGNATURE,
     tags: [
       ['p', recipient],
-      ['relays', ['wss://relay.example.com']],
+      ['relays', 'wss://relay.example.com'],
     ],
   });
 
@@ -133,7 +137,12 @@ class MockNostrDataService extends Service {
   loadMyContributions() {}
   loadProfile() {}
   whenContactsLoaded() {
-    return Promise.resolve();
+    return Promise.resolve(true);
+  }
+
+  onContactsLoaded(callback) {
+    callback();
+    return () => {};
   }
 
   async fetchActivityPhotos() {
@@ -146,6 +155,10 @@ class MockNostrDataService extends Service {
 
   getProfile(pubkey) {
     return this.profiles[pubkey];
+  }
+
+  getEventRelays() {
+    return [];
   }
 
   async loadIncomingZaps() {}
@@ -292,6 +305,71 @@ module('Unit | Service | activity', function (hooks) {
     );
   });
 
+  test('load re-fetches the initial window when contacts arrive late', async function (assert) {
+    const service = this.owner.lookup('service:activity');
+    service.nostrData.whenContactsLoaded = () => Promise.resolve(false);
+    let contactsCallback = null;
+    service.nostrData.onContactsLoaded = (callback) => {
+      contactsCallback = callback;
+      return () => {};
+    };
+    service._fetchWithBackoff = async () => {};
+
+    await service.load(USER_PUBKEY);
+
+    assert.ok(contactsCallback, 'registered a contacts-loaded callback');
+
+    let refetched = 0;
+    service._refetchInitialWindow = async () => {
+      refetched++;
+    };
+    contactsCallback();
+    assert.strictEqual(refetched, 1, 're-fetched after contacts load');
+  });
+
+  test('_refetchInitialWindow re-fetches just the initial window', async function (assert) {
+    const service = this.owner.lookup('service:activity');
+    service._userPubkey = USER_PUBKEY;
+    service._initialSince = 1000;
+
+    let calls = 0;
+    service._fetchAndProcessWindow = async (since) => {
+      calls++;
+      assert.strictEqual(since, 1000, 'fetches from the initial window');
+    };
+
+    await service._refetchInitialWindow();
+    assert.strictEqual(calls, 1, 're-fetched once');
+  });
+
+  test('_refetchInitialWindow does nothing without a connected user', async function (assert) {
+    const service = this.owner.lookup('service:activity');
+    service._userPubkey = null;
+    service._initialSince = 1000;
+
+    let calls = 0;
+    service._fetchAndProcessWindow = async () => {
+      calls++;
+    };
+
+    await service._refetchInitialWindow();
+    assert.strictEqual(calls, 0, 'no fetch without a user');
+  });
+
+  test('_processZapEventsIntoTimeline does not duplicate entries on re-fetch', function (assert) {
+    const service = this.owner.lookup('service:activity');
+    service._userPubkey = USER_PUBKEY;
+    service.nostrData.store.add(
+      makePhotoEvent({ id: PHOTO_EVENT_ID_1, placeIdentifier: 'osm:node:1' })
+    );
+
+    const receipt = makeZapReceiptEvent({ zappedEventId: PHOTO_EVENT_ID_1 });
+    service._processZapEventsIntoTimeline([receipt]);
+    service._processZapEventsIntoTimeline([receipt]);
+
+    assert.strictEqual(service.items.length, 1, 'zap not duplicated');
+  });
+
   test('_resolveSender applies profile when available', function (assert) {
     const service = this.owner.lookup('service:activity');
     service.nostrData.profiles[SENDER_PUBKEY] = {
@@ -305,6 +383,30 @@ module('Unit | Service | activity', function (hooks) {
     assert.strictEqual(entry.senderName, 'Alice');
     assert.strictEqual(entry.senderAvatar, 'https://x.com/avatar.jpg');
     assert.false(entry.senderProfileLoading);
+  });
+
+  test('_resolveSender adds content relay hints for the sender profile', function (assert) {
+    const service = this.owner.lookup('service:activity');
+    service.nostrData.getEventRelays = () => ['wss://relay.example'];
+    let captured;
+    service.nostrData.store.model = (_constructor, pointer) => {
+      captured = pointer;
+      return {
+        subscribe() {
+          return { unsubscribe() {} };
+        },
+      };
+    };
+
+    const entry = parseZapReceipt(makeZapReceiptEvent(), USER_PUBKEY);
+    entry.photo = { eventId: PHOTO_EVENT_ID_1 };
+    service._resolveSender(entry);
+
+    assert.deepEqual(
+      captured,
+      { pubkey: SENDER_PUBKEY, relays: ['wss://relay.example'] },
+      'relay hint passed to ProfileModel'
+    );
   });
 
   test('retryUnresolvedProfiles refreshes only unresolved sender pubkeys', async function (assert) {
@@ -844,6 +946,123 @@ module('Unit | Service | activity', function (hooks) {
     // Second 60-day window: batchSince = MIN_SINCE - 30d (< MIN_SINCE, clamped to MIN_SINCE for final fetch)
     assert.strictEqual(callCount, 2, 'one normal + one clamped final fetch');
     assert.false(service.isLoadingMore, 'isLoadingMore reset after exhaustion');
+    assert.false(service.hasMore, 'no more once the minimum window is reached');
+  });
+
+  test('loadMore does nothing when hasMore is false', async function (assert) {
+    const service = this.owner.lookup('service:activity');
+    service._userPubkey = USER_PUBKEY;
+    service._since = Math.floor(Date.now() / 1000);
+    service.items = [{ createdAt: 1 }];
+    service.hasMore = false;
+
+    let called = false;
+    service.nostrData.fetchActivityPhotos = async () => {
+      called = true;
+      return { cacheEvents: [], networkEvents: Promise.resolve([]) };
+    };
+
+    await service.loadMore();
+
+    assert.false(called, 'no fetch when there is nothing older to load');
+  });
+
+  test('_fetchWithBackoff keeps hasMore true when a window returns events', async function (assert) {
+    const service = this.owner.lookup('service:activity');
+    service._userPubkey = USER_PUBKEY;
+    service._sourceMode = 'explore';
+    service._since = Math.floor(Date.now() / 1000);
+
+    service.nostrData.fetchActivityPhotos = async () => ({
+      cacheEvents: [],
+      networkEvents: Promise.resolve([
+        makePhotoEvent({
+          id: 'hm'.padEnd(64, '0'),
+          author: 'z'.repeat(64),
+          placeIdentifier: 'osm:node:300',
+        }),
+      ]),
+    });
+    service.nostrData.isTrustedEvent = () => true;
+
+    const now = Math.floor(Date.now() / 1000);
+    await service._fetchWithBackoff(now - 1000, now);
+
+    assert.true(service.hasMore, 'older windows may still exist');
+  });
+
+  test('setSentinelVisible auto-loads pages while the sentinel is visible', async function (assert) {
+    const service = this.owner.lookup('service:activity');
+    service._since = Math.floor(Date.now() / 1000);
+    service.items = [{ createdAt: 1 }];
+    service.hasMore = true;
+
+    let pages = 0;
+    service.loadMore = async () => {
+      pages++;
+      service.items = [...service.items, { createdAt: 1 }];
+      if (pages >= 3) service.hasMore = false;
+    };
+
+    service.setSentinelVisible(true);
+    await new Promise((r) => setTimeout(r, 0));
+
+    assert.strictEqual(pages, 3, 'kept loading until hasMore became false');
+  });
+
+  test('setSentinelVisible stops auto-loading when the sentinel leaves view', async function (assert) {
+    const service = this.owner.lookup('service:activity');
+    service._since = Math.floor(Date.now() / 1000);
+    service.items = [{ createdAt: 1 }];
+    service.hasMore = true;
+
+    let pages = 0;
+    service.loadMore = async () => {
+      pages++;
+      service.items = [...service.items, { createdAt: 1 }];
+      service.setSentinelVisible(false);
+    };
+
+    service.setSentinelVisible(true);
+    await new Promise((r) => setTimeout(r, 0));
+
+    assert.strictEqual(pages, 1, 'stopped once the sentinel left view');
+  });
+
+  test('_autoLoadWhileVisible stops when a page adds nothing', async function (assert) {
+    const service = this.owner.lookup('service:activity');
+    service.items = [{ createdAt: 1 }];
+    service.hasMore = true;
+
+    let pages = 0;
+    service.loadMore = async () => {
+      pages++;
+    };
+
+    service.setSentinelVisible(true);
+    await new Promise((r) => setTimeout(r, 0));
+
+    assert.strictEqual(pages, 1, 'no infinite loop without progress');
+  });
+
+  test('_fetchWithBackoff aborts when the feed epoch changes mid-fetch', async function (assert) {
+    const service = this.owner.lookup('service:activity');
+    const now = Math.floor(Date.now() / 1000);
+    service._since = now;
+    const epoch = service._epoch;
+
+    let calls = 0;
+    service.nostrData.fetchActivityPhotos = async () => {
+      calls++;
+      // Simulate a mode switch / reset while the request is in flight.
+      service._epoch += 1;
+      return { cacheEvents: [], networkEvents: Promise.resolve([]) };
+    };
+
+    await service._fetchWithBackoff(now - 1000, now, epoch);
+
+    assert.strictEqual(calls, 1, 'stopped after the first stale window');
+    assert.strictEqual(service._since, now, '_since not clobbered');
   });
 
   test('loadMore guard prevents concurrent calls', async function (assert) {

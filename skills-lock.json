@@ -1,6 +1,13 @@
 {
   "version": 2,
   "skills": {
+    "applesauce": {
+      "source": "applesauce.build",
+      "sourceUrl": "https://applesauce.build",
+      "sourceType": "well-known",
+      "computedHash": "70452afb7d69b7541239f394d1cde2b5f33edae64d6288d4dff9b38eea32229d",
+      "wellKnownDigest": "sha256:6364e567a5da832fea606eb87d636f51440eae67df368a5a00dea8072a90d1a0"
+    },
     "ember-best-practices": {
       "source": "nullvoxpopuli/agent-skills",
       "sourceType": "github",

@@ -37,14 +37,18 @@ export default class ActivityController extends Controller {
     return this.activity.isLoadingMore;
   }
 
+  get hasMore() {
+    return this.activity.hasMore;
+  }
+
   @action
   setSourceMode(mode) {
     this.activity.setSourceMode(mode);
   }
 
   @action
-  loadMore() {
-    this.activity.loadMore();
+  onSentinelVisibility(visible) {
+    this.activity.setSentinelVisible(visible);
   }
 
   @action
