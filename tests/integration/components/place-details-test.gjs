@@ -7,6 +7,47 @@ import PlaceDetails from 'marco/components/place-details';
 module('Integration | Component | place-details', function (hooks) {
   setupRenderingTest(hooks);
 
+  let copiedText = null;
+  let originalClipboard;
+  let originalIsSecureContext;
+
+  function restoreProperty(target, key, descriptor) {
+    if (descriptor) {
+      Object.defineProperty(target, key, descriptor);
+    } else {
+      delete target[key];
+    }
+  }
+
+  // Opt-in stub so the Share fallback menu renders its copy items in tests.
+  function enableClipboard() {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (text) => {
+          copiedText = text;
+        },
+      },
+    });
+    Object.defineProperty(window, 'isSecureContext', {
+      configurable: true,
+      value: true,
+    });
+  }
+
+  // Simulate a non-secure origin without the async Clipboard API, to exercise
+  // the legacy execCommand copy fallback.
+  function disableClipboard() {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: undefined,
+    });
+    Object.defineProperty(window, 'isSecureContext', {
+      configurable: true,
+      value: false,
+    });
+  }
+
   class StorageService extends Service {
     lists = [
       { id: 'to-go', title: 'Want to go', color: '#2e9e4f' },
@@ -37,11 +78,26 @@ module('Integration | Component | place-details', function (hooks) {
   hooks.beforeEach(function () {
     this.owner.register('service:storage', StorageService);
 
+    copiedText = null;
+    originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    originalIsSecureContext = Object.getOwnPropertyDescriptor(
+      window,
+      'isSecureContext'
+    );
+
     // Mock Router for all tests
     class MockRouter extends Service {
       transitionTo() {}
+      urlFor(routeName, model) {
+        return `/place/osm:${model.osmType}:${model.osmId}`;
+      }
     }
     this.owner.register('service:router', MockRouter);
+  });
+
+  hooks.afterEach(function () {
+    restoreProperty(navigator, 'clipboard', originalClipboard);
+    restoreProperty(window, 'isSecureContext', originalIsSecureContext);
   });
 
   test('it formats coordinates correctly', async function (assert) {
@@ -87,7 +143,7 @@ module('Integration | Component | place-details', function (hooks) {
 
     // Find the Save button
     // It's the first button in .actions
-    const saveBtn = this.element.querySelector('.actions button');
+    const saveBtn = this.element.querySelector('.save-button-wrapper button');
     await click(saveBtn);
 
     // Manager should be visible now
@@ -127,7 +183,7 @@ module('Integration | Component | place-details', function (hooks) {
     await render(<template><PlaceDetails @place={{place}} /></template>);
 
     // Open manager
-    await click('.actions button');
+    await click('.save-button-wrapper button');
 
     // Find master "Saved" toggle
     const masterToggle = this.element.querySelector(
@@ -170,7 +226,7 @@ module('Integration | Component | place-details', function (hooks) {
     await render(<template><PlaceDetails @place={{place}} /></template>);
 
     // Open manager
-    await click('.actions button');
+    await click('.save-button-wrapper button');
 
     // Find master "Saved" toggle
     const masterToggle = this.element.querySelector(
@@ -217,7 +273,7 @@ module('Integration | Component | place-details', function (hooks) {
     await render(<template><PlaceDetails @place={{place}} /></template>);
 
     // Open manager
-    await click('.actions button');
+    await click('.save-button-wrapper button');
 
     // Find the checkbox for "Favorites"
     const checkbox = this.element.querySelectorAll(
@@ -252,8 +308,8 @@ module('Integration | Component | place-details', function (hooks) {
     await render(<template><PlaceDetails @place={{place}} /></template>);
 
     // Button should say "Save", not "Saved" because isPlaceSaved returns false
-    assert.dom('.actions button').hasText('Save');
-    assert.dom('.actions button').doesNotHaveClass('btn-secondary');
+    assert.dom('.save-button-wrapper button').hasText('Save');
+    assert.dom('.save-button-wrapper button').doesNotHaveClass('btn-secondary');
   });
 
   test('it aggregates phone and mobile tags without duplicates', async function (assert) {
@@ -564,5 +620,190 @@ module('Integration | Component | place-details', function (hooks) {
     assert
       .dom('a[href="https://www.wikidata.org/wiki/Q42"]')
       .exists('Wikidata link is rendered');
+  });
+
+  test('it shows a Share button and fallback menu for an OSM place', async function (assert) {
+    enableClipboard();
+
+    const place = {
+      title: 'OSM Place',
+      osmId: '123',
+      osmType: 'node',
+      lat: 52.520006789,
+      lon: 13.404954123,
+    };
+
+    await render(<template><PlaceDetails @place={{place}} /></template>);
+
+    assert.dom('.share-button-wrapper button').exists();
+    assert.dom('.share-button-wrapper button').hasText(/Share/);
+
+    await click('.share-button-wrapper button');
+
+    assert.dom('.place-share-menu').exists();
+    assert.dom('.place-share-menu').includesText('Copy link');
+    assert.dom('.place-share-menu').includesText('Copy coordinates');
+
+    // A second click on the trigger closes the fallback menu again.
+    await click('.share-button-wrapper button');
+    assert.dom('.place-share-menu').doesNotExist();
+  });
+
+  test('it copies the public Marco URL for an OSM place', async function (assert) {
+    enableClipboard();
+
+    const place = {
+      title: 'OSM Place',
+      osmId: '123',
+      osmType: 'node',
+      lat: 52.52,
+      lon: 13.4,
+    };
+
+    await render(<template><PlaceDetails @place={{place}} /></template>);
+    await click('.share-button-wrapper button');
+
+    const linkButton = Array.from(
+      this.element.querySelectorAll('.place-share-menu button')
+    ).find((el) => el.textContent.includes('Copy link'));
+
+    await click(linkButton);
+
+    assert.strictEqual(
+      copiedText,
+      `${window.location.origin}/place/osm:node:123`
+    );
+  });
+
+  test('it never copies a Marco URL for a custom place', async function (assert) {
+    enableClipboard();
+
+    const place = {
+      id: 'private-1',
+      title: 'My Secret Spot',
+      lat: 52.520006789,
+      lon: 13.404954123,
+    };
+
+    await render(<template><PlaceDetails @place={{place}} /></template>);
+    await click('.share-button-wrapper button');
+
+    assert.dom('.place-share-menu').exists();
+    assert.dom('.place-share-menu').doesNotIncludeText('Copy link');
+
+    const coordsButton = Array.from(
+      this.element.querySelectorAll('.place-share-menu button')
+    ).find((el) => el.textContent.includes('Copy coordinates'));
+
+    await click(coordsButton);
+
+    assert.strictEqual(copiedText, '52.520007, 13.404954');
+  });
+
+  test('it hides the Share button while editing', async function (assert) {
+    enableClipboard();
+
+    class MockStorage extends Service {
+      lists = [];
+      isPlaceSaved() {
+        return true;
+      }
+    }
+    this.owner.register('service:storage', MockStorage);
+
+    const place = {
+      id: 'saved-1',
+      title: 'Saved Spot',
+      lat: 40,
+      lon: 40,
+      createdAt: '2023-01-01',
+    };
+
+    await render(<template><PlaceDetails @place={{place}} /></template>);
+
+    assert.dom('.share-button-wrapper').exists();
+
+    await click('.save-button-wrapper button');
+    await click('.place-lists-manager .edit-item');
+
+    assert.dom('.share-button-wrapper').doesNotExist();
+  });
+
+  test('it hides the Share button when nothing is shareable', async function (assert) {
+    const place = {
+      title: 'Nothing to share',
+    };
+
+    await render(<template><PlaceDetails @place={{place}} /></template>);
+
+    assert.dom('.share-button-wrapper').doesNotExist();
+  });
+
+  test('it still offers the Share menu without a secure context', async function (assert) {
+    disableClipboard();
+
+    const place = {
+      title: 'LAN Place',
+      osmId: '123',
+      osmType: 'node',
+      lat: 52.52,
+      lon: 13.4,
+    };
+
+    await render(<template><PlaceDetails @place={{place}} /></template>);
+
+    assert.dom('.share-button-wrapper button').exists();
+
+    await click('.share-button-wrapper button');
+
+    assert.dom('.place-share-menu').exists();
+    assert.dom('.place-share-menu').includesText('Copy link');
+    assert.dom('.place-share-menu').includesText('Copy coordinates');
+  });
+
+  test('it opens the edit form from the saved-place dropdown', async function (assert) {
+    class SavedStorage extends Service {
+      lists = [];
+      isPlaceSaved() {
+        return true;
+      }
+    }
+    this.owner.register('service:storage', SavedStorage);
+
+    const place = {
+      id: 'saved-1',
+      title: 'Saved Spot',
+      lat: 40,
+      lon: 40,
+      createdAt: '2023-01-01',
+    };
+
+    await render(<template><PlaceDetails @place={{place}} /></template>);
+
+    assert.dom('.place-lists-manager').doesNotExist();
+    assert.dom('.edit-form').doesNotExist();
+
+    await click('.save-button-wrapper button');
+
+    assert.dom('.place-lists-manager .edit-item').exists();
+    assert
+      .dom('.place-lists-manager .edit-item')
+      .includesText('Edit saved place');
+
+    await click('.place-lists-manager .edit-item');
+
+    assert.dom('.place-lists-manager').doesNotExist();
+    assert.dom('.edit-form').exists();
+  });
+
+  test('it does not offer the edit item for an unsaved place', async function (assert) {
+    const place = { title: 'New Spot', lat: 41, lon: 41 };
+
+    await render(<template><PlaceDetails @place={{place}} /></template>);
+
+    await click('.save-button-wrapper button');
+
+    assert.dom('.place-lists-manager').exists();
+    assert.dom('.place-lists-manager .edit-item').doesNotExist();
   });
 });
