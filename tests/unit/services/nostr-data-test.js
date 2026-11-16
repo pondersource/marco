@@ -789,6 +789,9 @@ module('Unit | Service | nostr-data | place photos', function (hooks) {
     service._recordProvenance(photoId, 'wss://nostr.kosmos.org');
     service.store.add(makePhotoEvent(pk, 'osm:node:800', { id: photoId }));
 
+    // v7 batches timeline emissions on a ~16ms window; wait for the flush.
+    await wait(50);
+
     assert.strictEqual(service.placePhotos.length, 1, 'photo visible');
   });
 
@@ -816,6 +819,7 @@ module('Unit | Service | nostr-data | place photos', function (hooks) {
     await service.loadPhotosForPlace({ osmId: '800', osmType: 'node' });
     service._recordProvenance(idA, 'wss://nostr.kosmos.org');
     service.store.add(makePhotoEvent(pk, 'osm:node:800', { id: idA }));
+    await wait(50);
     assert.strictEqual(service.placePhotos.length, 1, 'place 800 has photo');
 
     await service.loadPhotosForPlace({ osmId: '801', osmType: 'node' });
@@ -828,6 +832,7 @@ module('Unit | Service | nostr-data | place photos', function (hooks) {
 
     service._recordProvenance(idB, 'wss://nostr.kosmos.org');
     service.store.add(makePhotoEvent(pk, 'osm:node:801', { id: idB }));
+    await wait(50);
     assert.strictEqual(service.placePhotos.length, 1, 'new place has photo');
     assert.strictEqual(service.placePhotos[0].id, idB);
   });
@@ -840,6 +845,7 @@ module('Unit | Service | nostr-data | place photos', function (hooks) {
     await service.loadPhotosForPlace({ osmId: '800', osmType: 'node' });
     service._recordProvenance(idA, 'wss://nostr.kosmos.org');
     service.store.add(makePhotoEvent(pk, 'osm:node:800', { id: idA }));
+    await wait(50);
     assert.strictEqual(service.placePhotos.length, 1);
 
     await service.loadPhotosForPlace(null);
@@ -866,6 +872,8 @@ module('Unit | Service | nostr-data | place photos', function (hooks) {
     service.store.add(makePhotoEvent(pkA, 'osm:node:900', { id: trustedId }));
     service.store.add(makePhotoEvent(pkB, 'osm:node:900', { id: untrustedId }));
 
+    await wait(50);
+
     assert.deepEqual(
       service.placePhotos.map((e) => e.id),
       [trustedId],
@@ -887,6 +895,8 @@ module('Unit | Service | nostr-data | place photos', function (hooks) {
     service.store.add(makePhotoEvent(pkA, 'osm:node:901', { id: trustedId }));
     service.store.add(makePhotoEvent(pkB, 'osm:node:901', { id: untrustedId }));
 
+    await wait(50);
+
     service.toggleShowUntrustedContent();
     assert.strictEqual(service.placePhotos.length, 2, 'all photos shown');
     assert.strictEqual(service.untrustedContentCount, 1, 'count unchanged');
@@ -903,6 +913,8 @@ module('Unit | Service | nostr-data | place photos', function (hooks) {
 
     await service.loadPhotosForPlace({ osmId: '950', osmType: 'node' });
     service.store.add(makePhotoEvent(myPubkey, 'osm:node:950', { id: ownId }));
+
+    await wait(50);
 
     assert.strictEqual(
       service.placePhotos.length,

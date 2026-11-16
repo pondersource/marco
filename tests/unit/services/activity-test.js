@@ -31,6 +31,10 @@ const RECEIPT_ID_1 = '5'.repeat(64);
 const RECEIPT_ID_2 = '6'.repeat(64);
 const ZAP_REQ_ID = '7'.repeat(64);
 
+// Structurally valid 128-char hex signature required by v7's `isEvent()` /
+// `isValidZapRequest()`; the value is not actually verified (fakeVerifyEvent).
+const SIGNATURE = 'f'.repeat(128);
+
 const BOLT11_INVOICE =
   'lnbc20u1p3y0x3hpp5743k2g0fsqqxj7n8qzuhns5gmkk4djeejk3wkp64ppevgekvc0jsdqcve5kzar2v9nr5gpqd4hkuetesp5ez2g297jduwc20t6lmqlsg3man0vf2jfd8ar9fh8fhn2g8yttfkqxqy9gcqcqzys9qrsgqrzjqtx3k77yrrav9hye7zar2rtqlfkytl094dsp0ms5majzth6gt7ca6uhdkxl983uywgqqqqlgqqqvx5qqjqrzjqd98kxkpyw0l9tyy8r8q57k7zpy9zjmh6sez752wj6gcumqnj3yxzhdsmg6qq56utgqqqqqqqqqqqeqqjq7jd56882gtxhrjm03c93aacyfy306m4fq0tskf83c0nmet8zc2lxyyg3saz8x6vwcp26xnrlagf9semau3qm2glysp7sv95693fphvsp54l567';
 
@@ -45,10 +49,10 @@ function makeZapReceiptEvent(opts = {}) {
     content: opts.message || '',
     id: ZAP_REQ_ID,
     created_at: 10000,
-    sig: 'fake',
+    sig: SIGNATURE,
     tags: [
       ['p', recipient],
-      ['relays', ['wss://relay.example.com']],
+      ['relays', 'wss://relay.example.com'],
     ],
   });
 
