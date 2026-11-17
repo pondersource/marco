@@ -38,7 +38,20 @@ const DIRECTORY_RELAYS = [
 ];
 
 const DEFAULT_READ_RELAYS = ['wss://nostr.kosmos.org'];
-const DEFAULT_WRITE_RELAYS = []; // TODO nostr.kosmos.org/marco
+
+// Public, open-write submission relay (see doc/nostr/relay-trust.md).
+// Marco reads from it as an UNTRUSTED *configured* relay so freshly submitted
+// content can be fetched and revealed on demand, but it is deliberately kept
+// out of `requiredReadRelays` (which feeds `trustedRelays`). Content found here
+// stays untrusted until it is also seen on a trusted relay such as
+// nostr.kosmos.org. Users can remove it via `nostrReadRelayExclusions`.
+const SUBMISSION_RELAY_URL = 'wss://submit.nostr.kosmos.org';
+const DEFAULT_UNTRUSTED_READ_RELAYS = [SUBMISSION_RELAY_URL];
+
+// Photos (and, later, reviews) are published to the submission relay, which
+// the moderation service promotes to the trusted Kosmos relay. Kept in sync
+// with the untrusted read relay above.
+const DEFAULT_WRITE_RELAYS = [SUBMISSION_RELAY_URL];
 
 // Content event kinds subject to relay-trust filtering. Adding `30360`
 // (place reviews) here is the only change needed to extend the feature.
@@ -46,6 +59,11 @@ const TRUSTED_CONTENT_KINDS = [360];
 
 // localforage store name for persisted relay provenance.
 const PROVENANCE_STORE = 'event-relay-provenance';
+
+// Upper bound for the in-memory eventId -> author map used by the kind-5
+// author check. Evicting an entry just means a later deletion's authorship is
+// unverifiable, which is treated as "no match" (the fail-safe default).
+export const MAX_TRACKED_EVENT_AUTHORS = 10_000;
 
 // Replicates applesauce-relay's `completeWhen`: completes the source when the
 // `operator` emits a truthy value. `completeWhen` is used internally by
@@ -80,6 +98,10 @@ export default class NostrDataService extends Service {
   // later arrives from a trusted one). Hydrated from IDB at init so cached
   // events render with correct trust state instantly.
   _eventRelays = new Map();
+  // Maps eventId -> author pubkey for events inserted into the store. Used to
+  // enforce NIP-09 authorship on kind-5 deletions (a deletion is only honored
+  // when its author matches the referenced event's author).
+  _eventAuthors = new Map();
   _provenanceReady = null;
 
   // Set of pubkeys from the user's follow list (kind 3 contacts) for O(1)
@@ -109,6 +131,7 @@ export default class NostrDataService extends Service {
   _photosSub = null;
   _contributionsSub = null;
   _deletionsSub = null;
+  _insertSub = null;
   _profileModelSubs = new Map();
   // Pubkeys whose profiles have already been requested at least once. Used to
   // distinguish a first lookup (handled by the ProfileModel loader) from a
@@ -193,15 +216,26 @@ export default class NostrDataService extends Service {
     // instantly without waiting for relay connections.
     this._provenanceReady = this._hydrateProvenance();
 
+    // Track event authors so kind-5 deletions can be authorship-checked. The
+    // store emits every newly inserted (non-deletion) event on `insert$`.
+    this._insertSub = this.store.insert$.subscribe((event) => {
+      this._trackEventAuthor(event?.id, event?.pubkey);
+    });
+
     // Centralized kind-5 deletion handling: the store routes kind-5 events to
     // its DeleteManager (never into the event database), so listen to the
     // deletion stream rather than a timeline. Drop provenance entries for
     // deleted events so the trust map and IDB don't accumulate dead entries.
     this._deletionsSub = this.store.deletes.deleted$.subscribe(
       ({ pointer }) => {
-        if (isEventPointer(pointer)) {
-          this._removeProvenance(pointer.id);
-        }
+        if (!isEventPointer(pointer)) return;
+        // NIP-09: a deletion only applies to events by the same author.
+        // `pointer.author` is the deleting (kind-5) event's pubkey. Unknown
+        // referenced authors are never treated as a match, so a forged
+        // cross-author deletion cannot drop provenance.
+        const referencedAuthor = this._eventAuthors.get(pointer.id);
+        if (!referencedAuthor || referencedAuthor !== pointer.author) return;
+        this._removeProvenance(pointer.id);
       }
     );
 
@@ -234,6 +268,7 @@ export default class NostrDataService extends Service {
 
   get configuredReadRelays() {
     const configured = uniqNormalizedRelays([
+      ...DEFAULT_UNTRUSTED_READ_RELAYS,
       ...this.mailboxReadRelays,
       ...(this.settings.nostrReadRelays || []),
     ]);
@@ -350,9 +385,24 @@ export default class NostrDataService extends Service {
     });
   }
 
+  // Track an event's author for the kind-5 authorship check, bounded to
+  // `MAX_TRACKED_EVENT_AUTHORS` entries. The Map's insertion order is the
+  // eviction order (FIFO/LRU): re-inserting refreshes recency and the oldest
+  // entry is dropped once the cap is exceeded.
+  _trackEventAuthor(eventId, pubkey) {
+    if (!eventId || !pubkey) return;
+    this._eventAuthors.delete(eventId);
+    this._eventAuthors.set(eventId, pubkey);
+    while (this._eventAuthors.size > MAX_TRACKED_EVENT_AUTHORS) {
+      const oldestId = this._eventAuthors.keys().next().value;
+      this._eventAuthors.delete(oldestId);
+    }
+  }
+
   // Remove provenance for a deleted event (called on kind-5 processing).
   _removeProvenance(eventId) {
     if (!eventId) return;
+    this._eventAuthors.delete(eventId);
     if (!this._eventRelays.delete(eventId)) return;
     this.localForage.remove(PROVENANCE_STORE, eventId).catch((e) => {
       console.debug('[nostr-data] Failed to remove relay provenance', e);
@@ -1159,6 +1209,10 @@ export default class NostrDataService extends Service {
     }
 
     // 2. Request new events from the network in the background and dump them into the store
+    // Note: this also queries `activeWriteRelays`, which now includes the
+    // submission relay, so profile lookups reach it too. That is harmless:
+    // kind 0 is only read here (Marco never publishes it), and untrusted
+    // relays cannot make content trusted.
     const profileRelays = Array.from(
       new Set([...DIRECTORY_RELAYS, ...this.activeWriteRelays])
     );
@@ -1403,6 +1457,11 @@ export default class NostrDataService extends Service {
     if (this._deletionsSub) {
       this._deletionsSub.unsubscribe();
       this._deletionsSub = null;
+    }
+
+    if (this._insertSub) {
+      this._insertSub.unsubscribe();
+      this._insertSub = null;
     }
 
     if (this._stopPersisting) {
