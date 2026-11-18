@@ -2,7 +2,9 @@ import { module, test } from 'qunit';
 import { setupTest } from 'marco/tests/helpers';
 import { Subject, EMPTY, of } from 'rxjs';
 import Service from '@ember/service';
-import NostrDataService from 'marco/services/nostr-data';
+import NostrDataService, {
+  MAX_TRACKED_EVENT_AUTHORS,
+} from 'marco/services/nostr-data';
 import { getGeohashPrefixesInBbox } from 'marco/utils/geohash-coverage';
 
 function makePubkey(n) {
@@ -373,15 +375,21 @@ module('Unit | Service | nostr-data | relay configuration', function (hooks) {
     );
   });
 
-  test('configuredReadRelays merges mailbox and custom relays with dedupe and exclusions', function (assert) {
+  test('configuredReadRelays includes the untrusted submission relay and merges mailbox and custom relays with dedupe and exclusions', function (assert) {
     const service = this.owner.lookup('service:nostr-data');
+
+    assert.deepEqual(
+      service.configuredReadRelays,
+      ['wss://submit.nostr.kosmos.org'],
+      'submission relay is a configured (untrusted) read relay by default'
+    );
 
     service.mailboxes = { inboxes: ['wss://a.example'], outboxes: [] };
     service.settings.nostrReadRelays = ['wss://a.example/', 'wss://b.example'];
 
     assert.deepEqual(
       service.configuredReadRelays,
-      ['wss://a.example', 'wss://b.example'],
+      ['wss://submit.nostr.kosmos.org', 'wss://a.example', 'wss://b.example'],
       'merges and deduplicates (normalized)'
     );
 
@@ -389,8 +397,32 @@ module('Unit | Service | nostr-data | relay configuration', function (hooks) {
 
     assert.deepEqual(
       service.configuredReadRelays,
-      ['wss://b.example'],
+      ['wss://submit.nostr.kosmos.org', 'wss://b.example'],
       'exclusions remove mailbox relays'
+    );
+
+    service.settings.nostrReadRelayExclusions = [
+      'wss://submit.nostr.kosmos.org',
+    ];
+
+    assert.deepEqual(
+      service.configuredReadRelays,
+      ['wss://a.example', 'wss://b.example'],
+      'the submission relay can be excluded by the user'
+    );
+  });
+
+  test('requiredReadRelays does not include the untrusted submission relay', function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+
+    assert.deepEqual(
+      service.requiredReadRelays,
+      ['wss://nostr.kosmos.org'],
+      'required read relays stay kosmos-only'
+    );
+    assert.notOk(
+      service.requiredReadRelays.includes('wss://submit.nostr.kosmos.org'),
+      'submission relay is never a required (and therefore trusted) relay'
     );
   });
 
@@ -420,26 +452,40 @@ module('Unit | Service | nostr-data | relay configuration', function (hooks) {
 
     assert.deepEqual(
       service.activeReadRelays,
-      ['wss://nostr.kosmos.org'],
-      'default is required only'
+      ['wss://nostr.kosmos.org', 'wss://submit.nostr.kosmos.org'],
+      'default is required plus the untrusted submission relay'
     );
 
     service.settings.nostrReadRelays = ['wss://custom.example'];
 
     assert.deepEqual(
       service.activeReadRelays,
-      ['wss://nostr.kosmos.org', 'wss://custom.example'],
-      'required first, custom appended'
+      [
+        'wss://nostr.kosmos.org',
+        'wss://submit.nostr.kosmos.org',
+        'wss://custom.example',
+      ],
+      'required first, then configured defaults, then custom'
     );
   });
 
-  test('activeWriteRelays returns empty when nothing configured', function (assert) {
+  test('requiredWriteRelays defaults to the submission relay', function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+
+    assert.deepEqual(
+      service.requiredWriteRelays,
+      ['wss://submit.nostr.kosmos.org'],
+      'photos are published to the submission relay by default'
+    );
+  });
+
+  test('activeWriteRelays returns the submission relay when nothing else is configured', function (assert) {
     const service = this.owner.lookup('service:nostr-data');
 
     assert.deepEqual(
       service.activeWriteRelays,
-      [],
-      'no required write relays by default'
+      ['wss://submit.nostr.kosmos.org'],
+      'submission relay is the only default write relay'
     );
   });
 
@@ -489,11 +535,14 @@ module('Unit | Service | nostr-data | provenance', function (hooks) {
     );
   });
 
-  test('kind 5 deletion events remove provenance for referenced events', async function (assert) {
+  test('kind 5 deletion events remove provenance for referenced events by the same author', async function (assert) {
     const service = this.owner.lookup('service:nostr-data');
     const deadId = makeEventId(901);
     const author = makePubkey(50);
 
+    // The referenced event must be known to the store so its authorship can
+    // be verified against the deletion.
+    service.store.add(makePhotoEvent(author, 'osm:node:901', { id: deadId }));
     service._recordProvenance(deadId, 'wss://one.example');
 
     // The store routes kind-5 events to its DeleteManager, which emits
@@ -509,6 +558,73 @@ module('Unit | Service | nostr-data | provenance', function (hooks) {
       deadId
     );
     assert.strictEqual(persisted, null, 'provenance removed from localForage');
+  });
+
+  test('kind 5 deletion events by a different author do not remove provenance', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+    const victimId = makeEventId(903);
+    const victimAuthor = makePubkey(51);
+    const attackerAuthor = makePubkey(52);
+
+    service.store.add(
+      makePhotoEvent(victimAuthor, 'osm:node:903', { id: victimId })
+    );
+    service._recordProvenance(victimId, 'wss://one.example');
+
+    // Attacker tries to delete the victim's event.
+    service.store.add(makeDeletionEvent(attackerAuthor, [victimId]));
+
+    assert.true(
+      service._eventRelays.has(victimId),
+      'provenance is preserved for a cross-author deletion'
+    );
+    const persisted = await service.localForage.get(
+      'event-relay-provenance',
+      victimId
+    );
+    assert.deepEqual(
+      persisted,
+      ['wss://one.example'],
+      'persisted provenance is preserved'
+    );
+  });
+
+  test('kind 5 deletion events referencing an unknown event do not remove provenance', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+    const unknownId = makeEventId(904);
+    const author = makePubkey(53);
+
+    service._recordProvenance(unknownId, 'wss://one.example');
+
+    service.store.add(makeDeletionEvent(author, [unknownId]));
+
+    assert.true(
+      service._eventRelays.has(unknownId),
+      'provenance is preserved when authorship cannot be verified'
+    );
+  });
+
+  test('_eventAuthors is bounded and evicts the oldest entries', function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+
+    for (let i = 0; i <= MAX_TRACKED_EVENT_AUTHORS; i++) {
+      service._trackEventAuthor(makeEventId(i), makePubkey(i));
+    }
+
+    assert.strictEqual(
+      service._eventAuthors.size,
+      MAX_TRACKED_EVENT_AUTHORS,
+      'map stays at the cap'
+    );
+    assert.false(
+      service._eventAuthors.has(makeEventId(0)),
+      'oldest entry was evicted'
+    );
+    assert.strictEqual(
+      service._eventAuthors.get(makeEventId(MAX_TRACKED_EVENT_AUTHORS)),
+      makePubkey(MAX_TRACKED_EVENT_AUTHORS),
+      'newest entry is retained'
+    );
   });
 
   test('_hydrateProvenance restores persisted provenance', async function (assert) {
@@ -692,6 +808,45 @@ module('Unit | Service | nostr-data | trust evaluation', function (hooks) {
     assert.true(
       service.isTrustedEvent(photoEvent),
       'photo from trusted relay is trusted'
+    );
+  });
+
+  test('submission-relay content stays untrusted until seen on nostr.kosmos.org', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+
+    const userPubkey = makePubkey(1);
+    const randomPubkey = makePubkey(99);
+
+    await service.loadProfile(userPubkey);
+
+    const photoEvent = makePhotoEvent(randomPubkey, 'osm:node:123', {
+      id: makeEventId(205),
+    });
+    service.store.add(photoEvent);
+
+    const submissionRelay = 'wss://submit.nostr.kosmos.org';
+    service._recordProvenance(photoEvent.id, submissionRelay);
+
+    assert.deepEqual(
+      service.activeReadRelays,
+      ['wss://nostr.kosmos.org', submissionRelay],
+      'submission relay is configured for reads'
+    );
+    assert.notOk(
+      service.trustedRelays.includes(submissionRelay),
+      'submission relay is not trusted'
+    );
+    assert.false(
+      service.isTrustedEvent(photoEvent),
+      'content seen only on the submission relay is not trusted'
+    );
+
+    // Now the event is also observed on the trusted relay
+    service._recordProvenance(photoEvent.id, 'wss://nostr.kosmos.org');
+
+    assert.true(
+      service.isTrustedEvent(photoEvent),
+      'content is trusted once seen on nostr.kosmos.org'
     );
   });
 

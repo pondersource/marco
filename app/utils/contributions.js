@@ -117,15 +117,31 @@ export function parsePhotoFromEvent(event) {
  * Applies kind 5 deletion events to a list of kind 360 events, returning the
  * surviving kind 360 events.
  *
+ * Per NIP-09, a deletion is only effective when the kind 5 event is authored by
+ * the same pubkey as the event it references. Cross-author deletions are
+ * ignored, so a forged deletion cannot hide someone else's photos.
+ *
  * @param {Array} events Mixed kind 360 and kind 5 events
  * @returns {Array} Surviving kind 360 events
  */
 export function applyDeletions(events) {
+  const eventAuthors = new Map();
+  for (const event of events) {
+    if (event.kind === 360 && event.id) {
+      eventAuthors.set(event.id, event.pubkey);
+    }
+  }
+
   const deletedIds = new Set();
   for (const event of events) {
     if (event.kind === 5) {
       for (const tag of event.tags || []) {
-        if (tag[0] === 'e' && tag[1]) deletedIds.add(tag[1]);
+        if (tag[0] === 'e' && tag[1]) {
+          const referencedAuthor = eventAuthors.get(tag[1]);
+          if (referencedAuthor && referencedAuthor === event.pubkey) {
+            deletedIds.add(tag[1]);
+          }
+        }
       }
     }
   }
