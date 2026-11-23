@@ -11,7 +11,9 @@ import {
 
 module('Unit | Utility | nostr-app-metadata', function () {
   test('builds name, url and image from the origin', function (assert) {
-    const metadata = buildNostrAppMetadata('https://marco.kosmos.org');
+    const metadata = buildNostrAppMetadata('https://marco.kosmos.org', {
+      production: false,
+    });
 
     assert.deepEqual(metadata, {
       name: 'Marco (marco.kosmos.org)',
@@ -20,8 +22,22 @@ module('Unit | Utility | nostr-app-metadata', function () {
     });
   });
 
+  test('uses just the app name in production builds', function (assert) {
+    const metadata = buildNostrAppMetadata('https://marco.kosmos.org', {
+      production: true,
+    });
+
+    assert.deepEqual(metadata, {
+      name: 'Marco',
+      url: 'https://marco.kosmos.org',
+      image: 'https://marco.kosmos.org/icons/icon-192.png',
+    });
+  });
+
   test('includes the port so self-hosted and dev instances differ', function (assert) {
-    const metadata = buildNostrAppMetadata('http://localhost:5173');
+    const metadata = buildNostrAppMetadata('http://localhost:5173', {
+      production: false,
+    });
 
     assert.strictEqual(metadata.name, 'Marco (localhost:5173)');
     assert.strictEqual(metadata.url, 'http://localhost:5173');
@@ -39,7 +55,9 @@ module('Unit | Utility | nostr-app-metadata', function () {
 
   test('the connect URI carries the metadata and requested permissions', function (assert) {
     const metadata = {
-      ...buildNostrAppMetadata('https://marco.kosmos.org'),
+      ...buildNostrAppMetadata('https://marco.kosmos.org', {
+        production: false,
+      }),
       permissions:
         NostrConnectSigner.buildSigningPermissions(MARCO_SIGNING_KINDS),
     };
