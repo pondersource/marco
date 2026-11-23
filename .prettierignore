@@ -12,3 +12,6 @@
 /pnpm-lock.yaml
 ember-cli-update.json
 *.html
+
+# local scratch notes
+/gitno/
