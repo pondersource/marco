@@ -7,6 +7,7 @@
  */
 
 import { tracked } from '@glimmer/tracking';
+import { extractMediaHashes } from './photo-tags';
 
 const HOUR_IN_SECONDS = 60 * 60;
 
@@ -96,6 +97,7 @@ export function parsePhotoFromEvent(event) {
   const placeIdentifier = tags.find((t) => t[0] === 'i')?.[1];
   const publishedAtRaw = tags.find((t) => t[0] === 'published_at')?.[1];
   const publishedAt = publishedAtRaw ? Number(publishedAtRaw) : null;
+  const mediaHashes = extractMediaHashes(event, imeta);
 
   return {
     eventId: event.id,
@@ -105,6 +107,8 @@ export function parsePhotoFromEvent(event) {
     url,
     thumbUrl,
     blurhash,
+    hash: mediaHashes.primary,
+    hashes: mediaHashes.hashes,
     isLandscape,
     aspectRatio,
     placeIdentifier,

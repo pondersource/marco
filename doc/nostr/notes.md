@@ -15,3 +15,10 @@
 - AppleSauce docs for AI agents: https://applesauce.build/introduction/mcp-server.html
 - Live data (wss://nostr.kosmos.org, 2026-11-11): 149 kind 360 events, all
   `i`=`osm:<type>:<id>`, none with a `k` tag, all with empty `.content`.
+- Kind 360 carries the media SHA-256 as top-level `x` tags (primary media and
+  thumbnail, with the primary also inside `imeta`) when known (issue #122).
+  Top-level placement follows NIP-68, which already does this "to make them
+  queryable"; hashes nested only in `imeta` (NIP-71) cannot be filtered on.
+  Marco emits the tags from the hashes returned by `blossom.upload`, and parses
+  them back for deletion so URLs without an embedded hash still work, including
+  the thumbnail blob. Spec: `doc/nostr/nip-place-photos.md`.

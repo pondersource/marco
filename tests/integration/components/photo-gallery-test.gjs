@@ -250,6 +250,63 @@ module('Integration | Component | photo-gallery', function (hooks) {
     assert.notOk(closed, 'gallery was kept open after deletion');
   });
 
+  test('it deletes blobs by x hashes when the URLs do not embed them', async function (assert) {
+    this.nostrAuth.pubkey = USER_A;
+    this.settings.update('experimentalEnablePhotoDeletion', true);
+    Object.defineProperty(this.nostrAuth, 'signer', {
+      configurable: true,
+      get: () => ({
+        signEvent: async (e) => ({
+          ...e,
+          id: 'a3b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1',
+          sig: 'b3b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1',
+          pubkey: USER_A,
+        }),
+        getPublicKey: async () => USER_A,
+      }),
+    });
+
+    const mainHash =
+      'd3b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1';
+    const thumbHash =
+      'e3b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1';
+
+    this.photos[0] = {
+      ...this.photos[0],
+      url: 'https://example.com/photo.jpg',
+      thumbUrl: 'https://example.com/thumb.jpg',
+      hash: mainHash,
+      hashes: [mainHash, thumbHash],
+    };
+    this.selectedPhoto = this.photos[0];
+
+    sinon.stub(window, 'confirm').returns(true);
+    const blossomStub = sinon.stub(this.blossom, 'delete').resolves();
+    sinon
+      .stub(this.nostrRelay, 'publish')
+      .resolves([{ ok: true, from: 'wss://relay.test' }]);
+    sinon.stub(this.nostrData.store, 'add');
+
+    await render(
+      <template>
+        <div id="test-container">
+          <div id="modal-portal"></div>
+          <PhotoGallery
+            @photos={{this.photos}}
+            @selectedPhoto={{this.selectedPhoto}}
+          />
+        </div>
+      </template>
+    );
+
+    await click('.dropdown-trigger-btn');
+    await click('.dropdown-item.text-danger');
+
+    assert.ok(blossomStub.calledTwice, 'deleted both referenced blobs');
+    assert.strictEqual(blossomStub.firstCall.args[0], mainHash);
+    assert.strictEqual(blossomStub.secondCall.args[0], thumbHash);
+  });
+
   test('it closes the gallery when deleting the last remaining photo', async function (assert) {
     this.nostrAuth.pubkey = USER_A;
     this.settings.update('experimentalEnablePhotoDeletion', true);

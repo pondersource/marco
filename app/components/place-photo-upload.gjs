@@ -5,10 +5,10 @@ import { service } from '@ember/service';
 import { on } from '@ember/modifier';
 import { EventFactory } from 'applesauce-core';
 import { task } from 'ember-concurrency';
-import Geohash from 'latlon-geohash';
 import PlacePhotoUploadItem from './place-photo-upload-item';
 import Icon from '#components/icon';
 import { getSuggestedPhotoTags } from '../utils/photo-tag-suggestions';
+import { buildPlacePhotoTags } from '../utils/photo-tags';
 import capitalize from '../helpers/capitalize';
 import includes from '../helpers/includes';
 import { fn } from '@ember/helper';
@@ -150,8 +150,7 @@ export default class PlacePhotoUpload extends Component {
       return;
     }
 
-    const { osmId, lat, lon } = this.place;
-    const osmType = this.place.osmType || 'node';
+    const { osmId } = this.place;
 
     if (!osmId) {
       this.error = 'This place does not have a valid OSM ID.';
@@ -162,48 +161,10 @@ export default class PlacePhotoUpload extends Component {
     this.isPublishing = true;
 
     try {
-      const tags = [['i', `osm:${osmType}:${osmId}`]];
-
-      for (const tag of this.selectedTags) {
-        tags.push(['t', tag]);
-      }
-
-      if (lat && lon) {
-        tags.push(['g', Geohash.encode(lat, lon, 4)]);
-        tags.push(['g', Geohash.encode(lat, lon, 6)]);
-        tags.push(['g', Geohash.encode(lat, lon, 7)]);
-        tags.push(['g', Geohash.encode(lat, lon, 9)]);
-      }
-
-      const photo = this.uploadedPhoto;
-      const imeta = ['imeta', `url ${photo.url}`];
-
-      imeta.push(`m ${photo.type}`);
-
-      if (photo.dim) {
-        imeta.push(`dim ${photo.dim}`);
-      }
-
-      const alt = this.altText.trim();
-      if (alt) {
-        imeta.push(`alt ${alt}`);
-      }
-
-      if (photo.fallbackUrls && photo.fallbackUrls.length > 0) {
-        for (const fallbackUrl of photo.fallbackUrls) {
-          imeta.push(`fallback ${fallbackUrl}`);
-        }
-      }
-
-      if (photo.thumbUrl) {
-        imeta.push(`thumb ${photo.thumbUrl}`);
-      }
-
-      if (photo.blurhash) {
-        imeta.push(`blurhash ${photo.blurhash}`);
-      }
-
-      tags.push(imeta);
+      const tags = buildPlacePhotoTags(this.uploadedPhoto, this.place, {
+        tags: this.selectedTags,
+        alt: this.altText,
+      });
 
       // NIP-XX draft Place Photo event
       const event = await EventFactory.fromKind(360)
