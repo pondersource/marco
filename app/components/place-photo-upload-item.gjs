@@ -10,7 +10,7 @@ import { isMobile } from '../utils/device';
 import Blurhash from './blurhash';
 
 const MAX_IMAGE_DIMENSION = 1920;
-const IMAGE_QUALITY = 0.9;
+const IMAGE_QUALITY = 0.85;
 const MAX_THUMBNAIL_DIMENSION = 350;
 const THUMBNAIL_QUALITY = 0.9;
 
@@ -46,30 +46,34 @@ export default class PlacePhotoUploadItem extends Component {
     }
   }
 
+  // Swap the preview from the raw (multi-megapixel) file URL to the small
+  // processed thumbnail, so the browser can release the decoded original.
+  updateThumbnailPreview(blob) {
+    if (this.thumbnailUrl) {
+      URL.revokeObjectURL(this.thumbnailUrl);
+    }
+    this.thumbnailUrl = URL.createObjectURL(blob);
+  }
+
   uploadTask = task(async (file) => {
     this.error = '';
     this.statusText = 'Processing';
     try {
-      // 1. Process main image and generate blurhash in worker
-      const mainData = await this.imageProcessor.process(
-        file,
-        MAX_IMAGE_DIMENSION,
-        IMAGE_QUALITY,
-        true // computeBlurhash
-      );
+      // 1. Process main image, thumbnail and blurhash in a single worker pass.
+      const { mainBlob, mainDim, thumbBlob, blurhash } =
+        await this.imageProcessor.processPhoto(file, {
+          maxDimension: MAX_IMAGE_DIMENSION,
+          quality: IMAGE_QUALITY,
+          thumbMaxDimension: MAX_THUMBNAIL_DIMENSION,
+          thumbQuality: THUMBNAIL_QUALITY,
+          computeBlurhash: true,
+        });
 
-      this.blurhash = mainData.blurhash;
+      this.blurhash = blurhash;
+      this.updateThumbnailPreview(thumbBlob);
 
-      // 2. Process thumbnail (no blurhash needed)
-      const thumbData = await this.imageProcessor.process(
-        file,
-        MAX_THUMBNAIL_DIMENSION,
-        THUMBNAIL_QUALITY,
-        false
-      );
-
-      // 3. Upload main image
-      // 4. Upload thumbnail
+      // 2. Upload main image
+      // 3. Upload thumbnail
       let mainResult, thumbResult;
       const isMobileDevice = isMobile();
 
@@ -85,20 +89,20 @@ export default class PlacePhotoUploadItem extends Component {
 
       if (isMobileDevice) {
         // Mobile: sequential uploads to preserve bandwidth and memory
-        mainResult = await this.blossom.upload(mainData.blob, {
+        mainResult = await this.blossom.upload(mainBlob, {
           sequential: true,
           onProgress: mainProgress,
         });
-        thumbResult = await this.blossom.upload(thumbData.blob, {
+        thumbResult = await this.blossom.upload(thumbBlob, {
           sequential: true,
           onProgress: thumbProgress,
         });
       } else {
         // Desktop: concurrent uploads
-        const mainUploadPromise = this.blossom.upload(mainData.blob, {
+        const mainUploadPromise = this.blossom.upload(mainBlob, {
           onProgress: mainProgress,
         });
-        const thumbUploadPromise = this.blossom.upload(thumbData.blob, {
+        const thumbUploadPromise = this.blossom.upload(thumbBlob, {
           onProgress: thumbProgress,
         });
 
@@ -114,9 +118,9 @@ export default class PlacePhotoUploadItem extends Component {
           url: mainResult.url,
           fallbackUrls: mainResult.fallbackUrls,
           thumbUrl: thumbResult.url,
-          blurhash: mainData.blurhash,
+          blurhash,
           type: 'image/jpeg',
-          dim: mainData.dim,
+          dim: mainDim,
           hash: mainResult.hash,
           thumbHash: thumbResult.hash,
         });
@@ -135,7 +139,7 @@ export default class PlacePhotoUploadItem extends Component {
       {{#if this.blurhash}}
         <Blurhash @hash={{this.blurhash}} class="place-header-photo-blur" />
       {{/if}}
-      <img src={{this.thumbnailUrl}} alt="thumbnail" />
+      <img src={{this.thumbnailUrl}} alt="thumbnail" decoding="async" />
 
       {{#if this.uploadTask.isRunning}}
         <div class="overlay">
