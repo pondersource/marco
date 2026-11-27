@@ -1,3 +1,5 @@
+import { extractMediaHashes } from './photo-tags';
+
 export function normalizeRelayUrl(url) {
   if (!url) return '';
   let normalized = url.trim().toLowerCase();
@@ -119,6 +121,7 @@ export function parsePlacePhotos(events) {
       }
 
       if (url) {
+        const mediaHashes = extractMediaHashes(event, imeta);
         allPhotos.push({
           eventId: event.id,
           pubkey: event.pubkey,
@@ -127,6 +130,8 @@ export function parsePlacePhotos(events) {
           url,
           thumbUrl,
           blurhash,
+          hash: mediaHashes.primary,
+          hashes: mediaHashes.hashes,
           isLandscape,
           aspectRatio,
           placeIdentifier,

@@ -320,28 +320,22 @@ export default class PhotoGallery extends Component {
       // Remove from local store by adding the kind 5 to it
       this.nostrData.store.add(event);
 
-      // Now that the event is published, try to delete from Blossom
+      // Now that the event is published, try to delete from Blossom.
+      // Prefer the event's `x` hashes (primary + derived images); fall back
+      // to extracting them from the URLs for legacy events without `x`.
       const hashRegex = /[0-9a-f]{64}/i;
+      const hashes =
+        this.currentPhoto.hashes?.length > 0
+          ? this.currentPhoto.hashes
+          : [this.currentPhoto.url, this.currentPhoto.thumbUrl]
+              .map((url) => url?.match(hashRegex)?.[0])
+              .filter(Boolean);
 
-      if (this.currentPhoto.url) {
-        const match = this.currentPhoto.url.match(hashRegex);
-        if (match) {
-          try {
-            await this.blossom.delete(match[0]);
-          } catch (e) {
-            console.warn('Failed to delete main image from blossom:', e);
-          }
-        }
-      }
-
-      if (this.currentPhoto.thumbUrl) {
-        const match = this.currentPhoto.thumbUrl.match(hashRegex);
-        if (match) {
-          try {
-            await this.blossom.delete(match[0]);
-          } catch (e) {
-            console.warn('Failed to delete thumb image from blossom:', e);
-          }
+      for (const hash of new Set(hashes)) {
+        try {
+          await this.blossom.delete(hash);
+        } catch (e) {
+          console.warn(`Failed to delete blob ${hash} from blossom:`, e);
         }
       }
 

@@ -271,6 +271,68 @@ module('Unit | Utility | nostr', function () {
     assert.strictEqual(photos[0].publishedAt, null);
   });
 
+  test('parsePlacePhotos extracts top-level x hashes', function (assert) {
+    const hash =
+      'a9c84e183789a74288b8e05d04cc61230e74f386925a953e6b29f957e8cc3a61';
+    const thumbHash =
+      'c5a528e20235e16cc1c18090b8f04179de76288ea4e410b0fcb8d1487e416a2d';
+    const events = [
+      {
+        id: 'event-1',
+        pubkey: 'pubkey-1',
+        created_at: 100,
+        tags: [
+          ['i', 'osm:node:123'],
+          ['imeta', 'url https://example.com/photo.jpg', `x ${hash}`],
+          ['x', hash],
+          ['x', thumbHash],
+        ],
+      },
+    ];
+
+    const photos = parsePlacePhotos(events);
+
+    assert.strictEqual(photos[0].hash, hash, 'imeta hash is primary');
+    assert.deepEqual(photos[0].hashes, [hash, thumbHash]);
+  });
+
+  test('parsePlacePhotos falls back to an imeta x hash', function (assert) {
+    const hash =
+      'b9c84e183789a74288b8e05d04cc61230e74f386925a953e6b29f957e8cc3a61';
+    const events = [
+      {
+        id: 'event-1',
+        pubkey: 'pubkey-1',
+        created_at: 100,
+        tags: [['imeta', 'url https://example.com/photo.jpg', `x ${hash}`]],
+      },
+    ];
+
+    const photos = parsePlacePhotos(events);
+
+    assert.strictEqual(photos[0].hash, hash);
+    assert.deepEqual(photos[0].hashes, [hash]);
+  });
+
+  test('parsePlacePhotos treats mismatched x hashes as untrusted', function (assert) {
+    const events = [
+      {
+        id: 'event-1',
+        pubkey: 'pubkey-1',
+        created_at: 100,
+        tags: [
+          ['imeta', 'url https://example.com/photo.jpg', `x ${'a'.repeat(64)}`],
+          ['x', 'b'.repeat(64)],
+        ],
+      },
+    ];
+
+    const photos = parsePlacePhotos(events);
+
+    assert.strictEqual(photos[0].hash, null);
+    assert.deepEqual(photos[0].hashes, []);
+  });
+
   test('uniqNormalizedRelays returns normalized unique relays', function (assert) {
     const relays = uniqNormalizedRelays([
       'Relay.example.com',
