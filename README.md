@@ -67,7 +67,26 @@ To run the script, you need `imagemagick` and `librsvg` installed:
 
 ### Deploying
 
-- `git push 5apps master` (needs collaborator permission on 5apps)
+Marco is deployed to two domains from two branches, both serving the committed
+`release/` directory:
+
+- `master` → https://marco.earth (`git push 5apps master`)
+- `kosmos` → https://marco.kosmos.org (`git push 5apps-old kosmos:master`)
+
+The branches differ only in `.env.production` (app origin + OSM OAuth client
+ID); everything else is identical. Prepare a release on `master`, then sync the
+`kosmos` branch and push both:
+
+```sh
+pnpm version patch        # bumps version, runs lint/tests, rebuilds release/
+git push origin master && git push 5apps master
+
+./scripts/sync-kosmos.sh  # merges master into kosmos and rebuilds release/
+git push origin kosmos && git push 5apps-old kosmos:master
+```
+
+Both 5apps Deploy apps use `release/` as their build directory.
+
 - Or deploy `release/` to any static file host (ideally routing all 404s to
   `index.html` for launching with client-side routes to work)
 
