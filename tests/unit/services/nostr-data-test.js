@@ -1134,6 +1134,80 @@ module('Unit | Service | nostr-data | place photos', function (hooks) {
     );
     assert.strictEqual(service.untrustedContentCount, 0);
   });
+
+  test('keeps streaming place photos after a relay EOSEs', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+    const pk = makePubkey(90);
+    const slowId = makeEventId(904);
+
+    await service.loadPhotosForPlace({ osmId: '902', osmType: 'node' });
+
+    // The submission relay answers first (EOSE). A one-shot request with
+    // `completeOnAllEose()` would complete here and drop the slower relay.
+    this.reqMessages.next({
+      type: 'EOSE',
+      from: 'wss://submit.nostr.kosmos.org',
+    });
+
+    // The trusted relay answers afterwards with the actual place photo.
+    this.reqMessages.next({
+      type: 'EVENT',
+      from: 'wss://nostr.kosmos.org',
+      event: makePhotoEvent(pk, 'osm:node:902', { id: slowId }),
+    });
+
+    await wait(50);
+
+    assert.deepEqual(
+      service.placePhotos.map((e) => e.id),
+      [slowId],
+      'photo from the slower relay is shown'
+    );
+  });
+
+  test('keeps the live place photo subscription for the same place', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+
+    await service.loadPhotosForPlace({ osmId: '903', osmType: 'node' });
+    const first = service._photosNetworkSub;
+
+    await service.loadPhotosForPlace({ osmId: '903', osmType: 'node' });
+
+    assert.strictEqual(
+      service._photosNetworkSub,
+      first,
+      'same live subscription retained'
+    );
+    assert.notOk(first.closed, 'it is still open');
+  });
+
+  test('closes the live place photo subscription when switching places', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+
+    await service.loadPhotosForPlace({ osmId: '903', osmType: 'node' });
+    const first = service._photosNetworkSub;
+
+    await service.loadPhotosForPlace({ osmId: '904', osmType: 'node' });
+
+    assert.ok(first.closed, 'previous live subscription closed');
+    assert.notStrictEqual(
+      service._photosNetworkSub,
+      first,
+      'a new live subscription was opened'
+    );
+  });
+
+  test('closes the live place photo subscription for a null place', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+
+    await service.loadPhotosForPlace({ osmId: '905', osmType: 'node' });
+    const sub = service._photosNetworkSub;
+
+    await service.loadPhotosForPlace(null);
+
+    assert.ok(sub.closed, 'live subscription closed');
+    assert.strictEqual(service._photosNetworkSub, null);
+  });
 });
 
 module('Unit | Service | nostr-data | my contributions', function (hooks) {

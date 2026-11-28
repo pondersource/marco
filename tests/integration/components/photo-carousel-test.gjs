@@ -109,4 +109,49 @@ module('Integration | Component | photo-carousel', function (hooks) {
 
     assert.ok(true, 'clicking next button does not throw');
   });
+
+  test('it marks the deep-linked photo as active', async function (assert) {
+    this.photos = [
+      {
+        eventId: 'event-1',
+        url: 'photo1.jpg',
+        thumbUrl: 'thumb1.jpg',
+        isLandscape: true,
+      },
+      {
+        eventId: 'event-2',
+        url: 'photo2.jpg',
+        thumbUrl: 'thumb2.jpg',
+        isLandscape: true,
+      },
+      {
+        eventId: 'event-3',
+        url: 'photo3.jpg',
+        thumbUrl: 'thumb3.jpg',
+        isLandscape: true,
+      },
+    ];
+    this.focusEventId = 'event-2';
+
+    await render(
+      <template>
+        <div class="test-container">
+          <PhotoCarousel
+            @photos={{this.photos}}
+            @scrollToEventId={{this.focusEventId}}
+          />
+        </div>
+      </template>
+    );
+
+    assert
+      .dom('[data-event-id="event-2"]')
+      .hasClass('active', 'the deep-linked photo is marked active');
+    assert
+      .dom('[data-event-id="event-1"]')
+      .doesNotHaveClass('active', 'other photos stay inactive');
+    assert
+      .dom('[data-event-id="event-3"]')
+      .doesNotHaveClass('active', 'other photos stay inactive');
+  });
 });
