@@ -744,10 +744,14 @@ module('Integration | Component | search-box', function (hooks) {
 
   test('it cancels an in-flight reference lookup when the query is shortened', async function (assert) {
     let toastMessage;
+    let releaseLookup;
     class MockNostrDataService extends Service {
-      async loadEventByPointer() {
-        await new Promise((resolve) => setTimeout(resolve, 200));
-        return null;
+      loadEventByPointer() {
+        // Hold the lookup open until the test releases it, so it is always
+        // still pending when the query is shortened (no timing race).
+        return new Promise((resolve) => {
+          releaseLookup = () => resolve(null);
+        });
       }
     }
     this.owner.register('service:nostr-data', MockNostrDataService);
@@ -774,9 +778,11 @@ module('Integration | Component | search-box', function (hooks) {
     await fillIn('.search-input', NOSTR_EVENT_ID);
     await waitFor('.search-spinner', { timeout: 2000 });
 
-    // Shorten below the 2-character threshold while the lookup is pending.
+    // Shorten below the 2-character threshold while the lookup is pending,
+    // then let the (now stale) lookup resolve.
     await fillIn('.search-input', 'n');
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    releaseLookup();
+    await new Promise((resolve) => setTimeout(resolve, 50));
 
     assert.notOk(toastMessage, 'the cancelled lookup never toasts');
     assert.dom('.search-result-item').doesNotExist();
