@@ -8,6 +8,7 @@ import {
 } from 'applesauce-common/helpers';
 import { getInboxes } from 'applesauce-core/helpers/mailboxes';
 import { firstValueFrom, timeout, catchError, of } from 'rxjs';
+import { MARCO_CLIENT_NAME, MARCO_HANDLER_POINTER } from '../utils/client-tag';
 
 const DEFAULT_ZAP_RELAYS = [
   'wss://relay.damus.io',
@@ -150,6 +151,7 @@ export default class NostrZapService extends Service {
 
     return await ZapRequestFactory.event(event, amountMsats, relays)
       .message(message || '')
+      .clientTag(MARCO_CLIENT_NAME, MARCO_HANDLER_POINTER)
       .as(signer)
       .sign();
   }

@@ -8,6 +8,7 @@ import { modifier } from 'ember-modifier';
 import { task } from 'ember-concurrency';
 import { EventFactory } from 'applesauce-core';
 import { encodePointer } from 'applesauce-core/helpers/pointers';
+import { withMarcoClientTag } from '../utils/client-tag';
 import or from 'ember-truth-helpers/helpers/or';
 import config from 'marco/config/environment';
 import DropdownMenu from './dropdown-menu';
@@ -303,9 +304,11 @@ export default class PhotoGallery extends Component {
         tags.push(['i', this.currentPhoto.placeIdentifier]);
       }
 
-      const event = await EventFactory.fromKind(5)
-        .content('Deleted photo')
-        .modifyPublicTags(() => tags)
+      const event = await withMarcoClientTag(
+        EventFactory.fromKind(5)
+          .content('Deleted photo')
+          .modifyPublicTags(() => tags)
+      )
         .as(this.nostrAuth.signer)
         .sign();
       const responses = await this.nostrRelay.publish(
