@@ -1,7 +1,17 @@
 import { module, test } from 'qunit';
-import { visit, currentURL, click } from '@ember/test-helpers';
+import {
+  visit,
+  currentURL,
+  click,
+  waitFor,
+  waitUntil,
+} from '@ember/test-helpers';
 import { setupApplicationTest } from 'marco/tests/helpers';
 import Service from '@ember/service';
+import { MockNostrDataService } from 'marco/tests/helpers/mock-nostr';
+
+const NOSTR_EVENT_ID =
+  '1f79058c77a224e5be226c8f024cacdad4d741855d75ed9f11473ba8eb86e1cb';
 
 module('Acceptance | search', function (hooks) {
   setupApplicationTest(hooks);
@@ -451,5 +461,123 @@ module('Acceptance | search', function (hooks) {
 
     assert.strictEqual(currentURL(), '/', 'Dismissing nearby clears the route');
     assert.strictEqual(mapUi.searchResults.length, 0, 'Results are cleared');
+  });
+
+  test('a /search?q=<hex> link opens the linked place via the /e/ handler', async function (assert) {
+    class StubNostrDataService extends MockNostrDataService {
+      async loadEventByPointer() {
+        return { id: NOSTR_EVENT_ID, kind: 360, tags: [['i', 'osm:node:123']] };
+      }
+    }
+    this.owner.register('service:nostr-data', StubNostrDataService);
+
+    class MockOsmService extends Service {
+      async fetchOsmObject(id, type) {
+        return {
+          osmId: id,
+          osmType: type,
+          lat: 1,
+          lon: 1,
+          osmTags: { name: 'Test Place' },
+          title: 'Test Place',
+        };
+      }
+    }
+    this.owner.register('service:osm', MockOsmService);
+
+    class MockStorageService extends Service {
+      initialSyncDone = true;
+      savedPlaces = [];
+      findPlaceById() {
+        return null;
+      }
+      isPlaceSaved() {
+        return false;
+      }
+      loadPlacesInBounds() {
+        return [];
+      }
+      get placesInView() {
+        return [];
+      }
+      rs = { on: () => {} };
+    }
+    this.owner.register('service:storage', MockStorageService);
+
+    let photonCalled = false;
+    class MockPhotonService extends Service {
+      async search() {
+        photonCalled = true;
+        return [];
+      }
+    }
+    this.owner.register('service:photon', MockPhotonService);
+
+    try {
+      await visit(`/search?q=${NOSTR_EVENT_ID}`);
+    } catch {
+      // The /search transition is aborted by the redirect to /e/; expected.
+    }
+
+    await waitUntil(
+      () => currentURL() === `/place/osm:node:123?photo=${NOSTR_EVENT_ID}`,
+      { timeout: 5000 }
+    );
+
+    assert.strictEqual(
+      currentURL(),
+      `/place/osm:node:123?photo=${NOSTR_EVENT_ID}`,
+      'ends on the place with the focused photo'
+    );
+    assert.false(photonCalled, 'Photon was never called for a reference');
+  });
+
+  test('a /search?q=<hex> link to an unknown event returns to the map with a toast', async function (assert) {
+    class StubNostrDataService extends MockNostrDataService {
+      async loadEventByPointer() {
+        return null;
+      }
+    }
+    this.owner.register('service:nostr-data', StubNostrDataService);
+
+    class MockStorageService extends Service {
+      initialSyncDone = true;
+      savedPlaces = [];
+      findPlaceById() {
+        return null;
+      }
+      isPlaceSaved() {
+        return false;
+      }
+      loadPlacesInBounds() {
+        return [];
+      }
+      get placesInView() {
+        return [];
+      }
+      rs = { on: () => {} };
+    }
+    this.owner.register('service:storage', MockStorageService);
+
+    let photonCalled = false;
+    class MockPhotonService extends Service {
+      async search() {
+        photonCalled = true;
+        return [];
+      }
+    }
+    this.owner.register('service:photon', MockPhotonService);
+
+    try {
+      await visit(`/search?q=${NOSTR_EVENT_ID}`);
+    } catch {
+      // The /search transition is aborted by the redirect to /e/; expected.
+    }
+
+    await waitUntil(() => currentURL() === '/', { timeout: 5000 });
+    assert.strictEqual(currentURL(), '/', 'returns to the map');
+    await waitFor('.toast-notification', { timeout: 5000 });
+    assert.dom('.toast-notification').exists('a toast reports the failure');
+    assert.false(photonCalled, 'Photon was never called for a reference');
   });
 });

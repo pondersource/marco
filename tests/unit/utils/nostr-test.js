@@ -3,6 +3,8 @@ import {
   excludeRequiredRelays,
   mergeRequiredRelays,
   normalizeRelayUrl,
+  nostrEventLabel,
+  nostrEventRouteParam,
   parseNostrEventReference,
   parsePlacePhotos,
   placeIdentifierFromEvent,
@@ -513,6 +515,76 @@ module('Unit | Utility | nostr', function () {
         null
       );
     });
+
+    test('rejects profile identifiers (npub/nprofile)', function (assert) {
+      // Only event references are openable by the /e/ handler; profiles are
+      // intentionally out of scope and must fall through to a normal search.
+      assert.strictEqual(
+        parseNostrEventReference(
+          'npub1raustrrh5gjwt03zdj8syn9vmt2dwsv9t467m8c3gua636uxu89svgdees'
+        ),
+        null
+      );
+      assert.strictEqual(
+        parseNostrEventReference(
+          'nprofile1qqsp77g933m6yf89hc3xerczfjkd44xhgxz46a0dnug5wwagawrwrjc267jp9'
+        ),
+        null
+      );
+    });
+  });
+
+  module('nostrEventRouteParam', function () {
+    const EVENT_ID =
+      '1f79058c77a224e5be226c8f024cacdad4d741855d75ed9f11473ba8eb86e1cb';
+    const NOTE =
+      'note1raustrrh5gjwt03zdj8syn9vmt2dwsv9t467m8c3gua636uxu89sazwyqc';
+    const NEVENT =
+      'nevent1qvzqqqqpdqpzq8meqkx80g3yuklzymy0qfx2ekk56aqc2ht4ak03z3em4r4cdcwtqyfhwumn8ghj7un9d3shjtn90psk6urvv5qzq8meqkx80g3yuklzymy0qfx2ekk56aqc2ht4ak03z3em4r4cdcwtzltwfa';
+
+    test('returns a bare reference unchanged', function (assert) {
+      assert.strictEqual(nostrEventRouteParam(EVENT_ID), EVENT_ID);
+      assert.strictEqual(nostrEventRouteParam(NOTE), NOTE);
+      assert.strictEqual(nostrEventRouteParam(NEVENT), NEVENT);
+    });
+
+    test('strips a nostr: scheme prefix', function (assert) {
+      assert.strictEqual(nostrEventRouteParam(`nostr:${NOTE}`), NOTE);
+      assert.strictEqual(nostrEventRouteParam(`NOSTR:${NOTE}`), NOTE);
+    });
+
+    test('reduces a permalink to its last path segment', function (assert) {
+      assert.strictEqual(
+        nostrEventRouteParam(`https://njump.me/${NEVENT}`),
+        NEVENT
+      );
+      assert.strictEqual(
+        nostrEventRouteParam(`https://primal.net/e/${EVENT_ID}`),
+        EVENT_ID
+      );
+    });
+
+    test('passes a raw address coordinate through as one segment', function (assert) {
+      const coordinate = `30360:${EVENT_ID}:osm:node:123`;
+      assert.strictEqual(nostrEventRouteParam(coordinate), coordinate);
+
+      // Identifiers may themselves contain colons, slashes and spaces and must
+      // survive as a single dynamic segment.
+      const messy = `30360:${EVENT_ID}:some/id with:colons`;
+      assert.strictEqual(nostrEventRouteParam(messy), messy);
+    });
+
+    test('returns null for anything not openable by /e/', function (assert) {
+      assert.strictEqual(nostrEventRouteParam('Berlin'), null);
+      assert.strictEqual(nostrEventRouteParam(''), null);
+      assert.strictEqual(nostrEventRouteParam(null), null);
+      assert.strictEqual(
+        nostrEventRouteParam(
+          'npub1raustrrh5gjwt03zdj8syn9vmt2dwsv9t467m8c3gua636uxu89svgdees'
+        ),
+        null
+      );
+    });
   });
 
   module('placeIdentifierFromEvent', function () {
@@ -544,6 +616,46 @@ module('Unit | Utility | nostr', function () {
       );
       assert.strictEqual(placeIdentifierFromEvent(null), null);
       assert.strictEqual(placeIdentifierFromEvent({}), null);
+    });
+  });
+
+  module('nostrEventLabel', function () {
+    test('labels a linked place photo', function (assert) {
+      assert.deepEqual(
+        nostrEventLabel({ kind: 360, tags: [['i', 'osm:node:123']] }),
+        {
+          title: 'Place photo',
+          description: 'Opens the linked place and photo',
+        }
+      );
+    });
+
+    test('labels a linked place review', function (assert) {
+      assert.deepEqual(
+        nostrEventLabel({ kind: 30360, tags: [['i', 'osm:way:9']] }),
+        {
+          title: 'Place review',
+          description: 'Opens the linked place and review',
+        }
+      );
+    });
+
+    test('keeps the kind title but flags an unlinked event', function (assert) {
+      assert.deepEqual(nostrEventLabel({ kind: 360, tags: [] }), {
+        title: 'Place photo',
+        description: 'Not linked to a place',
+      });
+    });
+
+    test('falls back to a generic label for other kinds', function (assert) {
+      assert.deepEqual(
+        nostrEventLabel({ kind: 1, tags: [['i', 'osm:node:123']] }),
+        { title: 'Nostr event', description: 'Opens the linked place' }
+      );
+      assert.deepEqual(nostrEventLabel(null), {
+        title: 'Nostr event',
+        description: 'Not linked to a place',
+      });
     });
   });
 });

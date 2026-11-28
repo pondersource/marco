@@ -1,8 +1,19 @@
 import { module, test } from 'qunit';
 import { setupRenderingTest } from 'marco/tests/helpers';
-import { render, fillIn, click, waitFor, focus } from '@ember/test-helpers';
+import {
+  render,
+  fillIn,
+  click,
+  waitFor,
+  focus,
+  blur,
+  waitUntil,
+} from '@ember/test-helpers';
 import SearchBox from 'marco/components/search-box';
 import Service from '@ember/service';
+
+const NOSTR_EVENT_ID =
+  '1f79058c77a224e5be226c8f024cacdad4d741855d75ed9f11473ba8eb86e1cb';
 
 module('Integration | Component | search-box', function (hooks) {
   setupRenderingTest(hooks);
@@ -505,5 +516,269 @@ module('Integration | Component | search-box', function (hooks) {
 
     // Verify it navigated using the internal ID, NOT a search query
     assert.verifySteps(['transitionTo: place ["custom-1234"]']);
+  });
+
+  test('it resolves a Nostr reference inline and opens it on click', async function (assert) {
+    let resolveLookup;
+    let loadedPointer;
+
+    class MockNostrDataService extends Service {
+      loadEventByPointer(pointer) {
+        loadedPointer = pointer;
+        return new Promise((resolve) => {
+          resolveLookup = resolve;
+        });
+      }
+    }
+    this.owner.register('service:nostr-data', MockNostrDataService);
+
+    let photonCalled = false;
+    class MockPhotonService extends Service {
+      async search() {
+        photonCalled = true;
+        return [];
+      }
+    }
+    this.owner.register('service:photon', MockPhotonService);
+
+    class MockRouterService extends Service {
+      transitionTo(routeName, ...args) {
+        assert.step(`transitionTo: ${routeName} ${JSON.stringify(args)}`);
+      }
+    }
+    this.owner.register('service:router', MockRouterService);
+
+    this.noop = () => {};
+    await render(
+      <template><SearchBox @onToggleMenu={{this.noop}} /></template>
+    );
+
+    await fillIn('.search-input', NOSTR_EVENT_ID);
+
+    // The spinner appears while the event is being resolved.
+    await waitFor('.search-spinner', { timeout: 2000 });
+    assert.dom('.search-spinner').exists('shows a spinner while resolving');
+
+    resolveLookup({
+      id: NOSTR_EVENT_ID,
+      kind: 360,
+      tags: [['i', 'osm:node:123']],
+    });
+    await waitFor('.search-result-item', { timeout: 2000 });
+
+    assert.deepEqual(
+      loadedPointer,
+      { id: NOSTR_EVENT_ID },
+      'resolves the parsed event pointer'
+    );
+    assert.dom('.search-result-item').exists({ count: 1 });
+    assert.dom('.result-title').hasText('Place photo');
+    assert.dom('.result-desc').hasText('Opens the linked place and photo');
+    assert.false(photonCalled, 'Photon is not called for a reference');
+
+    await click('.search-result-item');
+
+    assert.verifySteps([`transitionTo: event ["${NOSTR_EVENT_ID}"]`]);
+  });
+
+  test('it labels a place review and an unlinked event by kind', async function (assert) {
+    const eventsByQuery = {};
+    const reviewId = `${'a'.repeat(63)}b`;
+    const noteId = `${'c'.repeat(63)}d`;
+
+    class MockNostrDataService extends Service {
+      async loadEventByPointer(pointer) {
+        return eventsByQuery[pointer.id];
+      }
+    }
+    this.owner.register('service:nostr-data', MockNostrDataService);
+
+    class MockPhotonService extends Service {
+      async search() {
+        return [];
+      }
+    }
+    this.owner.register('service:photon', MockPhotonService);
+
+    this.noop = () => {};
+    await render(
+      <template><SearchBox @onToggleMenu={{this.noop}} /></template>
+    );
+
+    // Kind 30360 (place review) linked to a place.
+    eventsByQuery[reviewId] = {
+      id: reviewId,
+      kind: 30360,
+      tags: [['i', 'osm:way:9']],
+    };
+    await fillIn('.search-input', reviewId);
+    await waitFor('.search-result-item', { timeout: 2000 });
+    assert.dom('.result-title').hasText('Place review');
+    assert.dom('.result-desc').hasText('Opens the linked place and review');
+
+    // Kind 1 (a plain note) with no place link. Clear first so the previous
+    // row is gone before we wait for the new one.
+    eventsByQuery[noteId] = { id: noteId, kind: 1, tags: [] };
+    await fillIn('.search-input', '');
+    await fillIn('.search-input', noteId);
+    await waitFor('.search-result-item', { timeout: 2000 });
+    assert.dom('.result-title').hasText('Nostr event');
+    assert.dom('.result-desc').hasText('Not linked to a place');
+  });
+
+  test('it toasts and shows no results when a Nostr reference is not found', async function (assert) {
+    class MockNostrDataService extends Service {
+      async loadEventByPointer() {
+        return null;
+      }
+    }
+    this.owner.register('service:nostr-data', MockNostrDataService);
+
+    let toastMessage;
+    class MockToastService extends Service {
+      show(message) {
+        toastMessage = message;
+      }
+    }
+    this.owner.register('service:toast', MockToastService);
+
+    let photonCalled = false;
+    class MockPhotonService extends Service {
+      async search() {
+        photonCalled = true;
+        return [];
+      }
+    }
+    this.owner.register('service:photon', MockPhotonService);
+
+    this.noop = () => {};
+    await render(
+      <template><SearchBox @onToggleMenu={{this.noop}} /></template>
+    );
+
+    await fillIn('.search-input', NOSTR_EVENT_ID);
+    await waitUntil(() => toastMessage !== undefined, { timeout: 3000 });
+
+    assert.strictEqual(toastMessage, 'Could not find this event on any relay.');
+    assert.dom('.search-result-item').doesNotExist('no results are shown');
+    assert.false(photonCalled, 'Photon is not called for a reference');
+  });
+
+  test('it opens a Nostr reference on submit without a search', async function (assert) {
+    class MockNostrDataService extends Service {
+      async loadEventByPointer() {
+        return { id: NOSTR_EVENT_ID, tags: [['i', 'osm:node:123']] };
+      }
+    }
+    this.owner.register('service:nostr-data', MockNostrDataService);
+
+    let photonCalled = false;
+    class MockPhotonService extends Service {
+      async search() {
+        photonCalled = true;
+        return [];
+      }
+    }
+    this.owner.register('service:photon', MockPhotonService);
+
+    class MockRouterService extends Service {
+      transitionTo(routeName, ...args) {
+        assert.step(`transitionTo: ${routeName} ${JSON.stringify(args)}`);
+      }
+    }
+    this.owner.register('service:router', MockRouterService);
+
+    this.noop = () => {};
+    await render(
+      <template><SearchBox @onToggleMenu={{this.noop}} /></template>
+    );
+
+    await fillIn('.search-input', NOSTR_EVENT_ID);
+    await this.element
+      .querySelector('form')
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+    assert.verifySteps([`transitionTo: event ["${NOSTR_EVENT_ID}"]`]);
+    assert.false(photonCalled, 'Photon is not called for a reference');
+  });
+
+  test('it does not re-query an unresolved reference on refocus', async function (assert) {
+    let loadCalls = 0;
+    class MockNostrDataService extends Service {
+      async loadEventByPointer() {
+        loadCalls++;
+        return null;
+      }
+    }
+    this.owner.register('service:nostr-data', MockNostrDataService);
+
+    class MockPhotonService extends Service {
+      async search() {
+        return [];
+      }
+    }
+    this.owner.register('service:photon', MockPhotonService);
+
+    class MockRouterService extends Service {
+      transitionTo() {}
+    }
+    this.owner.register('service:router', MockRouterService);
+
+    this.noop = () => {};
+    await render(
+      <template><SearchBox @onToggleMenu={{this.noop}} /></template>
+    );
+
+    await fillIn('.search-input', NOSTR_EVENT_ID);
+    await waitUntil(() => loadCalls === 1, { timeout: 3000 });
+    assert.strictEqual(loadCalls, 1, 'resolved once');
+
+    // Refocus the empty field: handleFocus retries, but the cached outcome is
+    // re-applied instead of hitting the relays again.
+    await blur('.search-input');
+    await focus('.search-input');
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    assert.strictEqual(loadCalls, 1, 'no second lookup on refocus');
+  });
+
+  test('it cancels an in-flight reference lookup when the query is shortened', async function (assert) {
+    let toastMessage;
+    class MockNostrDataService extends Service {
+      async loadEventByPointer() {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        return null;
+      }
+    }
+    this.owner.register('service:nostr-data', MockNostrDataService);
+
+    class MockToastService extends Service {
+      show(message) {
+        toastMessage = message;
+      }
+    }
+    this.owner.register('service:toast', MockToastService);
+
+    class MockPhotonService extends Service {
+      async search() {
+        return [];
+      }
+    }
+    this.owner.register('service:photon', MockPhotonService);
+
+    this.noop = () => {};
+    await render(
+      <template><SearchBox @onToggleMenu={{this.noop}} /></template>
+    );
+
+    await fillIn('.search-input', NOSTR_EVENT_ID);
+    await waitFor('.search-spinner', { timeout: 2000 });
+
+    // Shorten below the 2-character threshold while the lookup is pending.
+    await fillIn('.search-input', 'n');
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    assert.notOk(toastMessage, 'the cancelled lookup never toasts');
+    assert.dom('.search-result-item').doesNotExist();
   });
 });
