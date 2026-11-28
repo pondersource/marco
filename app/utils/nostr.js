@@ -193,6 +193,17 @@ function toReference(value) {
   }
 }
 
+// Normalizes a user-supplied reference to its bare, single-segment form: drops
+// an optional `nostr:` scheme and reduces a permalink to its last path segment.
+// Returns an empty string for anything that isn't a usable string. Shared by
+// `parseNostrEventReference` and `nostrEventRouteParam` so both agree on what
+// counts as a reference.
+function normalizeNostrReference(input) {
+  if (typeof input !== 'string') return '';
+  const candidate = toReference(stripNostrScheme(input.trim()));
+  return candidate ? stripNostrScheme(candidate) : '';
+}
+
 /**
  * Parses a user-supplied event reference into an Applesauce pointer that
  * `EventStore.event()` / the event loader can resolve.
@@ -208,12 +219,8 @@ function toReference(value) {
  *   | null} An EventPointer or AddressPointer, or `null` if unrecognized
  */
 export function parseNostrEventReference(input) {
-  if (typeof input !== 'string') return null;
-
-  const candidate = toReference(stripNostrScheme(input.trim()));
-  if (!candidate) return null;
-
-  const reference = stripNostrScheme(candidate);
+  const reference = normalizeNostrReference(input);
+  if (!reference) return null;
 
   if (HEX_EVENT_ID.test(reference)) {
     return { id: reference.toLowerCase() };
@@ -243,6 +250,21 @@ export function parseNostrEventReference(input) {
 }
 
 /**
+ * Returns the single, URL-safe reference suitable for the `/e/:event_id`
+ * route when `input` is a Nostr event reference Marco can open, or `null`
+ * otherwise. Unlike `parseNostrEventReference`, a pasted `nostr:` prefix or
+ * full permalink is reduced to its bare path segment so it can be used
+ * directly as a router dynamic segment.
+ *
+ * @param {string} input
+ * @returns {string | null}
+ */
+export function nostrEventRouteParam(input) {
+  const reference = normalizeNostrReference(input);
+  return reference && parseNostrEventReference(reference) ? reference : null;
+}
+
+/**
  * Returns the place identifier (e.g. `osm:node:123`) from a place photo or
  * review event's `i` tag, or `null` when the event is not linked to an OSM
  * element.
@@ -254,4 +276,40 @@ export function placeIdentifierFromEvent(event) {
   if (!event || !Array.isArray(event.tags)) return null;
   const value = event.tags.find((tag) => tag[0] === 'i')?.[1];
   return value && PLACE_IDENTIFIER.test(value) ? value : null;
+}
+
+// Event-kind labels for the search field's "Open …" row. Kept here so the
+// (kind + place-link) rules are testable independently of the component.
+export const NOSTR_PLACE_PHOTO_KIND = 360;
+export const NOSTR_PLACE_REVIEW_KIND = 30360;
+
+/**
+ * Builds the title/description for the search field's result row of a resolved
+ * Nostr event, reflecting what kind of event it is and whether it is linked to
+ * a place.
+ *
+ * @param {object} event A resolved Nostr event
+ * @returns {{title: string, description: string}}
+ */
+export function nostrEventLabel(event) {
+  const kind = event?.kind;
+  let title = 'Nostr event';
+  if (kind === NOSTR_PLACE_PHOTO_KIND) {
+    title = 'Place photo';
+  } else if (kind === NOSTR_PLACE_REVIEW_KIND) {
+    title = 'Place review';
+  }
+
+  let description;
+  if (!placeIdentifierFromEvent(event)) {
+    description = 'Not linked to a place';
+  } else if (kind === NOSTR_PLACE_PHOTO_KIND) {
+    description = 'Opens the linked place and photo';
+  } else if (kind === NOSTR_PLACE_REVIEW_KIND) {
+    description = 'Opens the linked place and review';
+  } else {
+    description = 'Opens the linked place';
+  }
+
+  return { title, description };
 }

@@ -106,6 +106,10 @@ export class MockNostrDataService extends Service {
     return Promise.resolve();
   }
 
+  loadEventByPointer() {
+    return Promise.resolve(null);
+  }
+
   loadPlacePhotos() {
     return Promise.resolve();
   }

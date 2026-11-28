@@ -3,6 +3,7 @@ import { service } from '@ember/service';
 import { task } from 'ember-concurrency';
 import { getDistance } from '../utils/geo';
 import { NEARBY_CATEGORY } from '../utils/poi-categories';
+import { nostrEventRouteParam } from '../utils/nostr';
 
 export default class SearchController extends Controller {
   @service osm;
@@ -55,6 +56,16 @@ export default class SearchController extends Controller {
   }
 
   fetchResultsTask = task({ restartable: true }, async (params) => {
+    // A Nostr event reference (typed into the search field or reached via a
+    // direct /search?q=<ref> link) is handled by the /e/ route, never by a
+    // Photon/bookmark search. Do this before any sidebar or loading state is
+    // touched so references never flash search UI.
+    const nostrRef = params.q ? nostrEventRouteParam(params.q) : null;
+    if (nostrRef) {
+      this.router.replaceWith('event', nostrRef);
+      return;
+    }
+
     // 1. Check if the incoming parameters match our currently loaded search
     const isSameSearch =
       this.mapUi.currentSearch &&
