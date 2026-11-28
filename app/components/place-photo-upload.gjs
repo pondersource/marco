@@ -9,6 +9,7 @@ import PlacePhotoUploadItem from './place-photo-upload-item';
 import Icon from '#components/icon';
 import { getSuggestedPhotoTags } from '../utils/photo-tag-suggestions';
 import { buildPlacePhotoTags } from '../utils/photo-tags';
+import { withMarcoClientTag } from '../utils/client-tag';
 import capitalize from '../helpers/capitalize';
 import includes from '../helpers/includes';
 import { fn } from '@ember/helper';
@@ -167,9 +168,11 @@ export default class PlacePhotoUpload extends Component {
       });
 
       // NIP-XX draft Place Photo event
-      const event = await EventFactory.fromKind(360)
-        .content('')
-        .modifyPublicTags(() => tags)
+      const event = await withMarcoClientTag(
+        EventFactory.fromKind(360)
+          .content('')
+          .modifyPublicTags(() => tags)
+      )
         .as(this.nostrAuth.signer)
         .sign();
       const responses = await this.nostrRelay.publish(
