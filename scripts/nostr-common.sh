@@ -42,6 +42,18 @@ MARCO_APP_D="marco.earth"
 # the spec instead of replacing it, so the scripts guard against it.
 NIP_SPEC_PUBKEY="1f79058c77a224e5be226c8f024cacdad4d741855d75ed9f11473ba8eb86e1cb"
 
+# Official NIPs Marco implements, advertised in the app handler (kind 31990) as
+# NIP references so directories like NostrHub can list them. Space separated
+# two-character identifiers (B7 is Blossom). See doc/nostr/nip-89-app-handler.md.
+MARCO_NIPS="01 07 09 19 21 46 57 65 73 89 92 B7"
+
+# "d" identifier of Marco's own published NIP (kind 30817): Place Photos and
+# Videos. The app handler references it via its `a` address.
+MARCO_NIP_PHOTOS_D="place-photos-and-videos"
+
+# Relay hint for the custom NIP reference.
+MARCO_NIP_RELAY="wss://nostr.kosmos.org"
+
 # Requires an explicit signer so we never silently fall back to nak's machine
 # default key. Exports NAK_SEC for the nak calls.
 require_signer() {

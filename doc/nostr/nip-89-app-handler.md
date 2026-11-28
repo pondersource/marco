@@ -46,7 +46,25 @@ sign through `nak` with an explicit signer from `NOSTR_SECRET_KEY` (an
   "tags": [
     ["d", "marco.earth"],
     ["k", "360"],
-    ["web", "https://marco.earth/e/<bech32>", "nevent"]
+    ["web", "https://marco.earth/e/<bech32>", "nevent"],
+    ["i", "https://github.com/nostr-protocol/nips/blob/master/01.md"],
+    ["i", "https://github.com/nostr-protocol/nips/blob/master/07.md"],
+    ["i", "https://github.com/nostr-protocol/nips/blob/master/09.md"],
+    ["i", "https://github.com/nostr-protocol/nips/blob/master/19.md"],
+    ["i", "https://github.com/nostr-protocol/nips/blob/master/21.md"],
+    ["i", "https://github.com/nostr-protocol/nips/blob/master/46.md"],
+    ["i", "https://github.com/nostr-protocol/nips/blob/master/57.md"],
+    ["i", "https://github.com/nostr-protocol/nips/blob/master/65.md"],
+    ["i", "https://github.com/nostr-protocol/nips/blob/master/73.md"],
+    ["i", "https://github.com/nostr-protocol/nips/blob/master/89.md"],
+    ["i", "https://github.com/nostr-protocol/nips/blob/master/92.md"],
+    ["i", "https://github.com/nostr-protocol/nips/blob/master/B7.md"],
+    [
+      "a",
+      "30817:<nip-author-pubkey>:place-photos-and-videos",
+      "wss://nostr.kosmos.org",
+      "nip"
+    ]
   ]
 }
 ```
@@ -68,6 +86,44 @@ sign through `nak` with an explicit signer from `NOSTR_SECRET_KEY` (an
 - The second `web` value (`nevent`) makes the tag kind-specific. When reviews
   ship, add an `naddr` template (reviews are addressable) pointing at the same
   route, since an `naddr` resolves to the reviewed place too.
+- **`i`** tags advertise the official NIPs Marco implements, and one **`a`** tag
+  references Marco's own kind-30817 NIP (Place Photos and Videos). See
+  [Implemented NIPs](#implemented-nips).
+
+## Implemented NIPs
+
+The handler lists what Marco implements so directories such as NostrHub's app
+list can show it. NostrHub reads two shapes:
+
+- official NIPs as `i` tags whose value is the NIP's file URL in
+  [nostr-protocol/nips](https://github.com/nostr-protocol/nips), e.g.
+  `["i", "https://github.com/nostr-protocol/nips/blob/master/89.md"]`;
+- custom NIPs (kind 30817) as an `a` tag marked `nip`, e.g.
+  `["a", "30817:<pubkey>:place-photos-and-videos", "wss://nostr.kosmos.org", "nip"]`.
+
+The set (edit `MARCO_NIPS` and `MARCO_NIP_PHOTOS_D` in
+`scripts/nostr-common.sh`):
+
+| NIP | What Marco uses it for                    |
+| --- | ----------------------------------------- |
+| 01  | Base protocol                             |
+| 07  | `window.nostr` extension signer           |
+| 09  | Photo deletion (kind 5)                   |
+| 19  | bech32 entities (`npub`/`nevent`/`naddr`) |
+| 21  | `nostr:` URIs                             |
+| 46  | Nostr Connect remote signer               |
+| 57  | Zaps (kinds 9734/9735)                    |
+| 65  | Reading relay lists (kind 10002)          |
+| 73  | External content IDs (`osm:`)             |
+| 89  | App handlers (this NIP)                   |
+| 92  | `imeta` media metadata                    |
+| B7  | Blossom blob upload/delete (kind 24242)   |
+
+The [NipId & NIP References](https://nostrhub.io/naddr1qvzqqqrcvypzphm8lxn7gyf9w3wtu7k0hhxsx6ghsrry8hmm44c0t5ss3uk5lssqqqrxu6ts95mnxjpcazr)
+extension of NIP-73 defines a more general `["i", "<nipid>", …]` + `["k", "nip"]`
+form (`github.com:nostr-protocol/nips:89`, or `30817:<pubkey>:<d>`), but
+NostrHub's app directory does not parse it, so the shapes above are used
+instead.
 
 ## Recommendation event (`kind 31989`)
 
