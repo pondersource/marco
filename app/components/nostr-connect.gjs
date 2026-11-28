@@ -2,12 +2,23 @@ import Component from '@glimmer/component';
 import { action } from '@ember/object';
 import { service } from '@ember/service';
 import { on } from '@ember/modifier';
+import { tracked } from '@glimmer/tracking';
 import { eq } from 'ember-truth-helpers';
 import qrCode from '../modifiers/qr-code';
+
+// How long to wait for the signer app to take over the page (via the OS
+// `nostrconnect:` protocol handler) before assuming it did not open.
+const SIGNER_LAUNCH_TIMEOUT = 2000;
 
 export default class NostrConnectComponent extends Component {
   @service nostrAuth;
   @service toast;
+
+  @tracked showSignerHint = false;
+  @tracked showQrCode = false;
+
+  _launchAttempt = 0;
+  _launchTeardown = null;
 
   get hasExtension() {
     return typeof window !== 'undefined' && typeof window.nostr !== 'undefined';
@@ -75,6 +86,80 @@ export default class NostrConnectComponent extends Component {
     }
   }
 
+  @action
+  toggleQrCode() {
+    this.showQrCode = !this.showQrCode;
+  }
+
+  // The anchor's default navigation is what hands the `nostrconnect:` URI to
+  // the OS, so we must not preventDefault. We only watch for signs that a
+  // signer app actually took over — the page being hidden or blurred, or a
+  // navigation error for the `nostrconnect:` scheme (no protocol handler) —
+  // and otherwise reveal a hint pointing at the QR code / copy link fallback.
+  @action
+  openSigner() {
+    this.showSignerHint = false;
+    this._teardownLaunch();
+
+    const attempt = (this._launchAttempt += 1);
+    let launched = false;
+    const teardown = [];
+
+    const revealHint = () => {
+      if (attempt === this._launchAttempt) this.showSignerHint = true;
+    };
+
+    const markLaunched = () => {
+      launched = true;
+      this._teardownLaunch();
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') markLaunched();
+    };
+    const onBlur = () => markLaunched();
+    const onNavigateError = (event) => {
+      if (!event.destination?.url?.startsWith('nostrconnect:')) return;
+      this._teardownLaunch();
+      revealHint();
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
+    teardown.push(() =>
+      document.removeEventListener('visibilitychange', onVisibility)
+    );
+
+    window.addEventListener('blur', onBlur, { once: true });
+    teardown.push(() => window.removeEventListener('blur', onBlur));
+
+    if ('navigation' in window) {
+      window.navigation.addEventListener('navigateerror', onNavigateError);
+      teardown.push(() =>
+        window.navigation.removeEventListener('navigateerror', onNavigateError)
+      );
+    }
+
+    const timer = setTimeout(() => {
+      if (launched || attempt !== this._launchAttempt) return;
+      this._teardownLaunch();
+      revealHint();
+    }, SIGNER_LAUNCH_TIMEOUT);
+    teardown.push(() => clearTimeout(timer));
+
+    this._launchTeardown = teardown;
+  }
+
+  _teardownLaunch() {
+    if (!this._launchTeardown) return;
+    for (const fn of this._launchTeardown) fn();
+    this._launchTeardown = null;
+  }
+
+  willDestroy() {
+    this._teardownLaunch();
+    super.willDestroy(...arguments);
+  }
+
   <template>
     <div class="nostr-connect-modal">
       <h2>Connect with Nostr</h2>
@@ -104,29 +189,46 @@ export default class NostrConnectComponent extends Component {
           type="button"
           {{on "click" this.connectApp}}
         >
-          Mobile Signer App (Amber, etc.)
+          Signer app (Amber, Regent, etc.)
         </button>
       </div>
 
       {{#if (eq this.nostrAuth.connectStatus "waiting")}}
         <div class="nostr-connect-status">
-          {{#if this.nostrAuth.isMobile}}
-            <p>Waiting for you to approve the connection in your mobile signer
-              app...</p>
-            <div class="mobile-connect-actions">
-              <a href={{this.nostrAuth.connectUri}} class="btn btn-primary">
-                Open Signer App
-              </a>
+          <p>Approve the connection in your signer app on this device, or scan
+            the QR code with a signer app on another device.</p>
+          <div class="signer-connect-actions">
+            <a
+              href={{this.nostrAuth.connectUri}}
+              class="btn btn-primary"
+              {{on "click" this.openSigner}}
+            >
+              Open signer app
+            </a>
+            <div class="signer-connect-secondary">
               <button
                 class="btn btn-outline"
                 type="button"
                 {{on "click" this.copyConnectUri}}
               >
-                Copy Connection Link
+                Copy connection link
+              </button>
+              <button
+                class="btn btn-outline"
+                type="button"
+                {{on "click" this.toggleQrCode}}
+              >
+                {{if this.showQrCode "Hide QR code" "Show QR code"}}
               </button>
             </div>
-          {{else}}
-            <p>Scan this QR code with a Nostr signer app (like Amber):</p>
+          </div>
+          {{#if this.showSignerHint}}
+            <p class="signer-connect-hint">
+              Didn't open your signer app? Scan the QR code or copy the
+              connection link.
+            </p>
+          {{/if}}
+          {{#if this.showQrCode}}
             <div class="qr-code-container">
               <canvas {{qrCode this.nostrAuth.connectUri}}></canvas>
             </div>

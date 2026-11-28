@@ -19,8 +19,6 @@ const STORAGE_KEY_CONNECT_RELAY = 'marco:nostr_connect_relay';
 
 const DEFAULT_CONNECT_RELAY = 'wss://nostr.kosmos.org';
 
-import { isMobile } from '../utils/device';
-
 export default class NostrAuthService extends Service {
   @service nostrRelay;
   @service nostrData;
@@ -77,10 +75,6 @@ export default class NostrAuthService extends Service {
         this.disconnect();
       }
     }
-  }
-
-  get isMobile() {
-    return isMobile();
   }
 
   /**
@@ -193,14 +187,8 @@ export default class NostrAuthService extends Service {
         },
       });
 
-      // Set the uri for display (e.g., to redirect via intent)
+      // Set the uri so the UI can offer to open a signer app or show a QR code
       this.connectUri = this._signerInstance.getNostrConnectURI(metadata);
-
-      // Trigger the deep link intent immediately for the user if on mobile
-      if (this.isMobile) {
-        console.debug('Mobile detected, triggering deep link intent.');
-        window.location.href = this.connectUri;
-      }
 
       // Start listening to the relay
       console.debug('Opening signer connection to relay...');

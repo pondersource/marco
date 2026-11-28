@@ -2027,11 +2027,26 @@ button.create-place {
   margin-top: 1.5rem;
 }
 
-.mobile-connect-actions {
+.signer-connect-actions {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
   margin-top: 1rem;
+}
+
+.signer-connect-secondary {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.signer-connect-secondary > * {
+  flex: 1;
+}
+
+.signer-connect-hint {
+  margin-top: 1rem;
+  color: #b45309;
+  font-size: 0.9rem;
 }
 
 .nostr-connect-status {
