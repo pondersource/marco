@@ -43,7 +43,7 @@ in `scripts/nostr-common.sh` guards against signing from any other key. See
 {
   "kind": 31990,
   "pubkey": "1f79058c77a224e5be226c8f024cacdad4d741855d75ed9f11473ba8eb86e1cb",
-  "content": "{\"name\":\"Marco\",\"about\":\"An unhosted maps application.\",\"picture\":\"https://marco.earth/icons/icon-192.png\",\"website\":\"https://marco.earth\"}",
+  "content": "{\"name\":\"Marco\",\"about\":\"An unhosted maps application.\",\"picture\":\"https://marco.earth/icons/icon-192.png\",\"website\":\"https://marco.earth\",\"nip05\":\"marco@kosmos.org\"}",
   "tags": [
     ["d", "marco.earth"],
     ["k", "360"],
@@ -62,9 +62,15 @@ in `scripts/nostr-common.sh` guards against signing from any other key. See
     ["i", "https://github.com/nostr-protocol/nips/blob/master/B7.md"],
     [
       "a",
-      "30817:<nip-author-pubkey>:place-photos-and-videos",
+      "30817:1f79058c77a224e5be226c8f024cacdad4d741855d75ed9f11473ba8eb86e1cb:place-photos-and-videos",
       "wss://nostr.kosmos.org",
       "nip"
+    ],
+    ["t", "maps"],
+    [
+      "a",
+      "30617:1f79058c77a224e5be226c8f024cacdad4d741855d75ed9f11473ba8eb86e1cb:marco",
+      "wss://relay.ngit.dev"
     ]
   ]
 }
@@ -90,6 +96,10 @@ in `scripts/nostr-common.sh` guards against signing from any other key. See
 - **`i`** tags advertise the official NIPs Marco implements, and one **`a`** tag
   references Marco's own kind-30817 NIP (Place Photos and Videos). See
   [Implemented NIPs](#implemented-nips).
+- **`content.nip05`** is the app's NIP-05 identifier.
+- **`t`** tags are categories; NostrHub renders them as hashtags.
+- The kind-30617 **`a`** tag links Marco's ngit repository (with a relay hint),
+  which NostrHub shows as the app's source.
 
 ## Implemented NIPs
 

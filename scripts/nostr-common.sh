@@ -42,6 +42,16 @@ MARCO_OLD_APP_PUBKEY="72424a5bdb8b3e6bcb2731643d43b26f3e3750ae61e5d601719aabd12e
 # "d" identifier of Marco's NIP-89 app handler (kind 31990).
 MARCO_APP_D="marco.earth"
 
+# App metadata advertised in the handler:
+#   - NIP-05 identifier (goes into `content.nip05`)
+#   - category tags, one `["t", <tag>]` each (NostrHub shows these as
+#     hashtags/categories)
+#   - git repo reference: a kind-30617 `a` tag plus a relay hint
+MARCO_APP_NIP05="marco@kosmos.org"
+MARCO_APP_TAGS="maps"
+MARCO_APP_REPO="30617:1f79058c77a224e5be226c8f024cacdad4d741855d75ed9f11473ba8eb86e1cb:marco"
+MARCO_APP_REPO_RELAY="wss://relay.ngit.dev"
+
 # Author of the published NIP specs (kind 30817, "NIPs on Nostr"). A published
 # spec can only be updated by this key; publishing from another key would fork
 # the spec instead of replacing it, so the scripts guard against it.

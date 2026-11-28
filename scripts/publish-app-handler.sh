@@ -23,7 +23,7 @@ done
 require_signer
 
 APP_ORIGIN="https://marco.earth"
-APP_CONTENT="{\"name\":\"Marco\",\"about\":\"An unhosted maps application.\",\"picture\":\"$APP_ORIGIN/icons/icon-192.png\",\"website\":\"$APP_ORIGIN\"}"
+APP_CONTENT="{\"name\":\"Marco\",\"about\":\"An unhosted maps application.\",\"picture\":\"$APP_ORIGIN/icons/icon-192.png\",\"website\":\"$APP_ORIGIN\",\"nip05\":\"$MARCO_APP_NIP05\"}"
 NIP_URL_PREFIX="https://github.com/nostr-protocol/nips/blob/master"
 
 # "k" tags list every kind this app handles; add k=30360 when place reviews
@@ -44,6 +44,14 @@ for nip in $MARCO_NIPS; do
 done
 
 set -- "$@" -t "a=30817:$NIP_SPEC_PUBKEY:$MARCO_NIP_PHOTOS_D;$MARCO_NIP_RELAY;nip"
+
+# Category tags (NostrHub shows these as hashtags/categories).
+for tag in $MARCO_APP_TAGS; do
+  set -- "$@" -t "t=$tag"
+done
+
+# Git repo (ngit) reference: kind-30617 address plus relay hint.
+set -- "$@" -t "a=$MARCO_APP_REPO;$MARCO_APP_REPO_RELAY"
 
 event=$("$@")
 
