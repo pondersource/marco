@@ -1,0 +1,23 @@
+# Relays every Nostr publish script sends to.
+#
+# One WebSocket URL per line. Blank lines and everything after a "#" are
+# ignored. Edit this file to change where Marco publishes its NIP-89 app
+# handler, recommendations and kind-30817 specs.
+#
+# Read by scripts/nostr-common.sh into NOSTR_RELAYS. Set the NOSTR_RELAYS
+# environment variable to override this file entirely.
+
+# Marco's home relay
+wss://nostr.kosmos.org
+
+# Relays used by the Ditto/NostrHub clients
+wss://relay.ditto.pub
+wss://relay.dreamith.to
+
+# General public relays
+wss://nos.lol
+wss://relay.primal.net
+wss://relay.nostr.band
+wss://nostr.wine
+wss://relay.snort.social
+wss://relay.damus.io

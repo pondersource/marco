@@ -1,0 +1,123 @@
+# Marco as a NIP-89 App Handler
+
+[NIP-89](https://github.com/nostr-protocol/nips/blob/master/89.md) lets clients
+discover applications that can handle an otherwise unknown event kind. Marco
+declares itself as the handler for the place media kinds it defines:
+
+- `kind 360` — Place Photos and Videos (see
+  [`nip-place-photos.md`](./nip-place-photos.md))
+- `kind 30360` — Place Reviews (to be added when
+  [`nip-place-reviews.md`](./nip-place-reviews.md) ships)
+
+Two events are involved:
+
+| Event          | Kind    | Published by                | Purpose                                             |
+| -------------- | ------- | --------------------------- | --------------------------------------------------- |
+| App handler    | `31990` | dedicated **Marco app** key | Describes Marco and where to open each handled kind |
+| Recommendation | `31989` | a **user** key              | Recommends Marco's handler to that user's followers |
+
+Both are addressable: re-publishing with the same author and `d` tag replaces
+the previous event.
+
+## Identity
+
+Marco's app handler is signed by a **dedicated "Marco app" key**, separate from
+any person's account and from the key that authors the NIP specs. Its pubkey is
+recorded here once the key exists:
+
+```
+pubkey: <marco-app-pubkey>
+npub:   <marco-app-npub>
+naddr:  <31990 naddr>
+```
+
+The key itself is never stored in this repository. The publishing scripts
+sign through `nak` with an explicit signer from `NOSTR_SECRET_KEY` (an
+`nsec`/hex key, or a NIP-46 `bunker://` URL for a desktop signer). See
+[`publishing.md`](./publishing.md) for the shared setup.
+
+## App handler event (`kind 31990`)
+
+```json
+{
+  "kind": 31990,
+  "pubkey": "<marco-app-pubkey>",
+  "content": "{\"name\":\"Marco\",\"about\":\"An unhosted maps application.\",\"picture\":\"https://marco.earth/icons/icon-192.png\",\"website\":\"https://marco.earth\"}",
+  "tags": [
+    ["d", "marco.earth"],
+    ["k", "360"],
+    ["web", "https://marco.earth/e/<bech32>", "nevent"]
+  ]
+}
+```
+
+- **`content`** is optional kind-0-style metadata. Because the app key is not an
+  account users follow, Marco carries its name/description/icon/website here
+  instead of (or in addition to) a `kind 0`.
+- **`d`** is `marco.earth`, so the addressable coordinate is
+  `31990:<marco-app-pubkey>:marco.earth`.
+- **`k`** lists every event kind Marco handles. Add `["k", "30360"]` when place
+  reviews ship.
+- **`web`** is a URL template. Clients replace `<bech32>` with the NIP-19
+  encoding of the entity they want to open, then load the URL. For `kind 360`
+  events the entity is a `nevent`, so Marco must be able to resolve a
+  `nevent` at `/e/:nevent` to the event's place. **That route is planned but
+  not implemented yet**; publish the handler only once it exists.
+- The second `web` value (`nevent`) makes the tag kind-specific. When reviews
+  ship, add a `naddr` template (reviews are addressable) pointing at the same
+  route, since an `naddr` resolves to the reviewed place too.
+
+## Recommendation event (`kind 31989`)
+
+Published from a _user's_ account (`scripts/publish-app-recommendation.sh`):
+
+```json
+{
+  "kind": 31989,
+  "pubkey": "<user-pubkey>",
+  "content": "",
+  "tags": [
+    ["d", "360"],
+    [
+      "a",
+      "31990:<marco-app-pubkey>:marco.earth",
+      "wss://nostr.kosmos.org",
+      "web"
+    ],
+    [
+      "a",
+      "31990:<marco-app-pubkey>:marco.earth",
+      "wss://relay.primal.net",
+      "web"
+    ]
+  ]
+}
+```
+
+- **`d`** is the supported event kind this recommendation applies to (`360`
+  now; publish another with `d = 30360` later).
+- Each **`a`** tag is the app-handler coordinate plus a relay hint and the
+  platform (`web`). Two tags give clients two places to find the handler.
+
+## Relays
+
+Publishing targets live in `scripts/nostr-relays.txt` (one URL per line; `#`
+comments allowed). `scripts/nostr-common.sh` loads them into `NOSTR_RELAYS`;
+edit that file to change where events are sent. An explicitly set
+`NOSTR_RELAYS` environment variable overrides it.
+
+## Publishing
+
+```sh
+# app handler, signed by the Marco app key
+NOSTR_SECRET_KEY='bunker://...' ./scripts/publish-app-handler.sh
+
+# recommendation, signed by your own key (after MARCO_APP_PUBKEY is set)
+NOSTR_SECRET_KEY='<your key or bunker>' ./scripts/publish-app-recommendation.sh
+
+# add --dry-run to either script to sign and print without publishing
+```
+
+The first app-handler run prints the app pubkey and its `naddr`; paste the
+pubkey into `MARCO_APP_PUBKEY` in `scripts/nostr-common.sh` and record the
+identifiers above.
