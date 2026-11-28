@@ -28,11 +28,16 @@ if [ -z "${NOSTR_RELAYS:-}" ]; then
   [ -n "$NOSTR_RELAYS" ] || die "no relays found in $RELAYS_FILE"
 fi
 
-# Hex pubkey of the dedicated "Marco app" identity that signs the NIP-89 app
-# handler (kind 31990). Leave empty until the key exists; after the first
-# successful publish-app-handler.sh run, paste the printed pubkey here so the
-# scripts refuse to publish from the wrong identity.
-MARCO_APP_PUBKEY=""
+# Hex pubkey that signs and therefore owns Marco's NIP-89 app handler
+# (kind 31990). This is the author's own npub (the same identity that authors
+# the NIP specs), so the handler appears under a real Nostr identity rather
+# than a separate app key. The scripts refuse to publish from any other key.
+MARCO_APP_PUBKEY="1f79058c77a224e5be226c8f024cacdad4d741855d75ed9f11473ba8eb86e1cb"
+
+# The previous dedicated "Marco app" key. Its handler (same `d`) is a separate
+# addressable coordinate that must be deleted explicitly with
+# scripts/unpublish-app-handler.sh. Safe to remove once it is gone.
+MARCO_OLD_APP_PUBKEY="72424a5bdb8b3e6bcb2731643d43b26f3e3750ae61e5d601719aabd12ee94316"
 
 # "d" identifier of Marco's NIP-89 app handler (kind 31990).
 MARCO_APP_D="marco.earth"
