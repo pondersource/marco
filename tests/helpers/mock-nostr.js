@@ -17,10 +17,6 @@ export class MockNostrAuthService extends Service {
     );
   }
 
-  get isMobile() {
-    return false;
-  }
-
   get signer() {
     return null;
   }
@@ -61,6 +57,8 @@ export class MockNostrDataService extends Service {
   getProfile(pubkey) {
     return this.profiles[pubkey];
   }
+
+  loadProfile() {}
 
   getEventRelays() {
     return [];
