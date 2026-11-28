@@ -58,6 +58,8 @@ export class MockNostrDataService extends Service {
     return this.profiles[pubkey];
   }
 
+  loadProfile() {}
+
   getEventRelays() {
     return [];
   }

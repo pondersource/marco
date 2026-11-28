@@ -19,6 +19,9 @@ const STORAGE_KEY_CONNECT_RELAY = 'marco:nostr_connect_relay';
 
 const DEFAULT_CONNECT_RELAY = 'wss://nostr.kosmos.org';
 
+/** How long to wait for a remote signer to acknowledge a NIP-46 logout. */
+export const REMOTE_SIGNER_LOGOUT_TIMEOUT = 10000;
+
 export default class NostrAuthService extends Service {
   @service nostrRelay;
   @service nostrData;
@@ -279,17 +282,15 @@ export default class NostrAuthService extends Service {
   }
 
   async disconnect() {
+    const instance = this._signerInstance;
+    const wasConnect = this.signerType === 'connect';
+
+    // Clear local state immediately, regardless of what the remote signer does.
     this.pubkey = null;
     this.nostrData?.loadProfile(null);
     this.signerType = null;
     this.connectStatus = null;
     this.connectUri = null;
-    if (
-      this._signerInstance &&
-      typeof this._signerInstance.close === 'function'
-    ) {
-      await this._signerInstance.close();
-    }
     this._signerInstance = null;
 
     localStorage.removeItem(STORAGE_KEY);
@@ -297,5 +298,20 @@ export default class NostrAuthService extends Service {
     localStorage.removeItem(STORAGE_KEY_CONNECT_LOCAL_KEY);
     localStorage.removeItem(STORAGE_KEY_CONNECT_REMOTE_PUBKEY);
     localStorage.removeItem(STORAGE_KEY_CONNECT_RELAY);
+
+    if (!instance) return;
+
+    if (wasConnect && typeof instance.logout === 'function') {
+      // NIP-46: tell the remote signer to drop the session. logout() also
+      // closes the local connection and is a no-op when not connected. It is
+      // a courtesy hint, so a failure must not stop the local disconnect.
+      try {
+        await instance.logout({ timeout: REMOTE_SIGNER_LOGOUT_TIMEOUT });
+      } catch (error) {
+        console.warn('Failed to send NIP-46 logout to remote signer', error);
+      }
+    } else if (typeof instance.close === 'function') {
+      await instance.close();
+    }
   }
 }
