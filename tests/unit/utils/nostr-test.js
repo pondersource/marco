@@ -3,7 +3,9 @@ import {
   excludeRequiredRelays,
   mergeRequiredRelays,
   normalizeRelayUrl,
+  parseNostrEventReference,
   parsePlacePhotos,
+  placeIdentifierFromEvent,
   relayUrlMatches,
   uniqNormalizedRelays,
 } from 'marco/utils/nostr';
@@ -426,5 +428,122 @@ module('Unit | Utility | nostr', function () {
       relayUrlMatches('wss://nostr.kosmos.org', null),
       'null trust list'
     );
+  });
+
+  module('parseNostrEventReference', function () {
+    const EVENT_ID =
+      '1f79058c77a224e5be226c8f024cacdad4d741855d75ed9f11473ba8eb86e1cb';
+    const NOTE =
+      'note1raustrrh5gjwt03zdj8syn9vmt2dwsv9t467m8c3gua636uxu89sazwyqc';
+    const NEVENT =
+      'nevent1qvzqqqqpdqpzq8meqkx80g3yuklzymy0qfx2ekk56aqc2ht4ak03z3em4r4cdcwtqyfhwumn8ghj7un9d3shjtn90psk6urvv5qzq8meqkx80g3yuklzymy0qfx2ekk56aqc2ht4ak03z3em4r4cdcwtzltwfa';
+    const NEVENT_NOHINTS =
+      'nevent1qqsp77g933m6yf89hc3xerczfjkd44xhgxz46a0dnug5wwagawrwrjcfq0qqc';
+    const NADDR =
+      'naddr1qvzqqqrknqpzq8meqkx80g3yuklzymy0qfx2ekk56aqc2ht4ak03z3em4r4cdcwtqyfhwumn8ghj7un9d3shjtn90psk6urvv5qqcmmnd5axummyv5arzv3najzpek';
+
+    test('parses a raw hex event id (case-insensitive)', function (assert) {
+      assert.deepEqual(parseNostrEventReference(EVENT_ID), { id: EVENT_ID });
+      assert.deepEqual(parseNostrEventReference(EVENT_ID.toUpperCase()), {
+        id: EVENT_ID,
+      });
+    });
+
+    test('parses a note1 event id', function (assert) {
+      assert.deepEqual(parseNostrEventReference(NOTE), { id: EVENT_ID });
+    });
+
+    test('parses a nevent with relay hints, author and kind', function (assert) {
+      const pointer = parseNostrEventReference(NEVENT);
+      assert.strictEqual(pointer.id, EVENT_ID);
+      assert.deepEqual(pointer.relays, ['wss://relay.example']);
+      assert.strictEqual(pointer.author, EVENT_ID);
+      assert.strictEqual(pointer.kind, 360);
+    });
+
+    test('parses a nevent without hints', function (assert) {
+      const pointer = parseNostrEventReference(NEVENT_NOHINTS);
+      assert.strictEqual(pointer.id, EVENT_ID);
+      assert.notOk(pointer.relays?.length);
+    });
+
+    test('parses an naddr into an address pointer', function (assert) {
+      const pointer = parseNostrEventReference(NADDR);
+      assert.strictEqual(pointer.kind, 30360);
+      assert.strictEqual(pointer.pubkey, EVENT_ID);
+      assert.strictEqual(pointer.identifier, 'osm:node:123');
+      assert.deepEqual(pointer.relays, ['wss://relay.example']);
+    });
+
+    test('accepts a nostr: scheme prefix', function (assert) {
+      assert.deepEqual(parseNostrEventReference(`nostr:${NOTE}`), {
+        id: EVENT_ID,
+      });
+    });
+
+    test('extracts the reference from a permalink URL', function (assert) {
+      assert.deepEqual(
+        parseNostrEventReference(`https://njump.me/${NEVENT}`),
+        parseNostrEventReference(NEVENT)
+      );
+      assert.deepEqual(
+        parseNostrEventReference(`https://primal.net/e/${EVENT_ID}`),
+        { id: EVENT_ID }
+      );
+    });
+
+    test('parses a raw address coordinate', function (assert) {
+      assert.deepEqual(
+        parseNostrEventReference(`30360:${EVENT_ID}:osm:node:123`),
+        { kind: 30360, pubkey: EVENT_ID, identifier: 'osm:node:123' }
+      );
+    });
+
+    test('rejects unsupported input', function (assert) {
+      assert.strictEqual(parseNostrEventReference(''), null);
+      assert.strictEqual(parseNostrEventReference('not-a-pointer'), null);
+      assert.strictEqual(
+        parseNostrEventReference('naddr1qqqqqqqq'),
+        null,
+        'malformed naddr'
+      );
+      assert.strictEqual(parseNostrEventReference(null), null);
+      assert.strictEqual(
+        parseNostrEventReference('30360:nothex:osm:node:123'),
+        null
+      );
+    });
+  });
+
+  module('placeIdentifierFromEvent', function () {
+    test('returns the i tag place identifier', function (assert) {
+      assert.strictEqual(
+        placeIdentifierFromEvent({ tags: [['i', 'osm:node:123']] }),
+        'osm:node:123'
+      );
+      assert.strictEqual(
+        placeIdentifierFromEvent({
+          tags: [
+            ['g', 'xn0'],
+            ['i', 'osm:way:9'],
+          ],
+        }),
+        'osm:way:9'
+      );
+    });
+
+    test('returns null without a valid OSM i tag', function (assert) {
+      assert.strictEqual(placeIdentifierFromEvent({ tags: [] }), null);
+      assert.strictEqual(
+        placeIdentifierFromEvent({ tags: [['i', 'geo:1,2']] }),
+        null
+      );
+      assert.strictEqual(
+        placeIdentifierFromEvent({ tags: [['i', 'osm:foo:1']] }),
+        null
+      );
+      assert.strictEqual(placeIdentifierFromEvent(null), null);
+      assert.strictEqual(placeIdentifierFromEvent({}), null);
+    });
   });
 });

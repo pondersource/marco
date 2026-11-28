@@ -806,4 +806,43 @@ module('Integration | Component | place-details', function (hooks) {
     assert.dom('.place-lists-manager').exists();
     assert.dom('.place-lists-manager .edit-item').doesNotExist();
   });
+
+  test('it focuses a deep-linked photo from the photo query param', async function (assert) {
+    class NostrDataStub extends Service {
+      placePhotos = [
+        {
+          id: 'event-2',
+          pubkey: 'a'.repeat(64),
+          kind: 360,
+          created_at: 1,
+          tags: [
+            ['i', 'osm:node:1'],
+            ['imeta', 'url https://example.com/a.jpg', 'dim 800x600'],
+          ],
+        },
+      ];
+      untrustedContentCount = 0;
+      showUntrustedContent = false;
+      toggleShowUntrustedContent() {}
+    }
+
+    class MockRouter extends Service {
+      currentRoute = { queryParams: { photo: 'event-2' } };
+      transitionTo() {}
+      urlFor() {
+        return '/place/osm:node:1';
+      }
+    }
+
+    this.owner.register('service:nostr-data', NostrDataStub);
+    this.owner.register('service:router', MockRouter);
+
+    const place = { title: 'Test Place', osmId: '1', osmType: 'node' };
+
+    await render(<template><PlaceDetails @place={{place}} /></template>);
+
+    assert
+      .dom('.carousel-slide[data-event-id="event-2"]')
+      .hasClass('active', 'the deep-linked photo is focused');
+  });
 });

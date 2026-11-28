@@ -11,6 +11,7 @@ import {
   takeUntil,
   defer,
   of,
+  firstValueFrom,
 } from 'rxjs';
 import { EventStore } from 'applesauce-core/event-store';
 import { ProfileModel } from 'applesauce-core/models/profile';
@@ -129,6 +130,10 @@ export default class NostrDataService extends Service {
   _contactsSub = null;
   _blossomSub = null;
   _photosSub = null;
+  // Live network subscription for the selected place's photos (`#i`). Unlike
+  // the one-shot loaders, it stays open while the place is selected so photos
+  // from every relay arrive even if some respond after others have EOSE'd.
+  _photosNetworkSub = null;
   _contributionsSub = null;
   _deletionsSub = null;
   _insertSub = null;
@@ -474,6 +479,38 @@ export default class NostrDataService extends Service {
       });
   }
 
+  /**
+   * Opens a LIVE subscription to `filters` across `relays`, recording relay
+   * provenance and adding events to the store as they arrive.
+   *
+   * Unlike `_requestContentWithProvenance`, this does NOT complete on the first
+   * relay's EOSE. `completeOnAllEose()` only accounts for relays that have
+   * reported so far, so a one-shot request can finish right after the fastest
+   * relay and drop the rest (e.g. a place whose photos live on a relay that
+   * answers later than the submission relay). Keeping the subscription open
+   * lets every relay's events stream in, and keeps new events arriving live.
+   * The caller is responsible for unsubscribing.
+   */
+  _subscribeContentWithProvenance(relays, filters, errorLabel) {
+    return this.nostrRelay.pool
+      .req(relays, filters)
+      .pipe(
+        // Only EVENT messages carry content; ignore OPEN/EOSE/CLOSED/ERROR.
+        // We deliberately do NOT dedupe so we see every relay's copy and can
+        // accumulate full provenance across relays.
+        filter((message) => message.type === 'EVENT')
+      )
+      .subscribe({
+        next: (message) => {
+          this._recordProvenance(message.event.id, message.from);
+          this.store.add(message.event);
+        },
+        error: (err) => {
+          console.error(errorLabel, err);
+        },
+      });
+  }
+
   async loadPlacesInBounds(bbox) {
     const requiredPrefixes = getGeohashPrefixesInBbox(bbox);
 
@@ -543,6 +580,11 @@ export default class NostrDataService extends Service {
       this._photosSub = null;
     }
 
+    if (this._photosNetworkSub) {
+      this._photosNetworkSub.unsubscribe();
+      this._photosNetworkSub = null;
+    }
+
     this._cleanupZapReceiptSubs();
     this._clearZapRefreshTimer();
 
@@ -594,11 +636,13 @@ export default class NostrDataService extends Service {
       );
     }
 
-    // Fire network request specifically for this place (captures provenance).
-    this._requestContentWithProvenance(
+    // Open a live subscription for this place (captures provenance). It stays
+    // open until the place changes, so photos from slower relays — and new
+    // photos — still arrive after the first render.
+    this._photosNetworkSub = this._subscribeContentWithProvenance(
       this.activeReadRelays,
       [{ kinds: [360, 5], '#i': [entityId] }],
-      '[nostr-data] Error fetching place photos for place:'
+      '[nostr-data] Error in place photos subscription:'
     );
   }
 
@@ -1092,6 +1136,38 @@ export default class NostrDataService extends Service {
     return this.profiles[pubkey];
   }
 
+  /**
+   * Resolves a NIP-19 event reference (an `EventPointer` or `AddressPointer`)
+   * to a concrete event, using the store's loader: cache first, then relay
+   * hints attached to the pointer, then the active read relays and the public
+   * directory relays. Returns `null` if nothing is found within `timeoutMs`.
+   *
+   * Used by the `/e/:event_id` route to find the place a shared event belongs
+   * to.
+   *
+   * @param {object|null} pointer EventPointer or AddressPointer
+   * @param {number} [timeoutMs=15000]
+   * @returns {Promise<object|null>}
+   */
+  async loadEventByPointer(pointer, timeoutMs = 15_000) {
+    if (!pointer) return null;
+
+    try {
+      return await firstValueFrom(
+        this.store
+          .event(pointer)
+          .pipe(filter(Boolean), timeout({ first: timeoutMs }))
+      );
+    } catch (e) {
+      console.debug(
+        '[nostr-data] Failed to load event for pointer',
+        pointer,
+        e
+      );
+      return null;
+    }
+  }
+
   _clearProfileSubs() {
     for (const sub of this._profileModelSubs.values()) {
       sub.unsubscribe();
@@ -1430,6 +1506,10 @@ export default class NostrDataService extends Service {
     if (this._photosSub) {
       this._photosSub.unsubscribe();
       this._photosSub = null;
+    }
+    if (this._photosNetworkSub) {
+      this._photosNetworkSub.unsubscribe();
+      this._photosNetworkSub = null;
     }
     if (this._contributionsSub) {
       this._contributionsSub.unsubscribe();

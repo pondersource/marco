@@ -1,3 +1,8 @@
+import {
+  decodeAddressPointer,
+  decodeEventPointer,
+} from 'applesauce-core/helpers/pointers';
+
 import { extractMediaHashes } from './photo-tags';
 
 export function normalizeRelayUrl(url) {
@@ -154,4 +159,99 @@ export function parsePlacePhotos(events) {
   }
 
   return allPhotos;
+}
+
+// --- NIP-19 / NIP-21 event references (the `/e/:event_id` handler) ---------
+
+const HEX_EVENT_ID = /^[0-9a-f]{64}$/i;
+const ADDRESS_COORDINATE = /^(\d+):([0-9a-f]{64}):(.*)$/i;
+const PLACE_IDENTIFIER = /^osm:(node|way|relation):\d+$/;
+
+// Addressable ranges: NIP-01 replaceable (10xxx/10002) and parameterized
+// replaceable (30000-39999). Only the latter can be referenced by `naddr`.
+function isAddressableKind(kind) {
+  return Number.isInteger(kind) && kind >= 30000 && kind < 40000;
+}
+
+function stripNostrScheme(value) {
+  return value.toLowerCase().startsWith('nostr:')
+    ? value.slice('nostr:'.length)
+    : value;
+}
+
+// Reduces a full permalink (e.g. https://njump.me/nevent1…) to its last path
+// segment; leaves bare references untouched.
+function toReference(value) {
+  if (!/^https?:\/\//i.test(value)) return value;
+  try {
+    const segments = new URL(value).pathname.split('/').filter(Boolean);
+    return segments.length
+      ? decodeURIComponent(segments[segments.length - 1])
+      : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Parses a user-supplied event reference into an Applesauce pointer that
+ * `EventStore.event()` / the event loader can resolve.
+ *
+ * Accepts a raw 64-hex event id, `note1`/`nevent1`/`naddr1` NIP-19 codes
+ * (relay hints included), an optional `nostr:` scheme prefix (NIP-21), a raw
+ * `kind:pubkey:d` coordinate, or a full permalink to any of those (resolved
+ * via its last path segment).
+ *
+ * @param {string} input
+ * @returns {{id: string, relays?: string[], author?: string, kind?: number}
+ *   | {kind: number, pubkey: string, identifier: string, relays?: string[]}
+ *   | null} An EventPointer or AddressPointer, or `null` if unrecognized
+ */
+export function parseNostrEventReference(input) {
+  if (typeof input !== 'string') return null;
+
+  const candidate = toReference(stripNostrScheme(input.trim()));
+  if (!candidate) return null;
+
+  const reference = stripNostrScheme(candidate);
+
+  if (HEX_EVENT_ID.test(reference)) {
+    return { id: reference.toLowerCase() };
+  }
+
+  const eventPointer = decodeEventPointer(reference);
+  if (eventPointer) return eventPointer;
+
+  const addressPointer = decodeAddressPointer(reference);
+  if (addressPointer && isAddressableKind(addressPointer.kind)) {
+    return addressPointer;
+  }
+
+  const coordinate = ADDRESS_COORDINATE.exec(reference);
+  if (coordinate) {
+    const kind = Number(coordinate[1]);
+    if (isAddressableKind(kind)) {
+      return {
+        kind,
+        pubkey: coordinate[2].toLowerCase(),
+        identifier: coordinate[3],
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Returns the place identifier (e.g. `osm:node:123`) from a place photo or
+ * review event's `i` tag, or `null` when the event is not linked to an OSM
+ * element.
+ *
+ * @param {object} event A Nostr event
+ * @returns {string | null}
+ */
+export function placeIdentifierFromEvent(event) {
+  if (!event || !Array.isArray(event.tags)) return null;
+  const value = event.tags.find((tag) => tag[0] === 'i')?.[1];
+  return value && PLACE_IDENTIFIER.test(value) ? value : null;
 }

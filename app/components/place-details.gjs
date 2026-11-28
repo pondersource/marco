@@ -148,6 +148,14 @@ export default class PlaceDetails extends Component {
     );
   }
 
+  // The event id the inline carousel should focus: a deep-linked photo from the
+  // route's `photo` query param (see the `/e/:event_id` route), or a photo just
+  // uploaded on this page.
+  get focusPhotoEventId() {
+    const photo = this.router.currentRoute?.queryParams?.photo;
+    return photo || this.newlyUploadedPhotoId || null;
+  }
+
   get hasMultipleUntrusted() {
     return this.nostrData.untrustedContentCount > 1;
   }
@@ -549,7 +557,7 @@ export default class PlaceDetails extends Component {
           @photos={{this.photos}}
           @name={{this.name}}
           @resetKey={{this.place.osmId}}
-          @scrollToEventId={{this.newlyUploadedPhotoId}}
+          @scrollToEventId={{this.focusPhotoEventId}}
           @onPhotoClick={{this.openGallery}}
         />
         <h3>{{this.name}}</h3>
