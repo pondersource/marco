@@ -18,6 +18,5 @@ wss://relay.dreamith.to
 wss://nos.lol
 wss://relay.primal.net
 wss://relay.nostr.band
-wss://nostr.wine
 wss://relay.snort.social
 wss://relay.damus.io
