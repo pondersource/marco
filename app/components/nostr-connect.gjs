@@ -5,6 +5,7 @@ import { on } from '@ember/modifier';
 import { tracked } from '@glimmer/tracking';
 import { eq } from 'ember-truth-helpers';
 import qrCode from '../modifiers/qr-code';
+import { copyText } from '../utils/share';
 
 // How long to wait for the signer app to take over the page (via the OS
 // `nostrconnect:` protocol handler) before assuming it did not open.
@@ -57,28 +58,7 @@ export default class NostrConnectComponent extends Component {
     const text = this.nostrAuth.connectUri;
 
     try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(text);
-      } else {
-        const textArea = document.createElement('textarea');
-        textArea.value = text;
-
-        textArea.style.position = 'fixed';
-        textArea.style.top = '0';
-        textArea.style.left = '0';
-        textArea.style.opacity = '0';
-
-        document.body.appendChild(textArea);
-        textArea.focus();
-        textArea.select();
-
-        const successful = document.execCommand('copy');
-        document.body.removeChild(textArea);
-
-        if (!successful) {
-          throw new Error('Fallback copy failed');
-        }
-      }
+      await copyText(text);
       this.toast.show('Connection link copied to clipboard');
     } catch (err) {
       console.error('Failed to copy text: ', err);

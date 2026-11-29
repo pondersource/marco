@@ -9,6 +9,7 @@ import { task } from 'ember-concurrency';
 import { EventFactory } from 'applesauce-core';
 import { encodePointer } from 'applesauce-core/helpers/pointers';
 import { withMarcoClientTag } from '../utils/client-tag';
+import { copyText, toAbsoluteUrl } from '../utils/share';
 import or from 'ember-truth-helpers/helpers/or';
 import config from 'marco/config/environment';
 import DropdownMenu from './dropdown-menu';
@@ -44,7 +45,12 @@ const GalleryContent = <template>
               class="dropdown-item"
               type="button"
               {{on "click" (fn @copyEventId closeMenu)}}
-            >Copy Photo Event ID</button>
+            >Copy photo event ID</button>
+            <button
+              class="dropdown-item"
+              type="button"
+              {{on "click" (fn @copyShareLink closeMenu)}}
+            >Copy share link</button>
             {{#if @canZapPhoto}}
               <button
                 class="dropdown-item"
@@ -237,30 +243,57 @@ export default class PhotoGallery extends Component {
     }
   }
 
-  @action
-  async copyEventId(closeMenu) {
-    if (this.currentPhoto?.eventId) {
-      let value = this.currentPhoto.eventId;
-      try {
-        const nevent = encodePointer({
-          id: this.currentPhoto.eventId,
-          relays: this.nostrData
-            .getEventRelays(this.currentPhoto.eventId)
-            .slice(0, MAX_NEVENT_RELAY_HINTS),
-          author: this.currentPhoto.pubkey,
-          kind: 360,
-        });
-        if (nevent) value = nevent;
-      } catch (err) {
-        console.warn('Failed to encode nevent, copying raw event ID:', err);
-      }
+  // Builds the most portable reference for the current photo: an `nevent1…`
+  // with relay hints so other clients can resolve it, falling back to the raw
+  // event id if encoding fails.
+  buildEventReference() {
+    const eventId = this.currentPhoto?.eventId;
+    if (!eventId) return null;
 
+    try {
+      const nevent = encodePointer({
+        id: eventId,
+        relays: this.nostrData
+          .getEventRelays(eventId)
+          .slice(0, MAX_NEVENT_RELAY_HINTS),
+        author: this.currentPhoto.pubkey,
+        kind: 360,
+      });
+      if (nevent) return nevent;
+    } catch (err) {
+      console.warn('Failed to encode nevent, using raw event ID:', err);
+    }
+
+    return eventId;
+  }
+
+  @action
+  async copyEventId(closeMenu, e) {
+    e?.stopPropagation();
+    const reference = this.buildEventReference();
+    if (reference) {
       try {
-        await navigator.clipboard.writeText(value);
+        await copyText(reference);
         this.toast.show('Event ID copied to clipboard');
       } catch (err) {
         console.error('Failed to copy event ID:', err);
         this.toast.show('Failed to copy event ID');
+      }
+    }
+    closeMenu();
+  }
+
+  @action
+  async copyShareLink(closeMenu, e) {
+    e?.stopPropagation();
+    const reference = this.buildEventReference();
+    if (reference) {
+      try {
+        await copyText(toAbsoluteUrl(`/e/${reference}`));
+        this.toast.show('Share link copied to clipboard');
+      } catch (err) {
+        console.error('Failed to copy share link:', err);
+        this.toast.show('Failed to copy share link');
       }
     }
     closeMenu();
@@ -368,6 +401,7 @@ export default class PhotoGallery extends Component {
         @bindKeyboard={{this.bindKeyboard}}
         @handleKeydown={{this.handleKeydown}}
         @copyEventId={{this.copyEventId}}
+        @copyShareLink={{this.copyShareLink}}
         @canDeletePhoto={{this.canDeletePhoto}}
         @deletePhoto={{this.deletePhoto}}
         @handleClose={{this.handleClose}}
@@ -391,6 +425,7 @@ export default class PhotoGallery extends Component {
           @bindKeyboard={{this.bindKeyboard}}
           @handleKeydown={{this.handleKeydown}}
           @copyEventId={{this.copyEventId}}
+          @copyShareLink={{this.copyShareLink}}
           @canDeletePhoto={{this.canDeletePhoto}}
           @deletePhoto={{this.deletePhoto}}
           @handleClose={{this.handleClose}}
