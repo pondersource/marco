@@ -11,10 +11,8 @@ Marco (as in [Marco Polo][1]) is an unhosted maps application that respects
 your privacy and choices.
 
 It allows users to connect their own remote storage to sync place bookmarks
-across apps and devices.
-
-It also supports the decentralized sharing and discovery of place photos (and
-soon reviews) via [Nostr][2].
+across apps and devices. It also supports the decentralized sharing and
+discovery of place photos (and soon reviews) via [Nostr][2].
 
 ## Try it
 
@@ -41,8 +39,7 @@ and issues and pull requests are accepted on either:
 
 ## License
 
-[GNU Affero General Public License v3.0](LICENSE) — free software, and
-copyleft.
+[GNU Affero General Public License v3.0](LICENSE)
 
 ## Contact
 
