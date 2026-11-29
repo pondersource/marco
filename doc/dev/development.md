@@ -60,7 +60,8 @@ Marco is deployed to two domains from two branches, both serving the committed
 `release/` directory:
 
 - `master` → https://marco.earth (`git push 5apps master`)
-- `kosmos` → https://marco.kosmos.org (`git push 5apps-old kosmos:master`)
+- `kosmos` → https://marco.kosmos.org (`git push 5apps-old kosmos:master`),
+  legacy and kept only for the existing deployment
 
 The branches differ only in `.env.production` (app origin + OSM OAuth client
 ID); everything else is identical. Prepare a release on `master`, then sync the

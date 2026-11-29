@@ -20,6 +20,11 @@ soon reviews) via [Nostr][2].
 
 - https://marco.earth
 
+Marco runs in any modern browser, and can be installed as a
+[progressive web app][3] on phones and desktops. On mobile, open the URL above
+and choose "Add to Home Screen" (iOS Safari) or "Install app" (Android Chrome);
+Marco then launches full screen from its own icon.
+
 ## Repositories & Contributions
 
 The upstream repository is available on both Gitea and ngit (git over Nostr),
@@ -45,3 +50,4 @@ E-Mail, Chat, Social, Lightning: [raucao@kosmos.org](mailto:raucao@kosmos.org)
 
 [1]: https://en.wikipedia.org/wiki/Marco_Polo
 [2]: https://nostr.org
+[3]: https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps
