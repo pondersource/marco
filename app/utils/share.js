@@ -19,10 +19,6 @@ function hasAsyncClipboard() {
   );
 }
 
-export function canUseClipboard() {
-  return hasAsyncClipboard();
-}
-
 // True when text can be copied one way or another. Falls back to the legacy
 // `document.execCommand('copy')` path, which also works on non-secure origins
 // (e.g. a LAN dev server over plain http) where the async Clipboard API is

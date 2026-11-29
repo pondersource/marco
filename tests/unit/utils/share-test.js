@@ -1,6 +1,5 @@
 import { module, test } from 'qunit';
 import {
-  canUseClipboard,
   canCopyText,
   canWebShare,
   copyText,
@@ -55,7 +54,6 @@ module('Unit | Utility | share', function () {
 
   test('capability guards return booleans without throwing', function (assert) {
     assert.strictEqual(typeof canWebShare(), 'boolean');
-    assert.strictEqual(typeof canUseClipboard(), 'boolean');
     assert.strictEqual(typeof canCopyText(), 'boolean');
   });
 
