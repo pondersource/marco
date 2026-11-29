@@ -9,6 +9,7 @@ import { task } from 'ember-concurrency';
 import { EventFactory } from 'applesauce-core';
 import { encodePointer } from 'applesauce-core/helpers/pointers';
 import { withMarcoClientTag } from '../utils/client-tag';
+import { copyText } from '../utils/share';
 import or from 'ember-truth-helpers/helpers/or';
 import config from 'marco/config/environment';
 import DropdownMenu from './dropdown-menu';
@@ -238,7 +239,8 @@ export default class PhotoGallery extends Component {
   }
 
   @action
-  async copyEventId(closeMenu) {
+  async copyEventId(closeMenu, e) {
+    e?.stopPropagation();
     if (this.currentPhoto?.eventId) {
       let value = this.currentPhoto.eventId;
       try {
@@ -256,7 +258,7 @@ export default class PhotoGallery extends Component {
       }
 
       try {
-        await navigator.clipboard.writeText(value);
+        await copyText(value);
         this.toast.show('Event ID copied to clipboard');
       } catch (err) {
         console.error('Failed to copy event ID:', err);

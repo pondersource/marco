@@ -20,11 +20,30 @@ class MockToastService extends Service {
   show() {}
 }
 
+function restoreProperty(target, key, descriptor) {
+  if (descriptor) {
+    Object.defineProperty(target, key, descriptor);
+  } else {
+    delete target[key];
+  }
+}
+
 module('Integration | Component | photo-gallery', function (hooks) {
   setupRenderingTest(hooks);
   setupNostrMocks(hooks);
 
+  let originalClipboard;
+  let originalIsSecureContext;
+  let originalExecCommand;
+
   hooks.beforeEach(function () {
+    originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    originalIsSecureContext = Object.getOwnPropertyDescriptor(
+      window,
+      'isSecureContext'
+    );
+    originalExecCommand = document.execCommand;
+
     this.owner.register('service:blossom', MockBlossomService);
     this.owner.register('service:toast', MockToastService);
 
@@ -55,6 +74,9 @@ module('Integration | Component | photo-gallery', function (hooks) {
 
   hooks.afterEach(function () {
     sinon.restore();
+    restoreProperty(navigator, 'clipboard', originalClipboard);
+    restoreProperty(window, 'isSecureContext', originalIsSecureContext);
+    document.execCommand = originalExecCommand;
     localStorage.removeItem('marco:settings');
   });
 
@@ -426,6 +448,69 @@ module('Integration | Component | photo-gallery', function (hooks) {
       ['wss://a.test', 'wss://b.test', 'wss://c.test'],
       'decoded nevent includes at most 3 relay hints'
     );
+    assert.ok(
+      toastSpy.calledWith('Event ID copied to clipboard'),
+      'success toast was shown'
+    );
+  });
+
+  test('it copies the event id on a non-secure origin without the async Clipboard API', async function (assert) {
+    const eventId = '2'.repeat(64);
+    this.nostrAuth.pubkey = USER_A;
+    this.photos = [
+      {
+        eventId,
+        pubkey: USER_A,
+        placeIdentifier: 'osm:node:12345',
+        url: 'photo.jpg',
+      },
+    ];
+    this.selectedPhoto = this.photos[0];
+
+    sinon.stub(this.nostrData, 'getEventRelays').returns([]);
+
+    // Simulate a LAN dev server over plain http: no async Clipboard API and a
+    // non-secure context, so the copy must fall back to execCommand.
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: undefined,
+    });
+    Object.defineProperty(window, 'isSecureContext', {
+      configurable: true,
+      value: false,
+    });
+    let usedExecCommand = false;
+    document.execCommand = (command) => {
+      usedExecCommand = command === 'copy';
+      return true;
+    };
+    const toastSpy = sinon.spy(this.toast, 'show');
+
+    await render(
+      <template>
+        <div id="test-container">
+          <div id="modal-portal"></div>
+          <PhotoGallery
+            @photos={{this.photos}}
+            @selectedPhoto={{this.selectedPhoto}}
+          />
+        </div>
+      </template>
+    );
+
+    await click('.dropdown-trigger-btn');
+
+    const items = document.querySelectorAll('.dropdown-item');
+    let copyBtn;
+    items.forEach((item) => {
+      if (item.textContent.includes('Copy Photo Event ID')) {
+        copyBtn = item;
+      }
+    });
+
+    await click(copyBtn);
+
+    assert.true(usedExecCommand, 'execCommand("copy") was invoked');
     assert.ok(
       toastSpy.calledWith('Event ID copied to clipboard'),
       'success toast was shown'
