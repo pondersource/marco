@@ -424,7 +424,7 @@ module('Integration | Component | photo-gallery', function (hooks) {
     const items = document.querySelectorAll('.dropdown-item');
     let copyBtn;
     items.forEach((item) => {
-      if (item.textContent.includes('Copy Photo Event ID')) {
+      if (item.textContent.includes('Copy photo event ID')) {
         copyBtn = item;
       }
     });
@@ -450,6 +450,69 @@ module('Integration | Component | photo-gallery', function (hooks) {
     );
     assert.ok(
       toastSpy.calledWith('Event ID copied to clipboard'),
+      'success toast was shown'
+    );
+  });
+
+  test('it copies a share link that resolves the photo via the /e/ route', async function (assert) {
+    const eventId = '3'.repeat(64);
+    this.nostrAuth.pubkey = USER_A;
+    this.photos = [
+      {
+        eventId,
+        pubkey: USER_A,
+        placeIdentifier: 'osm:node:12345',
+        url: 'photo.jpg',
+      },
+    ];
+    this.selectedPhoto = this.photos[0];
+
+    sinon
+      .stub(this.nostrData, 'getEventRelays')
+      .returns(['wss://a.test', 'wss://b.test']);
+    const clipboardStub = sinon
+      .stub(navigator.clipboard, 'writeText')
+      .resolves();
+    const toastSpy = sinon.spy(this.toast, 'show');
+
+    await render(
+      <template>
+        <div id="test-container">
+          <div id="modal-portal"></div>
+          <PhotoGallery
+            @photos={{this.photos}}
+            @selectedPhoto={{this.selectedPhoto}}
+          />
+        </div>
+      </template>
+    );
+
+    await click('.dropdown-trigger-btn');
+
+    const items = document.querySelectorAll('.dropdown-item');
+    let shareBtn;
+    items.forEach((item) => {
+      if (item.textContent.includes('Copy share link')) {
+        shareBtn = item;
+      }
+    });
+
+    await click(shareBtn);
+
+    const copied = clipboardStub.firstCall.args[0];
+    const prefix = `${window.location.origin}/e/`;
+    assert.true(
+      copied.startsWith(`${prefix}nevent1`),
+      'copied value is an absolute /e/ share link'
+    );
+    const decoded = decodePointer(copied.slice(prefix.length));
+    assert.strictEqual(
+      decoded.data.id,
+      eventId,
+      'share link references the correct event id'
+    );
+    assert.ok(
+      toastSpy.calledWith('Share link copied to clipboard'),
       'success toast was shown'
     );
   });
@@ -503,7 +566,7 @@ module('Integration | Component | photo-gallery', function (hooks) {
     const items = document.querySelectorAll('.dropdown-item');
     let copyBtn;
     items.forEach((item) => {
-      if (item.textContent.includes('Copy Photo Event ID')) {
+      if (item.textContent.includes('Copy photo event ID')) {
         copyBtn = item;
       }
     });
