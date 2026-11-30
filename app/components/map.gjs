@@ -801,8 +801,11 @@ export default class MapComponent extends Component {
 
     let targetCenter = coords;
 
-    // Check if mobile (width <= 768px matches CSS)
-    if (size[0] <= 768 && this.mapUi.sheetInsetPx > 0) {
+    // Mobile (width <= 768px matches CSS). The desktop sidebar branch below
+    // must never run here: it shifts the map center left to make room for the
+    // sidebar, which pushes the pin to the right edge on a phone. `inset` is 0
+    // until the sheet publishes its height, which is fine — it just centers.
+    if (size[0] <= 768) {
       const height = size[1];
       const inset = this.mapUi.sheetInsetPx;
       const headerEl = document.querySelector('.app-header');
@@ -878,8 +881,10 @@ export default class MapComponent extends Component {
     const headerEl = document.querySelector('.app-header');
     const headerHeight = headerEl ? headerEl.offsetHeight : 60;
 
-    // 1. Mobile Bottom Sheet Logic (Screen <= 768px)
-    if (size[0] <= 768 && this.mapUi.sheetInsetPx > 0) {
+    // 1. Mobile Bottom Sheet Logic (Screen <= 768px). Always taken on mobile so
+    // the desktop sidebar branch (which shifts the pin right) can never run
+    // there, even before the sheet has published its inset.
+    if (size[0] <= 768) {
       const height = size[1];
       const inset = this.mapUi.sheetInsetPx;
       const visibleHeight = height - inset;
