@@ -61,7 +61,7 @@ module('Acceptance | map search reset', function (hooks) {
     // 1. Visit a category search URL
     await visit('/search?category=coffee&lat=52.52&lon=13.405');
 
-    assert.dom('.sidebar-header').includesText('Results');
+    assert.dom('.sheet-top .sidebar-header').includesText('Results');
     assert.ok(
       currentURL().includes('category=coffee'),
       'URL should have category param'

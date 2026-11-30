@@ -22,6 +22,25 @@ export default class MapUiService extends Service {
   @tracked loadingState = null;
   @tracked isSidebarVisible = false;
   @tracked isSidebarOpening = false;
+  // Mobile bottom-sheet state. `sheetInsetPx` is how many pixels the sheet
+  // currently covers from the bottom of the viewport, and `sheetSnapSeq` bumps
+  // whenever a drag settles so the map can react once (not per frame).
+  //
+  // `sheetDetents` remembers the detent per sheet, keyed by sheet identity
+  // (route name), so a sheet reopens at the size the user last dragged it to.
+  // `sheetDetent` mirrors the interactive (top) sheet's current detent. Both
+  // are intentionally NOT tracked: the modifier reads them while setting up to
+  // restore the previous position, and reading a tracked value there would
+  // re-run setup on every drag frame.
+  @tracked sheetInsetPx = 0;
+  @tracked sheetSnapSeq = 0;
+  sheetDetents = {};
+  sheetDetent = null;
+  // The modifier that currently owns the covered-height signal. A plain field
+  // so it is safe to write during render. Writes to sheetInsetPx/sheetSnapSeq
+  // are gated on this owner so a stale modifier can never corrupt the value
+  // (see the ownership-token note on the setters below).
+  sheetInsetOwner = null;
 
   scrollPositions = {};
 
@@ -48,6 +67,65 @@ export default class MapUiService extends Service {
   hideSidebar() {
     this.isSidebarVisible = false;
     this.isSidebarOpening = false;
+    this.resetSheet();
+  }
+
+  // --- Bottom-sheet covered-height signal ----------------------------------
+  //
+  // The Map reads sheetInsetPx during render, so the modifier must never write
+  // it (or sheetSnapSeq) while a render is in progress. Instead the modifier
+  // owns the slot and writes through an afterRender flush. Ownership makes the
+  // result independent of the order in which a stale modifier's release and a
+  // live modifier's flush land in the afterRender queue.
+
+  claimSheetInset(owner) {
+    this.sheetInsetOwner = owner;
+  }
+
+  setSheetInsetFor(owner, px) {
+    if (owner !== this.sheetInsetOwner) return;
+    const next = Math.max(0, Math.round(px));
+    // Guard against no-op writes: this build's tracked setter invalidates even
+    // when the value is unchanged, and the drag calls this per frame.
+    if (next !== this.sheetInsetPx) {
+      this.sheetInsetPx = next;
+    }
+  }
+
+  snapSheetFor(owner) {
+    if (owner !== this.sheetInsetOwner) return;
+    this.sheetSnapSeq++;
+  }
+
+  releaseSheetInset(owner) {
+    if (owner !== this.sheetInsetOwner) return;
+    this.sheetInsetOwner = null;
+    if (this.sheetInsetPx !== 0) {
+      this.sheetInsetPx = 0;
+    }
+  }
+
+  getSheetDetent(key) {
+    return this.sheetDetents[key] ?? null;
+  }
+
+  // A null name forgets the sheet (used when a drag dismisses it), so the next
+  // open falls back to the sheet's declared default.
+  setSheetDetent(key, name) {
+    if (key == null) return;
+    if (name == null) {
+      delete this.sheetDetents[key];
+    } else {
+      this.sheetDetents[key] = name;
+    }
+    this.sheetDetent = name ?? null;
+  }
+
+  resetSheet() {
+    this.sheetInsetOwner = null;
+    this.sheetInsetPx = 0;
+    this.sheetDetents = {};
+    this.sheetDetent = null;
   }
 
   selectPlace(place, options = {}) {

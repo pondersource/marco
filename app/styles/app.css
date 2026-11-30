@@ -23,6 +23,12 @@ html,
 body {
   height: 100%;
   overscroll-behavior: none; /* Prevent pull-to-refresh on mobile */
+
+  /* The mobile bottom sheet is translated below the viewport edge while
+     collapsed/dragging; without this the page becomes scrollable. `hidden`
+     (not `clip`) keeps the viewport a scroll container so focused inputs can
+     still be scrolled into view when the mobile keyboard opens. */
+  overflow: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-text-size-adjust: 100%;
@@ -471,7 +477,6 @@ body {
     width: 100%;
     right: 0;
     border-radius: 16px 16px 0 0;
-    height: 66vh;
     top: auto;
     bottom: 0;
   }
@@ -1115,8 +1120,15 @@ abbr[title] {
 @media (width <= 768px) {
   .photo-carousel.inline .photo-carousel-track {
     scroll-snap-type: none;
-    gap: 2px;
+    gap: 6px;
     background-color: var(--primary-background-color);
+  }
+
+  /* On mobile the inline carousel sits below the place type, not at the top of
+     the content, so it must not bleed upward — or sideways, so the photos line
+     up with the rest of the content. */
+  .photo-carousel.inline {
+    margin: 0 0 1rem;
   }
 
   .photo-carousel.inline .carousel-slide {
@@ -1124,6 +1136,7 @@ abbr[title] {
     height: 100px;
     width: auto;
     scroll-snap-align: none;
+    border-radius: 4px; /* Match the action buttons below */
   }
 
   .photo-carousel.inline .carousel-slide.landscape {
@@ -1555,12 +1568,12 @@ span.icon {
 }
 
 @media (width <= 768px) {
-  /* Sidebar/Bottom Sheet is open (Mobile: Bottom 50%) */
-
-  /* Center Y = (height/2) / 2 = height/4 = 25% + half header height */
+  /* Sidebar/Bottom Sheet is open (Mobile). Center the crosshair in the area
+     above the sheet, whose covered height is exposed as --sheet-inset by the
+     map container's syncSheetInset modifier. */
   .map-container.sidebar-open .map-crosshair {
     left: 50%; /* Reset desktop shift */
-    top: calc(25% + 30px); /* 30px approx half header height */
+    top: calc((100% - var(--sheet-inset, 50vh)) / 2 + 30px);
   }
 }
 
@@ -1585,23 +1598,81 @@ button.create-place {
 @media (width <= 768px) {
   .sidebar {
     width: 100%;
-    height: 50vh;
+    height: var(--sheet-height, 50vh);
     box-shadow: 0 -2px 10px rgb(0 0 0 / 10%);
     border-top-left-radius: 16px;
     border-top-right-radius: 16px;
     inset: auto 0 0;
+    transform: translateY(var(--sheet-offset, 0));
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    touch-action: pan-y;
   }
 
+  /* The bottom-sheet modifier owns the mobile entrance, so the desktop
+     slide-up keyframe must not run here. This selector matches the desktop
+     rule's specificity (0,2,0) and comes later in the file, so it wins. */
   .sidebar-opening .sidebar {
-    animation: sidebar-slide-up-bottom 0.18s cubic-bezier(0.16, 1, 0.3, 1)
-      forwards;
+    animation: none;
+  }
+
+  /* While a drag is in progress the sheet must track the pointer exactly. */
+  .sidebar.sheet-dragging {
+    transition: none;
+  }
+
+  /* Injected by app/modifiers/bottom-sheet.js as the first child of the sheet.
+     Keep the gap above the bar, but tighten the gap toward the content. */
+  .sheet-handle {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: flex-start;
+    justify-content: center;
+    box-sizing: border-box;
+    height: 16px;
+    padding-top: 9px;
+    background: transparent;
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .sheet-handle::before {
+    content: '';
+    width: 40px;
+    height: 4px;
+    border-radius: 999px;
+    background: #ccc;
+  }
+
+  /* The header doubles as a drag surface; disable native scrolling there so
+     the gesture is not cancelled. The content is only scrollable while the
+     sheet is at its largest detent — below that, dragging anywhere on it
+     resizes the sheet (see the bottom-sheet modifier). */
+  .sidebar-header {
+    touch-action: none;
   }
 
   .sidebar-content {
+    touch-action: none;
     overflow-y: auto;
 
     /* Ensure content doesn't get hidden behind bottom safe areas on mobile */
     padding-bottom: env(safe-area-inset-bottom, 20px);
+  }
+
+  .sidebar.sheet-at-max .sidebar-content {
+    touch-action: pan-y;
+  }
+
+  /* A background (parent) sheet sits behind the interactive top sheet. Its
+     z-index must stay below .sidebar (3100) and below the app menu's desktop
+     3200, and it must not react to pointer events (it is also `inert`). */
+  .sidebar.sheet-background {
+    z-index: 3050;
+    pointer-events: none;
+  }
+
+  .sheet-background-layer {
+    pointer-events: none;
   }
 }
 
@@ -2451,17 +2522,6 @@ button.create-place {
   }
 }
 
-/* Snappy slide-up from bottom (Mobile) */
-@keyframes sidebar-slide-up-bottom {
-  from {
-    transform: translateY(100%);
-  }
-
-  to {
-    transform: translateY(0);
-  }
-}
-
 /* Lists Index Sidebar Menu */
 .lists-index-item {
   width: 100%;
@@ -2544,6 +2604,37 @@ button.create-place {
   margin-right: 0.5rem;
   display: flex;
   align-items: center;
+}
+
+/* Left-aligned title used by the mobile header. The text is clipped with an
+   ellipsis so a long place name can't push the trailing button off-screen. */
+.sidebar-header-title {
+  min-width: 0;
+}
+
+.sidebar-header-title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Place details uses the mobile header as a content title, not a nav bar:
+   it is compact, borderless (via no-border) and sized like the body title. */
+@media (width <= 768px) {
+  .sidebar-header-place {
+    height: auto;
+    padding: 0.5rem 1rem 0.25rem;
+  }
+
+  .sidebar-header-place .sidebar-header-title {
+    font-size: 1.2rem;
+  }
+
+  /* The type sits directly under the name, so the content needs no top gap. */
+  .sidebar-content-place {
+    padding-top: 0;
+  }
 }
 
 /* Sidebar Loading State */

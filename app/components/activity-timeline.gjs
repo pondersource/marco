@@ -3,6 +3,7 @@ import { action } from '@ember/object';
 import { tracked } from '@glimmer/tracking';
 import { on } from '@ember/modifier';
 import Icon from './icon';
+import DrawerHeader from './drawer-header';
 import TabNav from './tab-nav';
 import ActivityZapItem from './activity-zap-item';
 import ActivityPhotoItem from './activity-photo-item';
@@ -13,6 +14,7 @@ import eq from 'ember-truth-helpers/helpers/eq';
 import and from 'ember-truth-helpers/helpers/and';
 import restoreScroll from '../modifiers/restore-scroll';
 import observeIntersection from '../modifiers/observe-intersection';
+import bottomSheet from '../modifiers/bottom-sheet';
 
 export default class ActivityTimelineComponent extends Component {
   @tracked isNostrConnectModalOpen = false;
@@ -40,21 +42,13 @@ export default class ActivityTimelineComponent extends Component {
   }
 
   <template>
-    <div class="sidebar">
-      <div class="sidebar-header has-back-btn">
-        <button type="button" class="back-btn" {{on "click" @onBack}}>
-          <Icon @name="arrow-left" @size={{20}} @color="#333" />
-        </button>
-        <h2 class="sidebar-header-text-centered">
-          <span class="sidebar-header-icon-wrapper">
-            <Icon @name="activity" @size={{20}} @color="#898989" />
-          </span>
-          Activity
-        </h2>
-        <button type="button" class="close-btn" {{on "click" @onClose}}>
-          <Icon @name="x" @size={{20}} @color="#333" />
-        </button>
-      </div>
+    <div class="sidebar" {{bottomSheet detent="medium" onDismiss=@onClose}}>
+      <DrawerHeader
+        @title="Activity"
+        @icon="activity"
+        @onBack={{@onBack}}
+        @onClose={{@onClose}}
+      />
 
       <TabNav
         @tabs={{this.tabs}}
