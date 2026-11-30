@@ -99,8 +99,10 @@ module('Acceptance | activity', function (hooks) {
     await visit('/activity');
     assert.strictEqual(currentURL(), '/activity');
 
-    assert.dom('.sidebar').exists('Sidebar is rendered');
-    assert.dom('.sidebar-header-text-centered').includesText('Activity');
+    assert.dom('.sheet-top').exists('Sidebar is rendered');
+    assert
+      .dom('.sheet-top .sidebar-header-text-centered')
+      .includesText('Activity');
   });
 
   test('activity items are rendered as zap rows', async function (assert) {
@@ -118,14 +120,14 @@ module('Acceptance | activity', function (hooks) {
     await visit('/activity');
     assert.strictEqual(currentURL(), '/activity');
 
-    await click('.sidebar-header .close-btn');
+    await click('.sheet-top .sidebar-header .close-btn');
     assert.strictEqual(currentURL(), '/', 'Returns to index');
   });
 
   test('clicking back button returns to menu', async function (assert) {
     await visit('/activity');
 
-    await click('.sidebar-header .back-btn');
+    await click('.sheet-top .sidebar-header .back-btn');
     assert.strictEqual(currentURL(), '/menu', 'Returns to menu');
   });
 

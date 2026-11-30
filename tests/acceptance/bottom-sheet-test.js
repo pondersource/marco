@@ -4,6 +4,7 @@ import {
   click,
   currentURL,
   triggerEvent,
+  waitFor,
   waitUntil,
 } from '@ember/test-helpers';
 import { setupApplicationTest } from 'marco/tests/helpers';
@@ -188,7 +189,7 @@ module('Acceptance | bottom sheet', function (hooks) {
       // the new sheet's modifier). click() already settles.
       await click('.place-item');
 
-      assert.dom('.sidebar').exists('the place sheet is rendered');
+      assert.dom('.sheet-top').exists('the place sheet is rendered');
       assert.ok(currentURL().includes('/place/'), 'navigated to the place');
 
       await waitUntil(() => mapUi.sheetInsetPx > 0);
@@ -198,6 +199,87 @@ module('Acceptance | bottom sheet', function (hooks) {
       );
     } finally {
       matchMediaStub.restore();
+    }
+  });
+
+  test('opening a place keeps the search sheet stacked behind it (mobile)', async function (assert) {
+    const matchMediaStub = installMobileMatchMedia();
+    try {
+      await visit('/search?lat=1&lon=1');
+      assert.dom('.place-item').exists('search results are rendered');
+
+      await click('.place-item');
+
+      assert.dom('.sheet-top').exists('the interactive top sheet is marked');
+      assert
+        .dom('.sheet-top.sheet-background')
+        .doesNotExist('the top sheet is not a background sheet');
+      assert
+        .dom('.sheet-background')
+        .exists('the parent sheet is rendered behind the top sheet');
+      assert
+        .dom('.sheet-background-layer[inert]')
+        .exists('the background layer is inert');
+      assert
+        .dom('.sheet-background .place-item')
+        .exists('the parent shows the search results');
+    } finally {
+      matchMediaStub.restore();
+    }
+  });
+
+  test('tapping the map on mobile pops to the parent search sheet (mobile)', async function (assert) {
+    const matchMediaStub = installMobileMatchMedia();
+    window.localStorage.setItem(
+      'marco:map-view',
+      JSON.stringify({ center: [13.4, 52.5], zoom: 18 })
+    );
+    try {
+      const mapUi = this.owner.lookup('service:map-ui');
+
+      await visit('/search?lat=1&lon=1');
+      await click('.place-item');
+      assert.ok(currentURL().includes('/place/'), 'on the place sheet');
+      assert.strictEqual(
+        mapUi.sheetDetent,
+        'medium',
+        'the place sheet opened at the medium detent'
+      );
+
+      await waitFor('canvas', { timeout: 2000 });
+      const canvas = document.querySelector('canvas');
+      await triggerEvent(canvas, 'pointerdown', {
+        clientX: 200,
+        clientY: 120,
+        button: 0,
+        isPrimary: true,
+      });
+      await triggerEvent(canvas, 'pointerup', {
+        clientX: 200,
+        clientY: 120,
+        button: 0,
+        isPrimary: true,
+      });
+      await triggerEvent(canvas, 'click', {
+        clientX: 200,
+        clientY: 120,
+        bubbles: true,
+      });
+
+      await waitUntil(() => currentURL().includes('/search'));
+      assert.ok(
+        currentURL().includes('/search'),
+        'the outside tap popped back to the search route'
+      );
+      assert.strictEqual(
+        mapUi.sheetDetent,
+        'medium',
+        'the remembered detent survives the pop'
+      );
+      assert.dom('.sheet-top').exists('a top sheet is still open');
+    } finally {
+      matchMediaStub.restore();
+      window.localStorage.removeItem('marco:map-view');
     }
   });
 

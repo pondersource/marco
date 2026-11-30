@@ -105,7 +105,7 @@ export default class PlaceDetails extends Component {
 
       // Allow DOM to update first, then scroll to the top to show the new photo in the carousel
       setTimeout(() => {
-        const sidebar = document.querySelector('.sidebar-content');
+        const sidebar = document.querySelector('.sheet-top .sidebar-content');
         if (sidebar) {
           sidebar.scrollTop = 0;
         }

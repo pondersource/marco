@@ -31,7 +31,9 @@ export default class ContributionsController extends Controller {
   selectContribution(item) {
     if (!item) return;
 
-    const sidebarContent = document.querySelector('.sidebar-content');
+    const sidebarContent = document.querySelector(
+      '.sheet-top .sidebar-content'
+    );
     if (sidebarContent) {
       this.mapUi.saveScrollPosition('contributions', sidebarContent.scrollTop);
     }

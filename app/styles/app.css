@@ -1647,6 +1647,18 @@ button.create-place {
     /* Ensure content doesn't get hidden behind bottom safe areas on mobile */
     padding-bottom: env(safe-area-inset-bottom, 20px);
   }
+
+  /* A background (parent) sheet sits behind the interactive top sheet. Its
+     z-index must stay below .sidebar (3100) and below the app menu's desktop
+     3200, and it must not react to pointer events (it is also `inert`). */
+  .sidebar.sheet-background {
+    z-index: 3050;
+    pointer-events: none;
+  }
+
+  .sheet-background-layer {
+    pointer-events: none;
+  }
 }
 
 /* Search Box Component */

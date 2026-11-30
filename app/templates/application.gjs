@@ -3,14 +3,17 @@ import { pageTitle } from 'ember-page-title';
 import Map from '#components/map';
 import AppHeader from '#components/app-header';
 import Toast from '#components/toast';
+import BackgroundSheets from '#components/background-sheets';
 import { service } from '@ember/service';
 import { action } from '@ember/object';
 import { on } from '@ember/modifier';
+import { parentTransitionFor } from '../utils/sheet-parent';
 
 export default class ApplicationComponent extends Component {
   @service storage;
   @service mapUi;
   @service router;
+  @service viewport;
 
   get isSidebarOpen() {
     // We consider the sidebar "open" if we are in search, menu, lists, contributions or place routes AND it's visible.
@@ -47,35 +50,61 @@ export default class ApplicationComponent extends Component {
   @action
   handleOutsideClick() {
     const name = this.router.currentRouteName;
-    if (
+    const isSheetRoute =
       name === 'search' ||
       name === 'place' ||
       name === 'menu' ||
       name === 'contributions' ||
       name === 'activity' ||
+      name.startsWith('lists');
+    if (!isSheetRoute) return;
+
+    this.mapUi.clearSelection();
+
+    // Mobile: pop to the parent sheet and keep the session (and its remembered
+    // detent) alive, so the parent is revealed underneath instead of the whole
+    // stack being torn down. Routes with no parent fall through to close-all.
+    if (this.viewport.isMobile) {
+      const parent = parentTransitionFor(name, this.mapUi);
+      if (parent) {
+        this.transitionToParent(parent);
+        return;
+      }
+    }
+
+    // Desktop, or a mobile route with no parent: today's close-all.
+    this.mapUi.hideSidebar();
+
+    if (
+      name === 'menu' ||
+      name === 'contributions' ||
+      name === 'activity' ||
       name.startsWith('lists')
     ) {
-      this.mapUi.clearSelection();
-      this.mapUi.hideSidebar();
-      if (
-        name === 'menu' ||
-        name === 'contributions' ||
-        name === 'activity' ||
-        name.startsWith('lists')
-      ) {
+      this.router.transitionTo('index');
+    } else if (name === 'place') {
+      if (this.mapUi.returnToSearch && this.mapUi.currentSearch) {
+        this.router.transitionTo('search', {
+          queryParams: this.mapUi.currentSearch,
+        });
+      } else {
         this.router.transitionTo('index');
-      } else if (name === 'place') {
-        if (this.mapUi.returnToSearch && this.mapUi.currentSearch) {
-          this.router.transitionTo('search', {
-            queryParams: this.mapUi.currentSearch,
-          });
-        } else {
-          this.router.transitionTo('index');
-        }
-      } else if (name === 'search' && this.mapUi.searchResults.length === 0) {
-        // An empty search has no markers worth keeping, so clear the route
-        this.router.replaceWith('index');
       }
+    } else if (name === 'search' && this.mapUi.searchResults.length === 0) {
+      // An empty search has no markers worth keeping, so clear the route
+      this.router.replaceWith('index');
+    }
+  }
+
+  transitionToParent(parent) {
+    if (parent.model !== undefined) {
+      this.router.transitionTo(parent.name, parent.model);
+    } else if (parent.queryParams) {
+      this.router.transitionTo(parent.name, {
+        queryParams: parent.queryParams,
+      });
+    } else {
+      this.router.transitionTo(parent.name);
     }
   }
 
@@ -109,6 +138,9 @@ export default class ApplicationComponent extends Component {
       />
 
       <Toast />
+
+      {{! Rendered before the outlet so the top sheet paints above it. }}
+      <BackgroundSheets @isMobile={{this.viewport.isMobile}} />
 
       {{outlet}}
     </div>

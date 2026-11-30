@@ -69,6 +69,13 @@ export default class BottomSheetModifier extends Modifier {
     this.element = element;
     this.named = named ?? {};
 
+    // Mark the sheet so selectors can tell the interactive top sheet from the
+    // inert background (parent) sheet, even on desktop where the modifier does
+    // not activate. This runs on every modify, before the active-state check.
+    const background = !!this.named.background;
+    element.classList.toggle('sheet-background', background);
+    element.classList.toggle('sheet-top', !background);
+
     if (firstRun) {
       this.mediaQuery = window.matchMedia(MOBILE_QUERY);
       this.reducedMotionQuery = window.matchMedia(REDUCED_MOTION_QUERY);
@@ -105,9 +112,16 @@ export default class BottomSheetModifier extends Modifier {
     // A pending release from an earlier deactivate must not fire after we have
     // re-claimed the slot (breakpoint flip / disabled arg flip).
     this.cancelRelease();
-    this.mapUi.claimSheetInset(this);
-    this.injectHandle();
-    this.element.addEventListener('pointerdown', this.onPointerDown);
+
+    // A background sheet sits behind the interactive one: it must not steal
+    // inset ownership, take gestures, or inject a handle. It only restores the
+    // remembered detent so the parent shows at the right size.
+    if (!this.named.background) {
+      this.mapUi.claimSheetInset(this);
+      this.injectHandle();
+      this.element.addEventListener('pointerdown', this.onPointerDown);
+    }
+
     this.measure();
 
     const restored = this.mapUi.sheetDetent;
@@ -126,7 +140,9 @@ export default class BottomSheetModifier extends Modifier {
     this.element.style.removeProperty('--sheet-height');
     this.element.style.removeProperty('--sheet-offset');
     this.cancelFlush();
-    this.scheduleRelease();
+    if (!this.named.background) {
+      this.scheduleRelease();
+    }
   }
 
   teardown() {
@@ -152,11 +168,14 @@ export default class BottomSheetModifier extends Modifier {
       this.element.removeEventListener('pointerdown', this.onPointerDown);
       this.removeHandle();
     }
-    // Only release if we actually owned the slot; a modifier that never
-    // activated (desktop) must not touch the service.
+    // Only release if we actually owned the slot; a background sheet never
+    // claims it, and a modifier that never activated (desktop) must not touch
+    // the service at all.
     if (this.active) {
       this.cancelFlush();
-      this.scheduleRelease();
+      if (!this.named.background) {
+        this.scheduleRelease();
+      }
     }
   }
 
@@ -282,7 +301,11 @@ export default class BottomSheetModifier extends Modifier {
     this.currentOffset = detent.offset;
     this.element.style.setProperty('--sheet-offset', `${detent.offset}px`);
     this.queueInset(this.sheetHeight - detent.offset);
-    this.mapUi.setSheetDetent(detent.name);
+    // Background sheets restore from the detent slot but must never write it:
+    // the top sheet's position is the one worth remembering.
+    if (!this.named.background) {
+      this.mapUi.setSheetDetent(detent.name);
+    }
     this.queueSnap();
   }
 
@@ -290,16 +313,19 @@ export default class BottomSheetModifier extends Modifier {
     const detent =
       findDetent(this.layout, name) ?? this.layout[this.layout.length - 1];
 
+    // Background sheets appear in place immediately (no entrance animation):
+    // the top sheet animates over them, so a second animation would be a
+    // distracting double-slide.
+    if (this.named.background || this.reducedMotionQuery.matches) {
+      this.settleAt(detent);
+      return;
+    }
+
     // Start fully hidden, then slide to the detent on the next frame so the
     // transform transition animates the entrance.
     this.currentOffset = this.sheetHeight;
     this.element.style.setProperty('--sheet-offset', `${this.sheetHeight}px`);
     this.queueInset(0);
-
-    if (this.reducedMotionQuery.matches) {
-      this.settleAt(detent);
-      return;
-    }
 
     requestAnimationFrame(() => {
       if (!this.active || this.destroyed) return;

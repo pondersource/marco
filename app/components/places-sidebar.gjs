@@ -168,7 +168,10 @@ export default class PlacesSidebar extends Component {
   }
 
   <template>
-    <div class="sidebar" {{bottomSheet detent="medium" onDismiss=@onClose}}>
+    <div
+      class="sidebar"
+      {{bottomSheet detent="medium" onDismiss=@onClose background=@background}}
+    >
       <div
         class="sidebar-header
           {{if this.hasHeaderPhoto 'no-border'}}

@@ -10,7 +10,9 @@ export default class SearchTemplate extends Component {
   @action
   selectPlace(place) {
     if (place) {
-      const sidebarContent = document.querySelector('.sidebar-content');
+      const sidebarContent = document.querySelector(
+        '.sheet-top .sidebar-content'
+      );
       if (sidebarContent) {
         this.mapUi.saveScrollPosition('search', sidebarContent.scrollTop);
       }
