@@ -1,6 +1,6 @@
 import { module, test } from 'qunit';
 import { setupRenderingTest } from 'marco/tests/helpers';
-import { render, click } from '@ember/test-helpers';
+import { render, click, settled, waitUntil } from '@ember/test-helpers';
 import PhotoCarousel from 'marco/components/photo-carousel';
 
 module('Integration | Component | photo-carousel', function (hooks) {
@@ -153,5 +153,82 @@ module('Integration | Component | photo-carousel', function (hooks) {
     assert
       .dom('[data-event-id="event-3"]')
       .doesNotHaveClass('active', 'other photos stay inactive');
+  });
+
+  test('it re-aligns to the focused photo when the list changes under it', async function (assert) {
+    const originalOffsetLeft = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'offsetLeft'
+    );
+
+    // Simulate the carousel layout: each slide is one track-width wide (100px),
+    // so its offset is its index among the current slides.
+    Object.defineProperty(HTMLElement.prototype, 'offsetLeft', {
+      configurable: true,
+      get() {
+        if (!this.dataset?.eventId) return 0;
+        const slides = [
+          ...(this.parentElement?.querySelectorAll('.carousel-slide') ?? []),
+        ];
+        return slides.indexOf(this) * 100;
+      },
+    });
+
+    try {
+      this.photos = [
+        { eventId: 'event-a', url: 'a.jpg', isLandscape: true },
+        { eventId: 'event-b', url: 'b.jpg', isLandscape: true },
+      ];
+      this.focusEventId = 'event-b';
+
+      await render(
+        <template>
+          <div class="test-container">
+            <PhotoCarousel
+              @photos={{this.photos}}
+              @scrollToEventId={{this.focusEventId}}
+            />
+          </div>
+        </template>
+      );
+
+      // Track scrollLeft directly; the real one would clamp without layout.
+      const track = document.querySelector('.photo-carousel-track');
+      let scrollLeft = 0;
+      Object.defineProperty(track, 'scrollLeft', {
+        configurable: true,
+        get: () => scrollLeft,
+        set: (value) => {
+          scrollLeft = value;
+        },
+      });
+
+      // A new photo is prepended, shifting the focused photo (event-b) from
+      // index 1 to index 2, without the focused event changing.
+      this.set('photos', [
+        { eventId: 'event-c', url: 'c.jpg', isLandscape: true },
+        { eventId: 'event-a', url: 'a.jpg', isLandscape: true },
+        { eventId: 'event-b', url: 'b.jpg', isLandscape: true },
+      ]);
+      await settled();
+
+      await waitUntil(() => scrollLeft === 200, { timeout: 1000 });
+
+      assert.strictEqual(
+        scrollLeft,
+        200,
+        'the track re-aligns to the shifted focused photo'
+      );
+    } finally {
+      if (originalOffsetLeft) {
+        Object.defineProperty(
+          HTMLElement.prototype,
+          'offsetLeft',
+          originalOffsetLeft
+        );
+      } else {
+        delete HTMLElement.prototype.offsetLeft;
+      }
+    }
   });
 });

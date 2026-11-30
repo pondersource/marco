@@ -123,6 +123,11 @@ export default class NostrDataService extends Service {
   @tracked showUntrustedContent = false;
   // Count of currently-hidden (untrusted) place photos for the selected place.
   @tracked untrustedContentCount = 0;
+  // Untrusted authors whose content is revealed for the currently selected
+  // place because the user followed a deep link to one of their photos. Kept
+  // place-scoped (cleared in `loadPhotosForPlace`) so a reveal never leaks into
+  // other places. Reassigned — never mutated — to stay reactive.
+  @tracked revealedUntrustedAuthors = new Set();
   _allPlacePhotos = [];
 
   _profileSub = null;
@@ -589,6 +594,7 @@ export default class NostrDataService extends Service {
     this._clearZapRefreshTimer();
 
     this.placePhotos = [];
+    this.revealedUntrustedAuthors = new Set();
     this.zapReceipts = {};
     this._lastPhotoIds = new Set();
     this._clearProfileSubs();
@@ -646,20 +652,58 @@ export default class NostrDataService extends Service {
     );
   }
 
-  // Recompute `placePhotos` from `_allPlacePhotos` applying the trust filter
-  // and the session-only reveal toggle. Called whenever the timeline emits or
-  // the user flips `showUntrustedContent`.
+  // Recompute `placePhotos` from `_allPlacePhotos` applying the trust filter,
+  // the session-only reveal toggle and the per-place author reveals. Called
+  // whenever the timeline emits, the user flips `showUntrustedContent` or a
+  // deep link reveals an author.
   _updatePlacePhotos() {
     const events = this._allPlacePhotos;
     const { trusted, untrusted } = this.partitionByTrust(events);
-    this.untrustedContentCount = untrusted.length;
-    this.placePhotos = this.showUntrustedContent ? events : trusted;
+    const trustedIds = new Set(trusted.map((e) => e.id));
+    const hidden = untrusted.filter(
+      (e) => !this.revealedUntrustedAuthors.has(e.pubkey)
+    );
+    this.untrustedContentCount = hidden.length;
+    this.placePhotos = this.showUntrustedContent
+      ? events
+      : events.filter(
+          (e) =>
+            trustedIds.has(e.id) || this.revealedUntrustedAuthors.has(e.pubkey)
+        );
   }
 
   @action
   toggleShowUntrustedContent() {
     this.showUntrustedContent = !this.showUntrustedContent;
     this._updatePlacePhotos();
+  }
+
+  /**
+   * Reveals all untrusted photos by the author of `eventId` for the current
+   * place, so following a deep link to one untrusted photo also shows the rest
+   * of that author's contribution. Other authors' hidden content stays hidden.
+   *
+   * Returns `true` when the event is present in the place timeline (hidden or
+   * not) and `false` while it has not loaded yet, so callers can retry.
+   *
+   * @param {string} eventId
+   * @returns {boolean}
+   */
+  revealPlacePhotoAuthor(eventId) {
+    if (!eventId) return false;
+
+    const event = this._allPlacePhotos.find((e) => e.id === eventId);
+    if (!event) return false;
+
+    if (!this.revealedUntrustedAuthors.has(event.pubkey)) {
+      this.revealedUntrustedAuthors = new Set([
+        ...this.revealedUntrustedAuthors,
+        event.pubkey,
+      ]);
+      this._updatePlacePhotos();
+    }
+
+    return true;
   }
 
   async loadMyContributions(pubkey) {

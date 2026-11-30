@@ -21,6 +21,14 @@ export default class PhotoCarousel extends Component {
     return this.args.photos || [];
   }
 
+  // A stable key that only changes when the photo set changes (add, remove or
+  // reorder). `parsePlacePhotos` rebuilds the list on every update, so the
+  // carousel uses this to re-align to the focused slide when the list shifts
+  // underneath it, not only when the focused photo changes.
+  get photoKey() {
+    return this.photos.map((photo) => photo.eventId).join(',');
+  }
+
   get showChevrons() {
     // Only show chevrons if there's more than one photo
     return this.photos.length > 1;
@@ -58,58 +66,73 @@ export default class PhotoCarousel extends Component {
 
   isProgrammaticScroll = false;
 
-  scrollToNewPhoto = modifier((element, [eventId]) => {
-    if (eventId && eventId !== this.lastEventId) {
-      const isInitial = !this.lastEventId;
-      this.lastEventId = eventId;
+  // Scrolls the track to the slide for `eventId`. `instant` jumps without
+  // animating (first paint, and re-aligning when the list shifts under us);
+  // otherwise it uses the CSS smooth scrolling.
+  scrollToSlide(element, eventId, instant) {
+    const targetSlide = element.querySelector(`[data-event-id="${eventId}"]`);
+    if (!targetSlide) {
+      this.isProgrammaticScroll = false;
+      return;
+    }
 
-      // Prevent feedback loop if this carousel initiated the change
-      if (this.internalEventId === eventId) {
-        return;
-      }
+    const originalScrollBehavior = element.style.scrollBehavior;
+    if (instant) {
+      element.style.scrollBehavior = 'auto';
+    }
+    element.scrollLeft = targetSlide.offsetLeft;
+    if (instant) {
+      // Restore smooth scrolling after the jump.
+      setTimeout(() => {
+        element.style.scrollBehavior = originalScrollBehavior;
+      }, 50);
+    }
+    setTimeout(
+      () => {
+        this.isProgrammaticScroll = false;
+      },
+      instant ? 50 : 500
+    );
+  }
 
-      this.internalEventId = eventId;
-      this.isProgrammaticScroll = true;
+  scrollToNewPhoto = modifier((element, [eventId, photoKey]) => {
+    if (!eventId) return;
 
-      const scrollAction = () => {
-        const targetSlide = element.querySelector(
-          `[data-event-id="${eventId}"]`
-        );
-        if (targetSlide) {
-          if (isInitial) {
-            const originalScrollBehavior = element.style.scrollBehavior;
-            element.style.scrollBehavior = 'auto';
-            element.scrollLeft = targetSlide.offsetLeft;
+    const eventChanged = eventId !== this.lastEventId;
+    const photosChanged = photoKey !== this.lastPhotoKey;
+    if (!eventChanged && !photosChanged) return;
 
-            // Restore smooth scroll after the jump
-            setTimeout(() => {
-              element.style.scrollBehavior = originalScrollBehavior;
-              this.isProgrammaticScroll = false;
-            }, 50);
-          } else {
-            // Use native CSS smooth scrolling for subsequent clicks
-            element.scrollLeft = targetSlide.offsetLeft;
-            // Clear programmatic scroll flag after a delay to let scroll finish
-            setTimeout(() => {
-              this.isProgrammaticScroll = false;
-            }, 500);
-          }
-        } else {
-          this.isProgrammaticScroll = false;
-        }
-      };
+    const isInitial = !this.lastEventId;
+    this.lastEventId = eventId;
+    this.lastPhotoKey = photoKey;
 
-      if (isInitial) {
-        // Execute immediately for the first render to prevent flash
-        scrollAction();
-      } else {
-        // Allow DOM to update first for subsequent clicks
-        setTimeout(scrollAction, 100);
-      }
+    // Prevent feedback loop if this carousel initiated the change. Skipped when
+    // only the list changed: we do need to re-align to the same event then.
+    if (eventChanged && this.internalEventId === eventId) {
+      return;
+    }
+
+    this.internalEventId = eventId;
+    this.isProgrammaticScroll = true;
+
+    if (isInitial) {
+      // Execute immediately for the first render to prevent flash
+      this.scrollToSlide(element, eventId, true);
+    } else if (eventChanged) {
+      // Allow DOM to update first for subsequent clicks
+      setTimeout(() => this.scrollToSlide(element, eventId, false), 100);
+    } else {
+      // The photo list changed without the focused event changing: a new photo
+      // was inserted before it, so its offset shifted. Re-align once the DOM
+      // has re-rendered, without animating.
+      requestAnimationFrame(() => {
+        if (this.isDestroyed) return;
+        this.scrollToSlide(element, eventId, true);
+      });
     }
   });
 
-  setupCarousel = modifier((element) => {
+  setupCarousel = modifier((element, [photoKey]) => {
     this.carouselElement = element;
 
     // Defer the initial calculation slightly to ensure CSS and images have applied
@@ -151,8 +174,16 @@ export default class PhotoCarousel extends Component {
         }
       );
 
-      const slides = element.querySelectorAll('.carousel-slide');
-      slides.forEach((slide) => intersectionObserver.observe(slide));
+      // `photoKey` is part of the modifier's args so this re-runs when the
+      // photo set changes; (re)observe after the DOM update so slides added by
+      // that change are tracked too. The key guard drops a stale frame from a
+      // superseded run.
+      this.observedPhotoKey = photoKey;
+      requestAnimationFrame(() => {
+        if (this.isDestroyed || this.observedPhotoKey !== photoKey) return;
+        const slides = element.querySelectorAll('.carousel-slide');
+        slides.forEach((slide) => intersectionObserver.observe(slide));
+      });
     }
 
     return () => {
@@ -205,9 +236,9 @@ export default class PhotoCarousel extends Component {
       <div class="photo-carousel {{this.variantClass}}">
         <div
           class="photo-carousel-track"
-          {{this.setupCarousel}}
+          {{this.setupCarousel this.photoKey}}
           {{this.resetScrollPosition @resetKey}}
-          {{this.scrollToNewPhoto @scrollToEventId}}
+          {{this.scrollToNewPhoto @scrollToEventId this.photoKey}}
           {{on "scroll" this.updateScrollState}}
         >
           {{#each this.photos as |photo|}}

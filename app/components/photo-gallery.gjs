@@ -136,6 +136,10 @@ export default class PhotoGallery extends Component {
   @service blossom;
   @service settings;
 
+  // The focused photo. `parsePlacePhotos` rebuilds the photo objects on every
+  // update, so identity is unstable — comparisons below go through `eventId`
+  // instead. The referenced Nostr event is immutable, so a held object stays
+  // valid even when a newer object for the same event replaces it.
   @tracked currentPhoto = this.args.selectedPhoto || this.args.photos?.[0];
   @tracked zapModalOpen = false;
 
@@ -216,7 +220,7 @@ export default class PhotoGallery extends Component {
 
   @action
   handleVisiblePhotoChange(photo) {
-    if (this.currentPhoto !== photo) {
+    if (this.currentPhoto?.eventId !== photo.eventId) {
       this.currentPhoto = photo;
     }
   }
@@ -230,7 +234,9 @@ export default class PhotoGallery extends Component {
       return;
     }
 
-    const currentIndex = this.args.photos.indexOf(this.currentPhoto);
+    const currentIndex = this.args.photos.findIndex(
+      (p) => p.eventId === this.currentPhoto?.eventId
+    );
     if (currentIndex === -1) return;
 
     if (e.key === 'ArrowLeft' && currentIndex > 0) {
@@ -326,15 +332,19 @@ export default class PhotoGallery extends Component {
   }
 
   deletePhotoTask = task(async () => {
-    const deletedEventId = this.currentPhoto.eventId;
-    const deletedIndex = this.args.photos?.indexOf(this.currentPhoto) ?? -1;
+    // Hold the photo for the duration of the task: `args.photos` may drop the
+    // event once the kind 5 is added to the store below.
+    const photo = this.currentPhoto;
+    const deletedEventId = photo.eventId;
+    const deletedIndex =
+      this.args.photos?.findIndex((p) => p.eventId === deletedEventId) ?? -1;
 
     try {
       // Publish Nostr kind: 5 deletion event first so we don't end up with dead blossom links on a failure
       const tags = [['e', deletedEventId]];
 
-      if (this.currentPhoto.placeIdentifier) {
-        tags.push(['i', this.currentPhoto.placeIdentifier]);
+      if (photo.placeIdentifier) {
+        tags.push(['i', photo.placeIdentifier]);
       }
 
       const event = await withMarcoClientTag(
@@ -361,9 +371,9 @@ export default class PhotoGallery extends Component {
       // to extracting them from the URLs for legacy events without `x`.
       const hashRegex = /[0-9a-f]{64}/i;
       const hashes =
-        this.currentPhoto.hashes?.length > 0
-          ? this.currentPhoto.hashes
-          : [this.currentPhoto.url, this.currentPhoto.thumbUrl]
+        photo.hashes?.length > 0
+          ? photo.hashes
+          : [photo.url, photo.thumbUrl]
               .map((url) => url?.match(hashRegex)?.[0])
               .filter(Boolean);
 
@@ -377,8 +387,9 @@ export default class PhotoGallery extends Component {
 
       this.toast.show('Photo deleted successfully');
 
-      // Navigate to the next remaining photo, or close the gallery if none left.
-      // this.args.photos may be stale until Glimmer re-renders, so filter locally.
+      // Navigate to the next remaining photo, or close the gallery if none
+      // left. `this.args.photos` may be stale until Glimmer re-renders, so
+      // filter locally.
       const remaining = (this.args.photos || []).filter(
         (p) => p.eventId !== deletedEventId
       );
