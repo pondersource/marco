@@ -1,0 +1,496 @@
+import Modifier from 'ember-modifier';
+import { service } from '@ember/service';
+import { registerDestructor } from '@ember/destroyable';
+import {
+  clamp,
+  computeDetentLayout,
+  computeSheetHeight,
+  findDetent,
+  nearestDetentIndex,
+  resolveSnap,
+} from '../utils/sheet-detents';
+
+// The mobile breakpoint must match the CSS `width <= 768px` query and the
+// `size[0] <= 768` checks in components/map.gjs. matchMedia needs the
+// max-width form.
+const MOBILE_QUERY = '(max-width: 768px)';
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+
+// How far the pointer must travel before a press becomes a drag. Keeps taps on
+// the header's back/close buttons working.
+const DRAG_THRESHOLD_PX = 6;
+
+// Velocity is sampled over this trailing window.
+const VELOCITY_WINDOW_MS = 100;
+
+// Must be >= the CSS transform transition duration.
+const TRANSITION_MS = 300;
+
+const HANDLE_SELECTOR = '.sheet-handle, .sidebar-header';
+const INTERACTIVE_SELECTOR = 'button, a, input, select, textarea';
+
+export default class BottomSheetModifier extends Modifier {
+  @service mapUi;
+
+  element = null;
+  named = {};
+  mediaQuery = null;
+  reducedMotionQuery = null;
+  active = false;
+  destroyed = false;
+  handle = null;
+  previousDetentArg = null;
+
+  // Gesture state
+  pointerId = null;
+  pending = false;
+  dragging = false;
+  startY = 0;
+  startOffset = 0;
+  currentOffset = 0;
+  samples = [];
+  dismissTimer = null;
+
+  // Deferred service writes. The Map reads sheetInsetPx during render, so the
+  // modifier must not write it mid-render; it coalesces writes into a
+  // requestAnimationFrame flush and releases ownership the same way.
+  pendingInset = null;
+  pendingSnap = false;
+  flushRaf = null;
+  releaseRaf = null;
+
+  // Layout, recomputed on viewport changes
+  viewportHeight = 0;
+  sheetHeight = 0;
+  layout = [];
+
+  modify(element, _positional, named) {
+    const firstRun = this.element === null;
+    this.element = element;
+    this.named = named ?? {};
+
+    if (firstRun) {
+      this.mediaQuery = window.matchMedia(MOBILE_QUERY);
+      this.reducedMotionQuery = window.matchMedia(REDUCED_MOTION_QUERY);
+      this.onMediaChange = () => this.applyActiveState();
+      this.mediaQuery.addEventListener('change', this.onMediaChange);
+      this.onResize = () => this.handleViewportChange();
+      window.addEventListener('resize', this.onResize);
+      if (window.visualViewport) {
+        this.onVisualViewport = () => this.handleViewportChange();
+        window.visualViewport.addEventListener('resize', this.onVisualViewport);
+      }
+      registerDestructor(this, () => this.teardown());
+    }
+
+    this.applyActiveState();
+  }
+
+  // --- activation -----------------------------------------------------------
+
+  applyActiveState() {
+    const shouldBeActive = this.mediaQuery.matches && !this.named.disabled;
+
+    if (shouldBeActive && !this.active) {
+      this.activate();
+    } else if (!shouldBeActive && this.active) {
+      this.deactivate();
+    } else if (shouldBeActive) {
+      this.handleDetentArgChange();
+    }
+  }
+
+  activate() {
+    this.active = true;
+    // A pending release from an earlier deactivate must not fire after we have
+    // re-claimed the slot (breakpoint flip / disabled arg flip).
+    this.cancelRelease();
+    this.mapUi.claimSheetInset(this);
+    this.injectHandle();
+    this.element.addEventListener('pointerdown', this.onPointerDown);
+    this.measure();
+
+    const restored = this.mapUi.sheetDetent;
+    const initialName =
+      restored ?? this.named.detent ?? this.layout[this.layout.length - 1].name;
+    this.previousDetentArg = this.named.detent ?? null;
+    this.enterAt(initialName);
+  }
+
+  deactivate() {
+    this.active = false;
+    this.cancelDrag();
+    this.element.removeEventListener('pointerdown', this.onPointerDown);
+    this.removeHandle();
+    this.element.classList.remove('sheet-dragging');
+    this.element.style.removeProperty('--sheet-height');
+    this.element.style.removeProperty('--sheet-offset');
+    this.cancelFlush();
+    this.scheduleRelease();
+  }
+
+  teardown() {
+    this.destroyed = true;
+    if (this.dismissTimer) {
+      clearTimeout(this.dismissTimer);
+      this.dismissTimer = null;
+    }
+    this.cancelDrag();
+
+    if (this.mediaQuery && this.onMediaChange) {
+      this.mediaQuery.removeEventListener('change', this.onMediaChange);
+    }
+    window.removeEventListener('resize', this.onResize);
+    if (window.visualViewport && this.onVisualViewport) {
+      window.visualViewport.removeEventListener(
+        'resize',
+        this.onVisualViewport
+      );
+    }
+
+    if (this.element) {
+      this.element.removeEventListener('pointerdown', this.onPointerDown);
+      this.removeHandle();
+    }
+    // Only release if we actually owned the slot; a modifier that never
+    // activated (desktop) must not touch the service.
+    if (this.active) {
+      this.cancelFlush();
+      this.scheduleRelease();
+    }
+  }
+
+  // --- deferred service writes ---------------------------------------------
+
+  queueInset(px) {
+    this.pendingInset = Math.max(0, Math.round(px));
+    this.scheduleFlush();
+  }
+
+  queueSnap() {
+    this.pendingSnap = true;
+    this.scheduleFlush();
+  }
+
+  // The modifier must not write tracked service state during render (the Map
+  // reads sheetInsetPx while rendering), so writes are coalesced into a
+  // requestAnimationFrame callback, which runs outside the render transaction.
+  scheduleFlush() {
+    if (this.flushRaf !== null) return;
+    this.flushRaf = requestAnimationFrame(() => {
+      this.flushRaf = null;
+      this.flush();
+    });
+  }
+
+  cancelFlush() {
+    if (this.flushRaf !== null) {
+      cancelAnimationFrame(this.flushRaf);
+      this.flushRaf = null;
+    }
+  }
+
+  flush() {
+    if (this.pendingInset !== null) {
+      this.mapUi.setSheetInsetFor(this, this.pendingInset);
+      this.pendingInset = null;
+    }
+    if (this.pendingSnap) {
+      this.pendingSnap = false;
+      this.mapUi.snapSheetFor(this);
+    }
+  }
+
+  // The release is scheduled on its own frame (not tied to the modifier's
+  // lifetime) so it still runs while the modifier is being torn down.
+  // Ownership makes a stale release a no-op once a newer sheet has claimed.
+  scheduleRelease() {
+    this.cancelRelease();
+    this.releaseRaf = requestAnimationFrame(() => {
+      this.releaseRaf = null;
+      this.mapUi.releaseSheetInset(this);
+    });
+  }
+
+  cancelRelease() {
+    if (this.releaseRaf !== null) {
+      cancelAnimationFrame(this.releaseRaf);
+      this.releaseRaf = null;
+    }
+  }
+
+  // --- layout ---------------------------------------------------------------
+
+  measure() {
+    // innerHeight is the numeric source of truth for height; a visualViewport
+    // listener also fires when the iOS keyboard opens, and reading innerHeight
+    // there keeps the measurement identical so the sheet does not collapse.
+    this.viewportHeight = window.innerHeight;
+    this.sheetHeight = computeSheetHeight(this.viewportHeight);
+    this.layout = computeDetentLayout({
+      viewportHeight: this.viewportHeight,
+      sheetHeight: this.sheetHeight,
+    });
+    this.element.style.setProperty('--sheet-height', `${this.sheetHeight}px`);
+  }
+
+  handleViewportChange() {
+    if (!this.active || this.destroyed) return;
+
+    this.measure();
+
+    // Mid-drag: keep the finger-following offset, only refresh the snap
+    // targets so the release settles correctly.
+    if (this.dragging || this.pending) return;
+
+    const name =
+      this.mapUi.sheetDetent ??
+      this.named.detent ??
+      this.layout[this.layout.length - 1].name;
+    const detent =
+      findDetent(this.layout, name) ?? this.layout[this.layout.length - 1];
+
+    // Skip the settle (and its map-pan signal) when nothing actually moved,
+    // e.g. an iOS keyboard opening resizes the visual viewport but not
+    // innerHeight.
+    if (detent.offset === this.currentOffset) return;
+    this.settleAt(detent);
+  }
+
+  handleDetentArgChange() {
+    const requested = this.named.detent ?? null;
+    if (requested === this.previousDetentArg) return;
+    this.previousDetentArg = requested;
+    if (requested === null) return;
+    if (this.dragging || this.pending) return;
+
+    const detent = findDetent(this.layout, requested);
+    if (detent) this.settleAt(detent);
+  }
+
+  // --- positioning ----------------------------------------------------------
+
+  applyOffset(offset) {
+    const clamped = clamp(offset, 0, this.sheetHeight);
+    this.currentOffset = clamped;
+    this.element.style.setProperty('--sheet-offset', `${clamped}px`);
+    this.queueInset(this.sheetHeight - clamped);
+  }
+
+  settleAt(detent) {
+    this.element.classList.remove('sheet-dragging');
+    this.currentOffset = detent.offset;
+    this.element.style.setProperty('--sheet-offset', `${detent.offset}px`);
+    this.queueInset(this.sheetHeight - detent.offset);
+    this.mapUi.setSheetDetent(detent.name);
+    this.queueSnap();
+  }
+
+  enterAt(name) {
+    const detent =
+      findDetent(this.layout, name) ?? this.layout[this.layout.length - 1];
+
+    // Start fully hidden, then slide to the detent on the next frame so the
+    // transform transition animates the entrance.
+    this.currentOffset = this.sheetHeight;
+    this.element.style.setProperty('--sheet-offset', `${this.sheetHeight}px`);
+    this.queueInset(0);
+
+    if (this.reducedMotionQuery.matches) {
+      this.settleAt(detent);
+      return;
+    }
+
+    requestAnimationFrame(() => {
+      if (!this.active || this.destroyed) return;
+      this.settleAt(detent);
+    });
+  }
+
+  // --- handle ---------------------------------------------------------------
+
+  injectHandle() {
+    if (this.handle) return;
+    const handle = document.createElement('div');
+    handle.className = 'sheet-handle';
+    handle.setAttribute('aria-hidden', 'true');
+    handle.setAttribute('data-test-sheet-handle', '');
+    this.element.prepend(handle);
+    this.handle = handle;
+  }
+
+  removeHandle() {
+    if (this.handle?.parentNode) {
+      this.handle.parentNode.removeChild(this.handle);
+    }
+    this.handle = null;
+  }
+
+  // --- gestures -------------------------------------------------------------
+
+  onPointerDown = (event) => {
+    if (this.destroyed || this.pointerId !== null) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    // Only the primary pointer may start a drag, so a second finger landing on
+    // the header during a map pinch does not hijack the gesture.
+    if (!event.isPrimary) return;
+
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (!target.closest(HANDLE_SELECTOR)) return;
+    if (target.closest(INTERACTIVE_SELECTOR)) return;
+
+    this.pointerId = event.pointerId;
+    this.pending = true;
+    this.dragging = false;
+    this.startY = event.clientY;
+    this.startOffset = this.currentOffset;
+    this.samples = [{ y: event.clientY, t: performance.now() }];
+
+    window.addEventListener('pointermove', this.onPointerMove, {
+      passive: false,
+    });
+    window.addEventListener('pointerup', this.onPointerUp);
+    window.addEventListener('pointercancel', this.onPointerCancel);
+  };
+
+  onPointerMove = (event) => {
+    if (event.pointerId !== this.pointerId) return;
+
+    if (this.pending) {
+      const thresholdDy = event.clientY - this.startY;
+      if (Math.abs(thresholdDy) < DRAG_THRESHOLD_PX) return;
+      this.pending = false;
+      this.dragging = true;
+      this.element.classList.add('sheet-dragging');
+
+      // Rebase on the live visual position. While a snap or the entrance
+      // transition is still interpolating, currentOffset already points at the
+      // target, so using it here would make the sheet jump. Reading the actual
+      // transform keeps the gesture continuous.
+      this.startY = event.clientY;
+      this.startOffset = this.readLiveOffset();
+      this.samples = [{ y: event.clientY, t: performance.now() }];
+    }
+
+    if (event.cancelable) event.preventDefault();
+    this.recordSample(event.clientY);
+    this.applyOffset(this.startOffset + (event.clientY - this.startY));
+  };
+
+  onPointerUp = (event) => {
+    if (event.pointerId !== this.pointerId) return;
+
+    // A press that never crossed the threshold is a tap: leave it to the
+    // browser so header buttons keep working.
+    if (this.pending) {
+      this.endGesture();
+      return;
+    }
+
+    const velocity = this.computeVelocity();
+    const target = resolveSnap({
+      offset: this.currentOffset,
+      velocity,
+      layout: this.layout,
+      sheetHeight: this.sheetHeight,
+    });
+
+    this.endGesture();
+
+    if (target === 'dismissed') {
+      this.dismiss();
+    } else {
+      const detent = findDetent(this.layout, target);
+      if (detent) this.settleAt(detent);
+    }
+  };
+
+  onPointerCancel = (event) => {
+    if (event.pointerId !== this.pointerId) return;
+    const wasDragging = this.dragging;
+    this.endGesture();
+    if (!wasDragging) return;
+
+    const detent =
+      this.layout[nearestDetentIndex(this.layout, this.currentOffset)];
+    if (detent) this.settleAt(detent);
+  };
+
+  dismiss() {
+    this.element.classList.remove('sheet-dragging');
+    this.currentOffset = this.sheetHeight;
+    this.element.style.setProperty('--sheet-offset', `${this.sheetHeight}px`);
+    this.queueInset(0);
+    // A drag-dismiss ends the session: the next sheet should use its own
+    // default detent, not this sheet's remembered position.
+    this.mapUi.setSheetDetent(null);
+
+    const onDismiss = this.named.onDismiss;
+    const delay = this.reducedMotionQuery.matches ? 0 : TRANSITION_MS;
+    this.dismissTimer = setTimeout(() => {
+      this.dismissTimer = null;
+      if (typeof onDismiss === 'function') onDismiss();
+    }, delay);
+  }
+
+  endGesture() {
+    window.removeEventListener('pointermove', this.onPointerMove);
+    window.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('pointercancel', this.onPointerCancel);
+    this.pointerId = null;
+    this.pending = false;
+    this.dragging = false;
+  }
+
+  cancelDrag() {
+    if (this.dismissTimer) {
+      clearTimeout(this.dismissTimer);
+      this.dismissTimer = null;
+    }
+    this.endGesture();
+    this.element?.classList.remove('sheet-dragging');
+  }
+
+  // The sheet's current visual offset in px, read from the rendered transform.
+  // Differs from currentOffset while a CSS transition is still interpolating.
+  readLiveOffset() {
+    const transform = getComputedStyle(this.element).transform;
+    if (!transform || transform === 'none') {
+      return this.currentOffset;
+    }
+    try {
+      const matrix = new DOMMatrixReadOnly(transform);
+      return clamp(matrix.m42, 0, this.sheetHeight);
+    } catch {
+      return this.currentOffset;
+    }
+  }
+
+  recordSample(y) {
+    const now = performance.now();
+    this.samples.push({ y, t: now });
+    while (
+      this.samples.length > 2 &&
+      now - this.samples[0].t > VELOCITY_WINDOW_MS * 1.5
+    ) {
+      this.samples.shift();
+    }
+  }
+
+  computeVelocity() {
+    const now = performance.now();
+    const recent = this.samples.filter(
+      (sample) => now - sample.t <= VELOCITY_WINDOW_MS
+    );
+    if (recent.length < 2) return 0;
+
+    const first = recent[0];
+    const last = recent[recent.length - 1];
+    const dt = last.t - first.t;
+    if (dt <= 0) return 0;
+
+    // Positive velocity means the pointer moved downward.
+    return (last.y - first.y) / dt;
+  }
+}

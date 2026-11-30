@@ -42,6 +42,7 @@ export default class MapComponent extends Component {
   crosshairElement;
   crosshairOverlay;
   ignoreNextMapClick = false;
+  lastSheetSnapSeq;
 
   setupMap = modifier((element) => {
     if (this.mapInstance) return;
@@ -718,13 +719,12 @@ export default class MapComponent extends Component {
       size[0] * 0.15, // Left
     ];
 
-    // Mobile: Bottom sheet covers 50% of the screen height
+    // Mobile: the bottom sheet covers `sheetInsetPx` pixels from the bottom.
     if (size[0] <= 768) {
-      // We want the geometry to be centered in the top 50% of the screen.
-      // Top padding: 15% of the VISIBLE height (size[1] * 0.5)
-      const visibleHeight = size[1] * 0.5;
+      const inset = this.mapUi.sheetInsetPx;
+      const visibleHeight = Math.max(size[1] - inset, 1);
       const topPadding = visibleHeight * 0.15;
-      const bottomPadding = size[1] * 0.5 + visibleHeight * 0.15; // Sheet + padding
+      const bottomPadding = inset + visibleHeight * 0.15;
 
       padding[0] = topPadding;
       padding[2] = bottomPadding;
@@ -802,16 +802,15 @@ export default class MapComponent extends Component {
     let targetCenter = coords;
 
     // Check if mobile (width <= 768px matches CSS)
-    if (size[0] <= 768) {
-      // On mobile, the bottom 50% is covered by the sheet.
-      // We want the pin to be in the center of the TOP 50% (visible area), minus the header.
-
+    if (size[0] <= 768 && this.mapUi.sheetInsetPx > 0) {
       const height = size[1];
+      const inset = this.mapUi.sheetInsetPx;
       const headerEl = document.querySelector('.app-header');
       const headerHeight = headerEl ? headerEl.offsetHeight : 60;
 
-      // Visible area is from headerHeight to height / 2 (bottom sheet covers bottom 50%)
-      const visibleCenterY = headerHeight + (height / 2 - headerHeight) / 2;
+      // Visible area runs from the header down to the top of the sheet.
+      const visibleHeight = height - inset;
+      const visibleCenterY = headerHeight + (visibleHeight - headerHeight) / 2;
 
       // The map center is at y = height * 0.50.
       // So the pin is "above" the center by (height/2 - visibleCenterY) pixels.
@@ -880,13 +879,14 @@ export default class MapComponent extends Component {
     const headerHeight = headerEl ? headerEl.offsetHeight : 60;
 
     // 1. Mobile Bottom Sheet Logic (Screen <= 768px)
-    if (size[0] <= 768) {
+    if (size[0] <= 768 && this.mapUi.sheetInsetPx > 0) {
       const height = size[1];
-      const splitPoint = height / 2;
+      const inset = this.mapUi.sheetInsetPx;
+      const visibleHeight = height - inset;
 
-      // If in bottom half
-      if (pixel[1] > splitPoint) {
-        targetPixelY = headerHeight + (height / 2 - headerHeight) / 2; // Target: Center of visible area above bottom sheet
+      // If obscured by the bottom sheet
+      if (pixel[1] > visibleHeight) {
+        targetPixelY = headerHeight + (visibleHeight - headerHeight) / 2; // Target: Center of visible area above bottom sheet
         needsPan = true;
       }
     }
@@ -1004,6 +1004,23 @@ export default class MapComponent extends Component {
     } else {
       this.crosshairElement.classList.remove('visible');
     }
+  });
+
+  // Keep the CSS `--sheet-inset` custom property on the map container in sync
+  // with the mobile bottom sheet. The crosshair (a child of the map container)
+  // reads it via CSS. When a drag settles (snapSeq changes) we pan the selected
+  // pin back into the visible area, but never per drag frame.
+  syncSheetInset = modifier((element, [inset, snapSeq]) => {
+    element.style.setProperty('--sheet-inset', `${inset || 0}px`);
+
+    const isInitialRun = this.lastSheetSnapSeq === undefined;
+    if (!isInitialRun && snapSeq !== this.lastSheetSnapSeq) {
+      const place = this.mapUi.selectedPlace;
+      if (place && place.lat && place.lon) {
+        this.panIfObscured(fromLonLat([place.lon, place.lat]));
+      }
+    }
+    this.lastSheetSnapSeq = snapSeq;
   });
 
   decodeVectorTileOsmFeature(feature) {
@@ -1387,6 +1404,7 @@ export default class MapComponent extends Component {
       {{this.updateSelectedPin}}
       {{this.syncPulse}}
       {{this.syncCreationMode}}
+      {{this.syncSheetInset this.mapUi.sheetInsetPx this.mapUi.sheetSnapSeq}}
     ></div>
   </template>
 }

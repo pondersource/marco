@@ -13,6 +13,7 @@ import humanizeOsmTag from '../helpers/humanize-osm-tag';
 import { getLocalizedName, getPlaceType } from '../utils/osm';
 import { NEARBY_CATEGORY } from '../utils/poi-categories';
 import restoreScroll from '../modifiers/restore-scroll';
+import bottomSheet from '../modifiers/bottom-sheet';
 
 export default class PlacesSidebar extends Component {
   @service storage;
@@ -167,7 +168,7 @@ export default class PlacesSidebar extends Component {
   }
 
   <template>
-    <div class="sidebar">
+    <div class="sidebar" {{bottomSheet detent="medium" onDismiss=@onClose}}>
       <div
         class="sidebar-header
           {{if this.hasHeaderPhoto 'no-border'}}

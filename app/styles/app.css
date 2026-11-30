@@ -23,6 +23,12 @@ html,
 body {
   height: 100%;
   overscroll-behavior: none; /* Prevent pull-to-refresh on mobile */
+
+  /* The mobile bottom sheet is translated below the viewport edge while
+     collapsed/dragging; without this the page becomes scrollable. `hidden`
+     (not `clip`) keeps the viewport a scroll container so focused inputs can
+     still be scrolled into view when the mobile keyboard opens. */
+  overflow: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-text-size-adjust: 100%;
@@ -471,7 +477,6 @@ body {
     width: 100%;
     right: 0;
     border-radius: 16px 16px 0 0;
-    height: 66vh;
     top: auto;
     bottom: 0;
   }
@@ -1555,12 +1560,12 @@ span.icon {
 }
 
 @media (width <= 768px) {
-  /* Sidebar/Bottom Sheet is open (Mobile: Bottom 50%) */
-
-  /* Center Y = (height/2) / 2 = height/4 = 25% + half header height */
+  /* Sidebar/Bottom Sheet is open (Mobile). Center the crosshair in the area
+     above the sheet, whose covered height is exposed as --sheet-inset by the
+     map container's syncSheetInset modifier. */
   .map-container.sidebar-open .map-crosshair {
     left: 50%; /* Reset desktop shift */
-    top: calc(25% + 30px); /* 30px approx half header height */
+    top: calc((100% - var(--sheet-inset, 50vh)) / 2 + 30px);
   }
 }
 
@@ -1585,16 +1590,55 @@ button.create-place {
 @media (width <= 768px) {
   .sidebar {
     width: 100%;
-    height: 50vh;
+    height: var(--sheet-height, 50vh);
     box-shadow: 0 -2px 10px rgb(0 0 0 / 10%);
     border-top-left-radius: 16px;
     border-top-right-radius: 16px;
     inset: auto 0 0;
+    transform: translateY(var(--sheet-offset, 0));
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    touch-action: pan-y;
   }
 
+  /* The bottom-sheet modifier owns the mobile entrance, so the desktop
+     slide-up keyframe must not run here. This selector matches the desktop
+     rule's specificity (0,2,0) and comes later in the file, so it wins. */
   .sidebar-opening .sidebar {
-    animation: sidebar-slide-up-bottom 0.18s cubic-bezier(0.16, 1, 0.3, 1)
-      forwards;
+    animation: none;
+  }
+
+  /* While a drag is in progress the sheet must track the pointer exactly. */
+  .sidebar.sheet-dragging {
+    transition: none;
+  }
+
+  /* Injected by app/modifiers/bottom-sheet.js as the first child of the sheet.
+     Keep the gap above the bar, but tighten the gap toward the content. */
+  .sheet-handle {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: flex-start;
+    justify-content: center;
+    box-sizing: border-box;
+    height: 16px;
+    padding-top: 9px;
+    background: transparent;
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .sheet-handle::before {
+    content: '';
+    width: 40px;
+    height: 4px;
+    border-radius: 999px;
+    background: #ccc;
+  }
+
+  /* The header doubles as a drag surface; disable native scrolling there so
+     the gesture is not cancelled, while .sidebar-content keeps pan-y. */
+  .sidebar-header {
+    touch-action: none;
   }
 
   .sidebar-content {
@@ -2448,17 +2492,6 @@ button.create-place {
 
   to {
     transform: translateX(0);
-  }
-}
-
-/* Snappy slide-up from bottom (Mobile) */
-@keyframes sidebar-slide-up-bottom {
-  from {
-    transform: translateY(100%);
-  }
-
-  to {
-    transform: translateY(0);
   }
 }
 

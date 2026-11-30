@@ -13,6 +13,7 @@ import eq from 'ember-truth-helpers/helpers/eq';
 import and from 'ember-truth-helpers/helpers/and';
 import restoreScroll from '../modifiers/restore-scroll';
 import observeIntersection from '../modifiers/observe-intersection';
+import bottomSheet from '../modifiers/bottom-sheet';
 
 export default class ActivityTimelineComponent extends Component {
   @tracked isNostrConnectModalOpen = false;
@@ -40,7 +41,7 @@ export default class ActivityTimelineComponent extends Component {
   }
 
   <template>
-    <div class="sidebar">
+    <div class="sidebar" {{bottomSheet detent="medium" onDismiss=@onClose}}>
       <div class="sidebar-header has-back-btn">
         <button type="button" class="back-btn" {{on "click" @onBack}}>
           <Icon @name="arrow-left" @size={{20}} @color="#333" />

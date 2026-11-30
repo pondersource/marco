@@ -4,6 +4,7 @@ import { action } from '@ember/object';
 import { on } from '@ember/modifier';
 import PlaceEditForm from '#components/place-edit-form';
 import Icon from '#components/icon';
+import bottomSheet from '../../modifiers/bottom-sheet';
 
 export default class PlaceNewTemplate extends Component {
   @service router;
@@ -57,7 +58,7 @@ export default class PlaceNewTemplate extends Component {
 
   <template>
     {{#if this.mapUi.isSidebarVisible}}
-      <div class="sidebar">
+      <div class="sidebar" {{bottomSheet detent="medium" onDismiss=this.close}}>
         <div class="sidebar-header">
           <h2><Icon @name="plus-circle" @size={{20}} @color="#ea4335" />
             New Place</h2>

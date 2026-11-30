@@ -9,6 +9,7 @@ import NostrConnect from './nostr-connect';
 import eq from 'ember-truth-helpers/helpers/eq';
 import not from 'ember-truth-helpers/helpers/not';
 import restoreScroll from '../modifiers/restore-scroll';
+import bottomSheet from '../modifiers/bottom-sheet';
 
 export default class ContributionsTimelineComponent extends Component {
   @tracked isNostrConnectModalOpen = false;
@@ -31,7 +32,7 @@ export default class ContributionsTimelineComponent extends Component {
   }
 
   <template>
-    <div class="sidebar">
+    <div class="sidebar" {{bottomSheet detent="medium" onDismiss=@onClose}}>
       <div class="sidebar-header has-back-btn">
         <button type="button" class="back-btn" {{on "click" @onBack}}>
           <Icon @name="arrow-left" @size={{20}} @color="#333" />

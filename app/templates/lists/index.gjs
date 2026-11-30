@@ -6,6 +6,7 @@ import { on } from '@ember/modifier';
 import Icon from '#components/icon';
 import { htmlSafe } from '@ember/template';
 import restoreScroll from '../../modifiers/restore-scroll';
+import bottomSheet from '../../modifiers/bottom-sheet';
 
 export default class ListsIndexTemplate extends Component {
   @service storage;
@@ -52,7 +53,7 @@ export default class ListsIndexTemplate extends Component {
 
   <template>
     {{#if this.mapUi.isSidebarVisible}}
-      <div class="sidebar">
+      <div class="sidebar" {{bottomSheet detent="medium" onDismiss=this.close}}>
         <div class="sidebar-header has-back-btn">
           <button type="button" class="back-btn" {{on "click" this.backToMenu}}>
             <Icon @name="arrow-left" @size={{20}} @color="#333" />
