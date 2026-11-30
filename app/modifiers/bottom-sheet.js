@@ -31,6 +31,7 @@ const INTERACTIVE_SELECTOR = 'button, a, input, select, textarea';
 
 export default class BottomSheetModifier extends Modifier {
   @service mapUi;
+  @service router;
 
   element = null;
   named = {};
@@ -114,8 +115,8 @@ export default class BottomSheetModifier extends Modifier {
     this.cancelRelease();
 
     // A background sheet sits behind the interactive one: it must not steal
-    // inset ownership, take gestures, or inject a handle. It only restores the
-    // remembered detent so the parent shows at the right size.
+    // inset ownership, take gestures, or inject a handle. It is pinned to the
+    // minimum detent (see initialDetentName) so it stays hidden.
     if (!this.named.background) {
       this.mapUi.claimSheetInset(this);
       this.injectHandle();
@@ -124,11 +125,34 @@ export default class BottomSheetModifier extends Modifier {
 
     this.measure();
 
-    const restored = this.mapUi.sheetDetent;
-    const initialName =
-      restored ?? this.named.detent ?? this.layout[this.layout.length - 1].name;
     this.previousDetentArg = this.named.detent ?? null;
-    this.enterAt(initialName);
+    this.enterAt(this.initialDetentName());
+  }
+
+  // The detent this sheet opens at. A background sheet is always minimized so
+  // it can never peek above the interactive top sheet; a top sheet opens at the
+  // detent remembered for its route, falling back to its declared default.
+  initialDetentName() {
+    if (this.named.background) return this.minimumDetent().name;
+    return (
+      this.mapUi.getSheetDetent(this.sheetKey()) ??
+      this.named.detent ??
+      this.minimumDetent().name
+    );
+  }
+
+  // The least-visible reachable detent (largest offset). The top sheet can
+  // never be shorter than this, so a background sheet parked here is always
+  // fully covered.
+  minimumDetent() {
+    return this.layout[this.layout.length - 1];
+  }
+
+  // Sheet identity for the remembered-detent map. Background sheets never use
+  // it (they are pinned to the minimum), so deriving it from the active route
+  // is safe even though a background is rendered under a different route.
+  sheetKey() {
+    return this.router.currentRouteName ?? null;
   }
 
   deactivate() {
@@ -262,12 +286,12 @@ export default class BottomSheetModifier extends Modifier {
     // targets so the release settles correctly.
     if (this.dragging || this.pending) return;
 
-    const name =
-      this.mapUi.sheetDetent ??
-      this.named.detent ??
-      this.layout[this.layout.length - 1].name;
-    const detent =
-      findDetent(this.layout, name) ?? this.layout[this.layout.length - 1];
+    const name = this.named.background
+      ? this.minimumDetent().name
+      : (this.mapUi.getSheetDetent(this.sheetKey()) ??
+        this.named.detent ??
+        this.minimumDetent().name);
+    const detent = findDetent(this.layout, name) ?? this.minimumDetent();
 
     // Skip the settle (and its map-pan signal) when nothing actually moved,
     // e.g. an iOS keyboard opening resizes the visual viewport but not
@@ -277,6 +301,10 @@ export default class BottomSheetModifier extends Modifier {
   }
 
   handleDetentArgChange() {
+    // Background sheets are pinned to the minimum; a changing arg must not
+    // un-minimize them.
+    if (this.named.background) return;
+
     const requested = this.named.detent ?? null;
     if (requested === this.previousDetentArg) return;
     this.previousDetentArg = requested;
@@ -301,10 +329,10 @@ export default class BottomSheetModifier extends Modifier {
     this.currentOffset = detent.offset;
     this.element.style.setProperty('--sheet-offset', `${detent.offset}px`);
     this.queueInset(this.sheetHeight - detent.offset);
-    // Background sheets restore from the detent slot but must never write it:
+    // Background sheets restore from the detent memory but must never write it:
     // the top sheet's position is the one worth remembering.
     if (!this.named.background) {
-      this.mapUi.setSheetDetent(detent.name);
+      this.mapUi.setSheetDetent(this.sheetKey(), detent.name);
     }
     this.queueSnap();
   }
@@ -448,9 +476,9 @@ export default class BottomSheetModifier extends Modifier {
     this.currentOffset = this.sheetHeight;
     this.element.style.setProperty('--sheet-offset', `${this.sheetHeight}px`);
     this.queueInset(0);
-    // A drag-dismiss ends the session: the next sheet should use its own
-    // default detent, not this sheet's remembered position.
-    this.mapUi.setSheetDetent(null);
+    // A drag-dismiss forgets this sheet: the next time it opens it should use
+    // its declared default, not the position the user dragged it to.
+    this.mapUi.setSheetDetent(this.sheetKey(), null);
 
     const onDismiss = this.named.onDismiss;
     const delay = this.reducedMotionQuery.matches ? 0 : TRANSITION_MS;

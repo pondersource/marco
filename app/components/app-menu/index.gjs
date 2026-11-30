@@ -37,11 +37,7 @@ export default class AppMenu extends Component {
   <template>
     <div
       class="sidebar app-menu-pane"
-      {{bottomSheet
-        detent="expanded"
-        onDismiss=@onClose
-        background=@background
-      }}
+      {{bottomSheet detent="medium" onDismiss=@onClose background=@background}}
     >
       {{#if (eq this.currentView "menu")}}
         <AppMenuHome

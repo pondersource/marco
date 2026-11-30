@@ -8,6 +8,10 @@ import {
   waitUntil,
 } from '@ember/test-helpers';
 import { setupApplicationTest } from 'marco/tests/helpers';
+import {
+  computeDetentLayout,
+  computeSheetHeight,
+} from 'marco/utils/sheet-detents';
 import Service from '@ember/service';
 import sinon from 'sinon';
 
@@ -112,8 +116,8 @@ module('Acceptance | bottom sheet', function (hooks) {
       );
       assert.strictEqual(
         mapUi.sheetDetent,
-        'expanded',
-        'the app menu opens at the expanded detent'
+        'medium',
+        'the app menu opens at the medium detent'
       );
     } finally {
       matchMediaStub.restore();
@@ -152,21 +156,21 @@ module('Acceptance | bottom sheet', function (hooks) {
         pointerId: 1,
         pointerType: 'touch',
         isPrimary: true,
-        clientY: 450,
+        clientY: 370,
       });
       await triggerEvent(handle, 'pointerup', {
         pointerId: 1,
         pointerType: 'touch',
         isPrimary: true,
-        clientY: 450,
+        clientY: 370,
       });
 
       const after = parseFloat(sheet.style.getPropertyValue('--sheet-offset'));
       assert.true(after > before, `sheet moved down (${before} -> ${after})`);
       assert.notStrictEqual(
         mapUi.sheetDetent,
-        'expanded',
-        'sheet left the expanded detent'
+        'medium',
+        'sheet left its opening detent'
       );
       // The inset is published on a deferred animation-frame flush.
       await waitUntil(() => mapUi.sheetInsetPx > 0);
@@ -205,10 +209,12 @@ module('Acceptance | bottom sheet', function (hooks) {
   test('opening a place keeps the search sheet stacked behind it (mobile)', async function (assert) {
     const matchMediaStub = installMobileMatchMedia();
     try {
+      const mapUi = this.owner.lookup('service:map-ui');
       await visit('/search?lat=1&lon=1');
       assert.dom('.place-item').exists('search results are rendered');
 
       await click('.place-item');
+      await waitUntil(() => mapUi.sheetDetent === 'collapsed');
 
       assert.dom('.sheet-top').exists('the interactive top sheet is marked');
       assert
@@ -223,6 +229,92 @@ module('Acceptance | bottom sheet', function (hooks) {
       assert
         .dom('.sheet-background .place-item')
         .exists('the parent shows the search results');
+
+      // Place details defaults to the short detent, and the background is
+      // pinned to the minimum so it can never peek above the top sheet.
+      const sheetHeight = computeSheetHeight(window.innerHeight);
+      const layout = computeDetentLayout({
+        viewportHeight: window.innerHeight,
+        sheetHeight,
+      });
+      const minimumOffset = layout[layout.length - 1].offset;
+      const top = document.querySelector('.sheet-top');
+      const background = document.querySelector('.sheet-background');
+      assert.strictEqual(
+        parseFloat(top.style.getPropertyValue('--sheet-offset')),
+        minimumOffset,
+        'place details opens at the short (collapsed) detent'
+      );
+      assert.strictEqual(
+        parseFloat(background.style.getPropertyValue('--sheet-offset')),
+        minimumOffset,
+        'the background sheet is minimized'
+      );
+    } finally {
+      matchMediaStub.restore();
+    }
+  });
+
+  test('background sheets stay minimized when the top sheet is taller (mobile)', async function (assert) {
+    const matchMediaStub = installMobileMatchMedia();
+    try {
+      const mapUi = this.owner.lookup('service:map-ui');
+      await visit('/search?lat=1&lon=1');
+      await click('.place-item');
+      await waitUntil(() => mapUi.sheetDetent === 'collapsed');
+
+      const top = document.querySelector('.sheet-top');
+      const handle = top.querySelector('[data-test-sheet-handle]');
+      const background = document.querySelector('.sheet-background');
+      const backgroundBefore = parseFloat(
+        background.style.getPropertyValue('--sheet-offset')
+      );
+      const topBefore = parseFloat(
+        top.style.getPropertyValue('--sheet-offset')
+      );
+
+      // Drag the top sheet all the way up.
+      await triggerEvent(handle, 'pointerdown', {
+        pointerId: 1,
+        pointerType: 'touch',
+        isPrimary: true,
+        clientY: 500,
+        button: 0,
+      });
+      await triggerEvent(handle, 'pointermove', {
+        pointerId: 1,
+        pointerType: 'touch',
+        isPrimary: true,
+        clientY: 490,
+      });
+      await triggerEvent(handle, 'pointermove', {
+        pointerId: 1,
+        pointerType: 'touch',
+        isPrimary: true,
+        clientY: 0,
+      });
+      await triggerEvent(handle, 'pointerup', {
+        pointerId: 1,
+        pointerType: 'touch',
+        isPrimary: true,
+        clientY: 0,
+      });
+
+      await waitUntil(() => mapUi.sheetDetent !== 'collapsed');
+      const topAfter = parseFloat(top.style.getPropertyValue('--sheet-offset'));
+      const backgroundAfter = parseFloat(
+        background.style.getPropertyValue('--sheet-offset')
+      );
+      assert.true(topAfter < topBefore, 'the top sheet expanded');
+      assert.true(
+        topAfter < backgroundAfter,
+        'the top sheet is more visible than the background'
+      );
+      assert.strictEqual(
+        backgroundAfter,
+        backgroundBefore,
+        'the background stayed minimized'
+      );
     } finally {
       matchMediaStub.restore();
     }
@@ -240,10 +332,11 @@ module('Acceptance | bottom sheet', function (hooks) {
       await visit('/search?lat=1&lon=1');
       await click('.place-item');
       assert.ok(currentURL().includes('/place/'), 'on the place sheet');
+      await waitUntil(() => mapUi.sheetDetent === 'collapsed');
       assert.strictEqual(
         mapUi.sheetDetent,
-        'medium',
-        'the place sheet opened at the medium detent'
+        'collapsed',
+        'place details opened at the short (collapsed) detent'
       );
 
       await waitFor('canvas', { timeout: 2000 });
@@ -271,10 +364,11 @@ module('Acceptance | bottom sheet', function (hooks) {
         currentURL().includes('/search'),
         'the outside tap popped back to the search route'
       );
+      await waitUntil(() => mapUi.sheetDetent === 'medium');
       assert.strictEqual(
         mapUi.sheetDetent,
         'medium',
-        'the remembered detent survives the pop'
+        'the search sheet returns to its remembered medium detent'
       );
       assert.dom('.sheet-top').exists('a top sheet is still open');
     } finally {

@@ -23,14 +23,18 @@ export default class MapUiService extends Service {
   @tracked isSidebarVisible = false;
   @tracked isSidebarOpening = false;
   // Mobile bottom-sheet state. `sheetInsetPx` is how many pixels the sheet
-  // currently covers from the bottom of the viewport, `sheetSnapSeq` bumps
-  // whenever a drag settles so the map can react once (not per frame), and
-  // `sheetDetent` is the active detent name. `sheetDetent` is intentionally
-  // NOT tracked: the modifier reads it while setting up to restore the
-  // previous position, and reading a tracked value there would re-run setup on
-  // every drag frame.
+  // currently covers from the bottom of the viewport, and `sheetSnapSeq` bumps
+  // whenever a drag settles so the map can react once (not per frame).
+  //
+  // `sheetDetents` remembers the detent per sheet, keyed by sheet identity
+  // (route name), so a sheet reopens at the size the user last dragged it to.
+  // `sheetDetent` mirrors the interactive (top) sheet's current detent. Both
+  // are intentionally NOT tracked: the modifier reads them while setting up to
+  // restore the previous position, and reading a tracked value there would
+  // re-run setup on every drag frame.
   @tracked sheetInsetPx = 0;
   @tracked sheetSnapSeq = 0;
+  sheetDetents = {};
   sheetDetent = null;
   // The modifier that currently owns the covered-height signal. A plain field
   // so it is safe to write during render. Writes to sheetInsetPx/sheetSnapSeq
@@ -101,13 +105,26 @@ export default class MapUiService extends Service {
     }
   }
 
-  setSheetDetent(name) {
-    this.sheetDetent = name;
+  getSheetDetent(key) {
+    return this.sheetDetents[key] ?? null;
+  }
+
+  // A null name forgets the sheet (used when a drag dismisses it), so the next
+  // open falls back to the sheet's declared default.
+  setSheetDetent(key, name) {
+    if (key == null) return;
+    if (name == null) {
+      delete this.sheetDetents[key];
+    } else {
+      this.sheetDetents[key] = name;
+    }
+    this.sheetDetent = name ?? null;
   }
 
   resetSheet() {
     this.sheetInsetOwner = null;
     this.sheetInsetPx = 0;
+    this.sheetDetents = {};
     this.sheetDetent = null;
   }
 
