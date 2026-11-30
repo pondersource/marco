@@ -8,10 +8,7 @@ import {
   waitUntil,
 } from '@ember/test-helpers';
 import { setupApplicationTest } from 'marco/tests/helpers';
-import {
-  computeDetentLayout,
-  computeSheetHeight,
-} from 'marco/utils/sheet-detents';
+import { computeDetentLayout } from 'marco/utils/sheet-detents';
 import Service from '@ember/service';
 import sinon from 'sinon';
 
@@ -395,16 +392,19 @@ module('Acceptance | bottom sheet', function (hooks) {
         .exists('the parent shows the search results');
 
       // Place details opens at medium, and the background is pinned to the
-      // minimum so it can never peek above the top sheet.
-      const sheetHeight = computeSheetHeight(window.innerHeight);
+      // minimum so it can never peek above the top sheet. Read the sheet height
+      // the modifier wrote rather than recomputing the geometry.
+      const top = document.querySelector('.sheet-top');
+      const background = document.querySelector('.sheet-background');
+      const sheetHeight = parseFloat(
+        top.style.getPropertyValue('--sheet-height')
+      );
       const layout = computeDetentLayout({
         viewportHeight: window.innerHeight,
         sheetHeight,
       });
       const mediumOffset = layout.find((d) => d.name === 'medium')?.offset;
       const minimumOffset = layout[layout.length - 1].offset;
-      const top = document.querySelector('.sheet-top');
-      const background = document.querySelector('.sheet-background');
       await waitUntil(
         () =>
           parseFloat(top.style.getPropertyValue('--sheet-offset')) ===

@@ -10,14 +10,13 @@
 // fully hidden.
 
 // Visible height of the sheet at each detent, as a fraction of the viewport.
+// The expanded stop is the whole sheet, whose height is the viewport minus the
+// small gap kept above it (see computeSheetHeight).
 export const DETENT_FRACTIONS = {
-  expanded: 0.92,
+  expanded: 1,
   medium: 0.55,
   collapsed: 0.3,
 };
-
-// The sheet never grows beyond this fraction of the viewport.
-export const MAX_SHEET_FRACTION = 0.92;
 
 // Fling speed (px/ms) at or above which a release moves one detent in the
 // direction of the gesture instead of snapping to the nearest detent.
@@ -31,11 +30,11 @@ export function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max);
 }
 
-export function computeSheetHeight(
-  viewportHeight,
-  maxFraction = MAX_SHEET_FRACTION
-) {
-  return Math.round(viewportHeight * maxFraction);
+// The sheet fills the viewport down from `topGap` pixels, so a fully expanded
+// sheet reaches up to the top of the search field while leaving that strip
+// visible above it.
+export function computeSheetHeight(viewportHeight, topGap = 0) {
+  return Math.max(0, Math.round(viewportHeight - topGap));
 }
 
 // Build the list of reachable detents for a given viewport and sheet height.

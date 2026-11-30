@@ -33,6 +33,10 @@ const HANDLE_SELECTOR = '.sheet-handle, .sidebar-header';
 const FORM_SELECTOR = 'input, select, textarea';
 const HEADER_CONTROL_SELECTOR = 'button, a';
 
+// Fallback strip kept above a fully expanded sheet when the search field can't
+// be measured. The mobile header pads the search form down by 0.5rem.
+const DEFAULT_SHEET_TOP_GAP = 8;
+
 export default class BottomSheetModifier extends Modifier {
   @service mapUi;
   @service router;
@@ -300,12 +304,29 @@ export default class BottomSheetModifier extends Modifier {
     // listener also fires when the iOS keyboard opens, and reading innerHeight
     // there keeps the measurement identical so the sheet does not collapse.
     this.viewportHeight = window.innerHeight;
-    this.sheetHeight = computeSheetHeight(this.viewportHeight);
+    this.sheetHeight = computeSheetHeight(this.viewportHeight, this.topGap());
     this.layout = computeDetentLayout({
       viewportHeight: this.viewportHeight,
       sheetHeight: this.sheetHeight,
     });
     this.element.style.setProperty('--sheet-height', `${this.sheetHeight}px`);
+  }
+
+  // The strip of viewport kept visible above a fully expanded sheet: the top of
+  // the search field, so the sheet reaches up to (and covers) the search field
+  // and avatar while leaving that little space above. Measured relative to the
+  // sheet's container, since the viewport top is not the app's top (e.g. in
+  // tests the app sits below the QUnit results).
+  topGap() {
+    const searchForm = document.querySelector('.search-form');
+    const container = this.element?.parentElement;
+    if (searchForm && container) {
+      const gap =
+        searchForm.getBoundingClientRect().top -
+        container.getBoundingClientRect().top;
+      if (gap > 0 && gap < 200) return Math.round(gap);
+    }
+    return DEFAULT_SHEET_TOP_GAP;
   }
 
   handleViewportChange() {

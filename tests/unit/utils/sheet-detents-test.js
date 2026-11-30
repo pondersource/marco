@@ -8,18 +8,19 @@ import {
 } from 'marco/utils/sheet-detents';
 
 const VIEWPORT = 800;
-// 0.92 * 800
-const SHEET = computeSheetHeight(VIEWPORT); // 736
-// expanded: 736 - 736 = 0, medium: 736 - 440 = 296, collapsed: 736 - 240 = 496
+// No top gap, so the sheet fills the viewport.
+const SHEET = computeSheetHeight(VIEWPORT); // 800
+// expanded: 800 - 800 = 0, medium: 800 - 440 = 360, collapsed: 800 - 240 = 560
 const LAYOUT = computeDetentLayout({
   viewportHeight: VIEWPORT,
   sheetHeight: SHEET,
 });
 
 module('Unit | Utility | sheet-detents', function () {
-  test('computeSheetHeight caps the sheet to a fraction of the viewport', function (assert) {
-    assert.strictEqual(computeSheetHeight(800), 736);
-    assert.strictEqual(computeSheetHeight(1000, 0.5), 500);
+  test('computeSheetHeight fills the viewport minus the top gap', function (assert) {
+    assert.strictEqual(computeSheetHeight(800), 800);
+    assert.strictEqual(computeSheetHeight(800, 8), 792);
+    assert.strictEqual(computeSheetHeight(100, 200), 0, 'never negative');
   });
 
   test('computeDetentLayout produces ascending offsets with expanded first', function (assert) {
@@ -29,8 +30,8 @@ module('Unit | Utility | sheet-detents', function () {
       'detents are ordered by ascending offset'
     );
     assert.strictEqual(findDetent(LAYOUT, 'expanded').offset, 0);
-    assert.strictEqual(findDetent(LAYOUT, 'medium').offset, 296);
-    assert.strictEqual(findDetent(LAYOUT, 'collapsed').offset, 496);
+    assert.strictEqual(findDetent(LAYOUT, 'medium').offset, 360);
+    assert.strictEqual(findDetent(LAYOUT, 'collapsed').offset, 560);
   });
 
   test('computeDetentLayout keeps a single clamped detent for short sheets', function (assert) {
@@ -120,7 +121,7 @@ module('Unit | Utility | sheet-detents', function () {
     );
     assert.strictEqual(
       resolveSnap({
-        offset: 500,
+        offset: 570,
         velocity: 0.6,
         layout: LAYOUT,
         sheetHeight: SHEET,
