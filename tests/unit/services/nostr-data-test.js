@@ -1116,6 +1116,85 @@ module('Unit | Service | nostr-data | place photos', function (hooks) {
     assert.strictEqual(service.placePhotos.length, 1, 'back to trusted only');
   });
 
+  test('revealPlacePhotoAuthor reveals only that author and recounts', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+    const pkA = makePubkey(88);
+    const pkB = makePubkey(89);
+    const trustedId = makeEventId(910);
+    const authorAId = makeEventId(911);
+    const authorBId = makeEventId(912);
+
+    await service.loadPhotosForPlace({ osmId: '910', osmType: 'node' });
+
+    service._recordProvenance(trustedId, 'wss://nostr.kosmos.org');
+    service.store.add(makePhotoEvent(pkA, 'osm:node:910', { id: trustedId }));
+    service.store.add(makePhotoEvent(pkA, 'osm:node:910', { id: authorAId }));
+    service.store.add(makePhotoEvent(pkB, 'osm:node:910', { id: authorBId }));
+
+    await wait(50);
+
+    assert.deepEqual(
+      service.placePhotos.map((e) => e.id),
+      [trustedId],
+      'only trusted shown initially'
+    );
+    assert.strictEqual(
+      service.untrustedContentCount,
+      2,
+      'two untrusted hidden'
+    );
+
+    assert.true(
+      service.revealPlacePhotoAuthor(authorAId),
+      'returns true for a known event'
+    );
+
+    assert.deepEqual(
+      service.placePhotos.map((e) => e.id).sort(),
+      [trustedId, authorAId].sort(),
+      "author A's untrusted photo is revealed"
+    );
+    assert.false(
+      service.placePhotos.some((e) => e.id === authorBId),
+      "author B's untrusted photo stays hidden"
+    );
+    assert.strictEqual(service.untrustedContentCount, 1, 'count decremented');
+  });
+
+  test('revealPlacePhotoAuthor returns false for an event that is not loaded', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+
+    await service.loadPhotosForPlace({ osmId: '911', osmType: 'node' });
+
+    assert.false(
+      service.revealPlacePhotoAuthor(makeEventId(999)),
+      'returns false for an unknown event'
+    );
+    assert.strictEqual(service.untrustedContentCount, 0, 'nothing to reveal');
+  });
+
+  test('revealPlacePhotoAuthor is cleared when the place changes', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+    const pk = makePubkey(90);
+    const untrustedId = makeEventId(920);
+
+    await service.loadPhotosForPlace({ osmId: '920', osmType: 'node' });
+    service.store.add(makePhotoEvent(pk, 'osm:node:920', { id: untrustedId }));
+
+    await wait(50);
+
+    service.revealPlacePhotoAuthor(untrustedId);
+    assert.strictEqual(service.placePhotos.length, 1, 'author revealed');
+
+    await service.loadPhotosForPlace({ osmId: '921', osmType: 'node' });
+
+    assert.deepEqual(
+      [...service.revealedUntrustedAuthors],
+      [],
+      'revealed authors cleared for the next place'
+    );
+  });
+
   test('own photos are shown without provenance', async function (assert) {
     const service = this.owner.lookup('service:nostr-data');
     const myPubkey = makePubkey(95);

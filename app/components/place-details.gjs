@@ -1,6 +1,8 @@
 import Component from '@glimmer/component';
 import { service } from '@ember/service';
 import { on } from '@ember/modifier';
+import { scheduleTask } from 'ember-lifeline';
+import { modifier } from 'ember-modifier';
 import { htmlSafe } from '@ember/template';
 import { humanizeOsmTag } from '../utils/format-text';
 import { getLocalizedName, getPlaceType } from '../utils/osm';
@@ -46,6 +48,36 @@ export default class PlaceDetails extends Component {
   @tracked isPhotoUploadModalOpen = false;
   @tracked isNostrConnectModalOpen = false;
   @tracked newlyUploadedPhotoId = null;
+  // Event id of the deep-linked photo we already auto-opened the gallery for,
+  // so late-arriving photos or extra renders never reopen it. A plain field
+  // (not rendered) so the render-time modifier can read and write it freely.
+  autoOpenedPhotoEventId = null;
+
+  // Opens the gallery for a deep-linked photo (from `/e/:event_id`). Photos
+  // load asynchronously (cache first, then relays) and more can arrive at any
+  // time, so wait until the linked photo is present — revealing its author's
+  // untrusted photos first if it is hidden — then open exactly once.
+  //
+  // State changes are deferred to the `actions` queue: the modifier runs during
+  // the render, and both opening the gallery and revealing photos mutate
+  // tracked state that is already being consumed by this render.
+  syncDeepLinkedPhoto = modifier((element, [focusEventId, photos]) => {
+    if (!focusEventId || this.autoOpenedPhotoEventId === focusEventId) return;
+
+    const photo = photos?.find((p) => p.eventId === focusEventId);
+    if (photo) {
+      this.autoOpenedPhotoEventId = focusEventId;
+      scheduleTask(this, 'actions', () => this.openGallery(photo));
+      return;
+    }
+
+    // Not visible yet: if it is in the timeline but hidden as untrusted,
+    // reveal its author's untrusted photos for this place. The resulting
+    // `placePhotos` update re-runs this modifier, which then opens the gallery.
+    scheduleTask(this, 'actions', () =>
+      this.nostrData.revealPlacePhotoAuthor?.(focusEventId)
+    );
+  });
 
   @action
   handleUploadStateChange(isActive) {
@@ -152,8 +184,14 @@ export default class PlaceDetails extends Component {
   // route's `photo` query param (see the `/e/:event_id` route), or a photo just
   // uploaded on this page.
   get focusPhotoEventId() {
-    const photo = this.router.currentRoute?.queryParams?.photo;
-    return photo || this.newlyUploadedPhotoId || null;
+    return this.deepLinkedPhotoEventId || this.newlyUploadedPhotoId || null;
+  }
+
+  // The event id of a photo deep-linked via the route's `photo` query param.
+  // Unlike `focusPhotoEventId`, this excludes freshly-uploaded photos, which
+  // only scroll the inline carousel and must not auto-open the gallery.
+  get deepLinkedPhotoEventId() {
+    return this.router.currentRoute?.queryParams?.photo || null;
   }
 
   get hasMultipleUntrusted() {
@@ -531,20 +569,34 @@ export default class PlaceDetails extends Component {
     return !!this.place.description;
   }
 
+  // A manual open or close means the user has taken over the gallery, so the
+  // pending deep link is considered handled and must not hijack it later (e.g.
+  // when the linked photo arrives after the user opened or closed the gallery).
+  consumeDeepLink() {
+    if (this.deepLinkedPhotoEventId && !this.autoOpenedPhotoEventId) {
+      this.autoOpenedPhotoEventId = this.deepLinkedPhotoEventId;
+    }
+  }
+
   @action
   openGallery(photo) {
+    this.consumeDeepLink();
     this.selectedGalleryPhoto = photo;
     this.isGalleryOpen = true;
   }
 
   @action
   closeGallery() {
+    this.consumeDeepLink();
     this.isGalleryOpen = false;
     this.selectedGalleryPhoto = null;
   }
 
   <template>
-    <div class="place-details">
+    <div
+      class="place-details"
+      {{this.syncDeepLinkedPhoto this.deepLinkedPhotoEventId this.photos}}
+    >
       {{#if this.isEditing}}
         <PlaceEditForm
           @place={{this.place}}

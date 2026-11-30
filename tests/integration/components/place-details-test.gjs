@@ -1,6 +1,7 @@
 import { module, test } from 'qunit';
 import { setupRenderingTest } from 'marco/tests/helpers';
-import { render, click } from '@ember/test-helpers';
+import { render, click, settled } from '@ember/test-helpers';
+import { tracked } from '@glimmer/tracking';
 import Service from '@ember/service';
 import PlaceDetails from 'marco/components/place-details';
 
@@ -807,42 +808,289 @@ module('Integration | Component | place-details', function (hooks) {
     assert.dom('.place-lists-manager .edit-item').doesNotExist();
   });
 
-  test('it focuses a deep-linked photo from the photo query param', async function (assert) {
-    class NostrDataStub extends Service {
-      placePhotos = [
-        {
-          id: 'event-2',
-          pubkey: 'a'.repeat(64),
-          kind: 360,
-          created_at: 1,
-          tags: [
-            ['i', 'osm:node:1'],
-            ['imeta', 'url https://example.com/a.jpg', 'dim 800x600'],
-          ],
-        },
-      ];
-      untrustedContentCount = 0;
-      showUntrustedContent = false;
-      toggleShowUntrustedContent() {}
-    }
+  function makePhoto(id, { pubkey = 'a'.repeat(64), created_at = 1 } = {}) {
+    return {
+      id,
+      pubkey,
+      kind: 360,
+      created_at,
+      tags: [
+        ['i', 'osm:node:1'],
+        ['imeta', `url https://example.com/${id}.jpg`, 'dim 800x600'],
+      ],
+    };
+  }
 
-    class MockRouter extends Service {
-      currentRoute = { queryParams: { photo: 'event-2' } };
+  // Deep links render the gallery through `in-element`, so the test needs the
+  // same `#modal-portal` the app provides.
+  async function renderDetails(place) {
+    await render(
+      <template>
+        <div id="modal-portal"></div>
+        <PlaceDetails @place={{place}} />
+      </template>
+    );
+  }
+
+  function registerDeepLink(owner, { photo = 'event-2', NostrDataStub }) {
+    class DebLinkRouter extends Service {
+      currentRoute = { queryParams: { photo } };
       transitionTo() {}
       urlFor() {
         return '/place/osm:node:1';
       }
     }
 
-    this.owner.register('service:nostr-data', NostrDataStub);
-    this.owner.register('service:router', MockRouter);
+    owner.register('service:nostr-data', NostrDataStub);
+    owner.register('service:router', DebLinkRouter);
+  }
+
+  test('it focuses and opens a deep-linked photo from the photo query param', async function (assert) {
+    class NostrDataStub extends Service {
+      @tracked placePhotos = [makePhoto('event-2')];
+      untrustedContentCount = 0;
+      showUntrustedContent = false;
+      toggleShowUntrustedContent() {}
+    }
+
+    registerDeepLink(this.owner, { NostrDataStub });
 
     const place = { title: 'Test Place', osmId: '1', osmType: 'node' };
-
-    await render(<template><PlaceDetails @place={{place}} /></template>);
+    await renderDetails(place);
 
     assert
       .dom('.carousel-slide[data-event-id="event-2"]')
-      .hasClass('active', 'the deep-linked photo is focused');
+      .hasClass('active', 'the deep-linked photo is focused inline');
+    assert
+      .dom('.photo-gallery-content')
+      .hasAttribute(
+        'data-current-event-id',
+        'event-2',
+        'the gallery opens on the deep-linked photo'
+      );
+  });
+
+  test('it opens the gallery once the deep-linked photo arrives', async function (assert) {
+    class NostrDataStub extends Service {
+      @tracked placePhotos = [];
+      untrustedContentCount = 0;
+      showUntrustedContent = false;
+      toggleShowUntrustedContent() {}
+      revealPlacePhotoAuthor() {
+        return false;
+      }
+    }
+
+    registerDeepLink(this.owner, { NostrDataStub });
+
+    const nostrData = this.owner.lookup('service:nostr-data');
+    const place = { title: 'Test Place', osmId: '1', osmType: 'node' };
+    await renderDetails(place);
+
+    assert
+      .dom('.photo-gallery-content')
+      .doesNotExist('the gallery waits for the photo to load');
+
+    nostrData.placePhotos = [makePhoto('event-2')];
+    await settled();
+
+    assert
+      .dom('.photo-gallery-content')
+      .hasAttribute(
+        'data-current-event-id',
+        'event-2',
+        'the gallery opens once the photo arrives'
+      );
+  });
+
+  test('it reveals the linked author before opening the gallery', async function (assert) {
+    const linked = makePhoto('event-2');
+
+    class NostrDataStub extends Service {
+      @tracked placePhotos = [];
+      untrustedContentCount = 1;
+      showUntrustedContent = false;
+      revealCalls = [];
+      toggleShowUntrustedContent() {}
+      revealPlacePhotoAuthor(eventId) {
+        this.revealCalls.push(eventId);
+        this.placePhotos = [linked];
+        this.untrustedContentCount = 0;
+        return true;
+      }
+    }
+
+    registerDeepLink(this.owner, { NostrDataStub });
+
+    const nostrData = this.owner.lookup('service:nostr-data');
+    const place = { title: 'Test Place', osmId: '1', osmType: 'node' };
+    await renderDetails(place);
+
+    assert.deepEqual(
+      nostrData.revealCalls,
+      ['event-2'],
+      'the linked event was handed to the reveal'
+    );
+    assert
+      .dom('.photo-gallery-content')
+      .hasAttribute(
+        'data-current-event-id',
+        'event-2',
+        'the gallery opens after revealing the author'
+      );
+  });
+
+  test('it keeps the deep-linked photo focused when photos are added later', async function (assert) {
+    class NostrDataStub extends Service {
+      @tracked placePhotos = [makePhoto('event-2', { created_at: 2 })];
+      untrustedContentCount = 0;
+      showUntrustedContent = false;
+      toggleShowUntrustedContent() {}
+    }
+
+    registerDeepLink(this.owner, { NostrDataStub });
+
+    const nostrData = this.owner.lookup('service:nostr-data');
+    const place = { title: 'Test Place', osmId: '1', osmType: 'node' };
+    await renderDetails(place);
+
+    assert
+      .dom('.photo-gallery-content')
+      .hasAttribute('data-current-event-id', 'event-2');
+
+    // Another author's photo streams in afterwards, with fresh objects.
+    nostrData.placePhotos = [
+      makePhoto('event-1', { pubkey: 'b'.repeat(64), created_at: 1 }),
+      ...nostrData.placePhotos,
+    ];
+    await settled();
+
+    assert
+      .dom('.photo-gallery-content')
+      .hasAttribute(
+        'data-current-event-id',
+        'event-2',
+        'the gallery stays focused on the deep-linked photo'
+      );
+  });
+
+  test('it does not reopen the gallery after the user closes it', async function (assert) {
+    class NostrDataStub extends Service {
+      @tracked placePhotos = [makePhoto('event-2')];
+      untrustedContentCount = 0;
+      showUntrustedContent = false;
+      toggleShowUntrustedContent() {}
+    }
+
+    registerDeepLink(this.owner, { NostrDataStub });
+
+    const nostrData = this.owner.lookup('service:nostr-data');
+    const place = { title: 'Test Place', osmId: '1', osmType: 'node' };
+    await renderDetails(place);
+
+    await click('.photo-gallery-content .close-btn');
+
+    assert.dom('.photo-gallery-content').doesNotExist('gallery closed');
+
+    nostrData.placePhotos = [
+      ...nostrData.placePhotos,
+      makePhoto('event-1', { pubkey: 'b'.repeat(64), created_at: 3 }),
+    ];
+    await settled();
+
+    assert
+      .dom('.photo-gallery-content')
+      .doesNotExist('the gallery does not reopen after being closed');
+  });
+
+  test('it does not open the gallery without a deep link', async function (assert) {
+    class NostrDataStub extends Service {
+      @tracked placePhotos = [makePhoto('event-2')];
+      untrustedContentCount = 0;
+      showUntrustedContent = false;
+      toggleShowUntrustedContent() {}
+    }
+
+    registerDeepLink(this.owner, { photo: null, NostrDataStub });
+
+    const place = { title: 'Test Place', osmId: '1', osmType: 'node' };
+    await renderDetails(place);
+
+    assert.dom('.carousel-slide').exists('the inline carousel renders');
+    assert
+      .dom('.photo-gallery-content')
+      .doesNotExist('the gallery stays closed without a deep link');
+  });
+
+  test('it does not reopen the gallery if the linked photo arrives after a manual close', async function (assert) {
+    class NostrDataStub extends Service {
+      @tracked placePhotos = [makePhoto('event-1')];
+      untrustedContentCount = 0;
+      showUntrustedContent = false;
+      toggleShowUntrustedContent() {}
+      revealPlacePhotoAuthor() {
+        return false;
+      }
+    }
+
+    registerDeepLink(this.owner, { NostrDataStub });
+
+    const nostrData = this.owner.lookup('service:nostr-data');
+    const place = { title: 'Test Place', osmId: '1', osmType: 'node' };
+    await renderDetails(place);
+
+    // The linked photo is not loaded yet. The user opens the gallery on
+    // another photo, then closes it.
+    await click('.carousel-slide[data-event-id="event-1"]');
+    assert.dom('.photo-gallery-content').exists('the user opened the gallery');
+    await click('.photo-gallery-content .close-btn');
+    assert
+      .dom('.photo-gallery-content')
+      .doesNotExist('the user closed the gallery');
+
+    // The linked photo finally arrives; it must not reopen the gallery.
+    nostrData.placePhotos = [...nostrData.placePhotos, makePhoto('event-2')];
+    await settled();
+
+    assert
+      .dom('.photo-gallery-content')
+      .doesNotExist('the late linked photo does not reopen the gallery');
+  });
+
+  test('it does not hijack a gallery the user opened on another photo', async function (assert) {
+    class NostrDataStub extends Service {
+      @tracked placePhotos = [makePhoto('event-1', { created_at: 2 })];
+      untrustedContentCount = 0;
+      showUntrustedContent = false;
+      toggleShowUntrustedContent() {}
+      revealPlacePhotoAuthor() {
+        return false;
+      }
+    }
+
+    registerDeepLink(this.owner, { NostrDataStub });
+
+    const nostrData = this.owner.lookup('service:nostr-data');
+    const place = { title: 'Test Place', osmId: '1', osmType: 'node' };
+    await renderDetails(place);
+
+    await click('.carousel-slide[data-event-id="event-1"]');
+    assert
+      .dom('.photo-gallery-content')
+      .hasAttribute('data-current-event-id', 'event-1');
+
+    nostrData.placePhotos = [
+      ...nostrData.placePhotos,
+      makePhoto('event-2', { created_at: 3 }),
+    ];
+    await settled();
+
+    assert
+      .dom('.photo-gallery-content')
+      .hasAttribute(
+        'data-current-event-id',
+        'event-1',
+        'the late linked photo does not steal focus'
+      );
   });
 });

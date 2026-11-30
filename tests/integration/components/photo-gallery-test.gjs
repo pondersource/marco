@@ -1,6 +1,6 @@
 import { module, test } from 'qunit';
 import { setupRenderingTest } from 'marco/tests/helpers';
-import { render, click, triggerKeyEvent } from '@ember/test-helpers';
+import { render, click, triggerKeyEvent, settled } from '@ember/test-helpers';
 import Service from '@ember/service';
 import { decodePointer } from 'applesauce-core/helpers/pointers';
 import PhotoGallery from 'marco/components/photo-gallery';
@@ -379,6 +379,83 @@ module('Integration | Component | photo-gallery', function (hooks) {
     assert.ok(closed, 'gallery was closed when last photo was deleted');
   });
 
+  test('it completes the Blossom cleanup when the real close unmounts the gallery', async function (assert) {
+    this.nostrAuth.pubkey = USER_A;
+    this.settings.update('experimentalEnablePhotoDeletion', true);
+    Object.defineProperty(this.nostrAuth, 'signer', {
+      configurable: true,
+      get: () => ({
+        signEvent: async (e) => ({
+          ...e,
+          id: 'a3b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1',
+          sig: 'b3b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1',
+          pubkey: USER_A,
+        }),
+        getPublicKey: async () => USER_A,
+      }),
+    });
+
+    const mainHash =
+      'd3b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1';
+    const thumbHash =
+      'e3b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1';
+
+    this.set('photos', [
+      {
+        ...this.photos[0],
+        url: 'https://example.com/photo.jpg',
+        thumbUrl: 'https://example.com/thumb.jpg',
+        hash: mainHash,
+        hashes: [mainHash, thumbHash],
+      },
+    ]);
+    this.selectedPhoto = this.photos[0];
+
+    // Real close: unmounts the gallery, so a task that closed the component
+    // before finishing its Blossom cleanup would be cancelled.
+    this.open = true;
+    this.close = () => this.set('open', false);
+
+    sinon.stub(window, 'confirm').returns(true);
+    const blossomStub = sinon.stub(this.blossom, 'delete').resolves();
+    sinon
+      .stub(this.nostrRelay, 'publish')
+      .resolves([{ ok: true, from: 'wss://relay.test' }]);
+    sinon.stub(this.nostrData.store, 'add');
+    const toastSpy = sinon.spy(this.toast, 'show');
+
+    await render(
+      <template>
+        <div id="test-container">
+          <div id="modal-portal"></div>
+          {{#if this.open}}
+            <PhotoGallery
+              @photos={{this.photos}}
+              @selectedPhoto={{this.selectedPhoto}}
+              @onClose={{this.close}}
+            />
+          {{/if}}
+        </div>
+      </template>
+    );
+
+    await click('.dropdown-trigger-btn');
+    await click('.dropdown-item.text-danger');
+
+    assert.strictEqual(
+      blossomStub.callCount,
+      2,
+      'both blobs were deleted before the gallery unmounted'
+    );
+    assert.ok(
+      toastSpy.calledWith('Photo deleted successfully'),
+      'the success toast fired'
+    );
+    assert
+      .dom('.photo-gallery-content')
+      .doesNotExist('the gallery closed after the deletion');
+  });
+
   test('it copies event id to clipboard', async function (assert) {
     const eventId = '1'.repeat(64);
     this.nostrAuth.pubkey = USER_A;
@@ -624,6 +701,47 @@ module('Integration | Component | photo-gallery', function (hooks) {
     assert
       .dom('.photo-gallery-content')
       .hasAttribute('data-current-event-id', 'event2');
+  });
+
+  test('keeps the focused photo when new photos are added', async function (assert) {
+    this.photos = [
+      { eventId: 'event1', url: 'photo1.jpg' },
+      { eventId: 'event2', url: 'photo2.jpg' },
+    ];
+    this.selectedPhoto = this.photos[1];
+
+    await render(
+      <template>
+        <div id="test-container">
+          <div id="modal-portal"></div>
+          <PhotoGallery
+            @photos={{this.photos}}
+            @selectedPhoto={{this.selectedPhoto}}
+          />
+        </div>
+      </template>
+    );
+
+    assert
+      .dom('.photo-gallery-content')
+      .hasAttribute('data-current-event-id', 'event2');
+
+    // Another photo streams in first, as fresh objects (parsePlacePhotos
+    // rebuilds every photo on each update).
+    this.set('photos', [
+      { eventId: 'event0', url: 'photo0.jpg' },
+      { eventId: 'event1', url: 'photo1.jpg' },
+      { eventId: 'event2', url: 'photo2.jpg' },
+    ]);
+    await settled();
+
+    assert
+      .dom('.photo-gallery-content')
+      .hasAttribute(
+        'data-current-event-id',
+        'event2',
+        'focus does not jump to the newly added photo'
+      );
   });
 
   test('escape key closes gallery', async function (assert) {
