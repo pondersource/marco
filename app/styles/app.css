@@ -1120,8 +1120,15 @@ abbr[title] {
 @media (width <= 768px) {
   .photo-carousel.inline .photo-carousel-track {
     scroll-snap-type: none;
-    gap: 2px;
+    gap: 6px;
     background-color: var(--primary-background-color);
+  }
+
+  /* On mobile the inline carousel sits below the place type, not at the top of
+     the content, so it must not bleed upward — or sideways, so the photos line
+     up with the rest of the content. */
+  .photo-carousel.inline {
+    margin: 0 0 1rem;
   }
 
   .photo-carousel.inline .carousel-slide {
@@ -1129,6 +1136,7 @@ abbr[title] {
     height: 100px;
     width: auto;
     scroll-snap-align: none;
+    border-radius: 4px; /* Match the action buttons below */
   }
 
   .photo-carousel.inline .carousel-slide.landscape {
@@ -1636,16 +1644,23 @@ button.create-place {
   }
 
   /* The header doubles as a drag surface; disable native scrolling there so
-     the gesture is not cancelled, while .sidebar-content keeps pan-y. */
+     the gesture is not cancelled. The content is only scrollable while the
+     sheet is at its largest detent — below that, dragging anywhere on it
+     resizes the sheet (see the bottom-sheet modifier). */
   .sidebar-header {
     touch-action: none;
   }
 
   .sidebar-content {
+    touch-action: none;
     overflow-y: auto;
 
     /* Ensure content doesn't get hidden behind bottom safe areas on mobile */
     padding-bottom: env(safe-area-inset-bottom, 20px);
+  }
+
+  .sidebar.sheet-at-max .sidebar-content {
+    touch-action: pan-y;
   }
 
   /* A background (parent) sheet sits behind the interactive top sheet. Its
@@ -2589,6 +2604,37 @@ button.create-place {
   margin-right: 0.5rem;
   display: flex;
   align-items: center;
+}
+
+/* Left-aligned title used by the mobile header. The text is clipped with an
+   ellipsis so a long place name can't push the trailing button off-screen. */
+.sidebar-header-title {
+  min-width: 0;
+}
+
+.sidebar-header-title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Place details uses the mobile header as a content title, not a nav bar:
+   it is compact, borderless (via no-border) and sized like the body title. */
+@media (width <= 768px) {
+  .sidebar-header-place {
+    height: auto;
+    padding: 0.5rem 1rem 0.25rem;
+  }
+
+  .sidebar-header-place .sidebar-header-title {
+    font-size: 1.2rem;
+  }
+
+  /* The type sits directly under the name, so the content needs no top gap. */
+  .sidebar-content-place {
+    padding-top: 0;
+  }
 }
 
 /* Sidebar Loading State */

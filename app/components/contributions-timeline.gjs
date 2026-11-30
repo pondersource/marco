@@ -3,6 +3,7 @@ import { action } from '@ember/object';
 import { tracked } from '@glimmer/tracking';
 import { on } from '@ember/modifier';
 import Icon from './icon';
+import DrawerHeader from './drawer-header';
 import ContributionPhoto from './contribution-photo';
 import Modal from './modal';
 import NostrConnect from './nostr-connect';
@@ -33,20 +34,12 @@ export default class ContributionsTimelineComponent extends Component {
 
   <template>
     <div class="sidebar" {{bottomSheet detent="medium" onDismiss=@onClose}}>
-      <div class="sidebar-header has-back-btn">
-        <button type="button" class="back-btn" {{on "click" @onBack}}>
-          <Icon @name="arrow-left" @size={{20}} @color="#333" />
-        </button>
-        <h2 class="sidebar-header-text-centered">
-          <span class="sidebar-header-icon-wrapper">
-            <Icon @name="user-check" @size={{20}} @color="#898989" />
-          </span>
-          My Contributions
-        </h2>
-        <button type="button" class="close-btn" {{on "click" @onClose}}>
-          <Icon @name="x" @size={{20}} @color="#333" />
-        </button>
-      </div>
+      <DrawerHeader
+        @title="My Contributions"
+        @icon="user-check"
+        @onBack={{@onBack}}
+        @onClose={{@onClose}}
+      />
 
       <div class="sidebar-content" {{restoreScroll @scrollTop}}>
         {{#if @isLoading}}

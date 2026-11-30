@@ -3,8 +3,8 @@ import { service } from '@ember/service';
 import { action } from '@ember/object';
 import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
-import Icon from './icon';
 import { htmlSafe } from '@ember/template';
+import DrawerHeader from './drawer-header';
 import restoreScroll from '../modifiers/restore-scroll';
 import bottomSheet from '../modifiers/bottom-sheet';
 
@@ -67,20 +67,12 @@ export default class ListsIndexSheetComponent extends Component {
         background=@background
       }}
     >
-      <div class="sidebar-header has-back-btn">
-        <button type="button" class="back-btn" {{on "click" this.backToMenu}}>
-          <Icon @name="arrow-left" @size={{20}} @color="#333" />
-        </button>
-        <h2 class="sidebar-header-text-centered">
-          <span class="sidebar-header-icon-wrapper">
-            <Icon @name="bookmark" @size={{20}} @color="#898989" />
-          </span>
-          Saved Places
-        </h2>
-        <button type="button" class="close-btn" {{on "click" this.close}}>
-          <Icon @name="x" @size={{20}} @color="#333" />
-        </button>
-      </div>
+      <DrawerHeader
+        @title="Saved Places"
+        @icon="bookmark"
+        @onBack={{this.backToMenu}}
+        @onClose={{this.close}}
+      />
 
       <div class="sidebar-content" {{restoreScroll this.scrollTop}}>
         <ul class="places-list">

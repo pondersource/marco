@@ -38,6 +38,7 @@ export default class PlaceDetails extends Component {
   @service mapUi;
   @service toast;
   @service router;
+  @service viewport;
   @tracked isEditing = false;
   @tracked showLists = false;
   @tracked showShareMenu = false;
@@ -130,6 +131,10 @@ export default class PlaceDetails extends Component {
 
   get place() {
     return this.args.place || {};
+  }
+
+  get isMobile() {
+    return this.viewport.isMobile;
   }
 
   get saveablePlace() {
@@ -603,6 +608,25 @@ export default class PlaceDetails extends Component {
           @onSave={{this.saveChanges}}
           @onCancel={{this.cancelEditing}}
         />
+      {{else if this.isMobile}}
+        {{! Mobile: the name is the drawer header title, so the body starts at
+            the type and the photos sit directly below it. }}
+        <p class="place-type">
+          {{this.type}}
+        </p>
+        <PhotoCarousel
+          @variant="inline"
+          @photos={{this.photos}}
+          @name={{this.name}}
+          @resetKey={{this.place.osmId}}
+          @scrollToEventId={{this.focusPhotoEventId}}
+          @onPhotoClick={{this.openGallery}}
+        />
+        {{#if this.showDescription}}
+          <p class="place-description">
+            {{this.place.description}}
+          </p>
+        {{/if}}
       {{else}}
         <PhotoCarousel
           @variant="inline"

@@ -180,6 +180,170 @@ module('Acceptance | bottom sheet', function (hooks) {
     }
   });
 
+  test('dragging the content resizes the sheet below the largest detent', async function (assert) {
+    const matchMediaStub = installMobileMatchMedia();
+    try {
+      const mapUi = this.owner.lookup('service:map-ui');
+      await visit('/menu');
+      await waitUntil(() => mapUi.sheetDetent === 'medium');
+
+      const sheet = document.querySelector('.sheet-top');
+      assert
+        .dom('.sheet-top')
+        .doesNotHaveClass('sheet-at-max', 'not at the largest detent');
+      const content = sheet.querySelector('.sidebar-content');
+      const before = parseFloat(sheet.style.getPropertyValue('--sheet-offset'));
+
+      // Drag the content itself (not the handle) downward.
+      await triggerEvent(content, 'pointerdown', {
+        pointerId: 1,
+        pointerType: 'touch',
+        isPrimary: true,
+        clientY: 100,
+        button: 0,
+      });
+      await triggerEvent(content, 'pointermove', {
+        pointerId: 1,
+        pointerType: 'touch',
+        isPrimary: true,
+        clientY: 110,
+      });
+      await triggerEvent(content, 'pointermove', {
+        pointerId: 1,
+        pointerType: 'touch',
+        isPrimary: true,
+        clientY: 300,
+      });
+      await triggerEvent(content, 'pointerup', {
+        pointerId: 1,
+        pointerType: 'touch',
+        isPrimary: true,
+        clientY: 300,
+      });
+
+      const after = parseFloat(sheet.style.getPropertyValue('--sheet-offset'));
+      assert.true(after > before, `sheet moved down (${before} -> ${after})`);
+      assert.notStrictEqual(
+        mapUi.sheetDetent,
+        'medium',
+        'sheet left its opening detent'
+      );
+    } finally {
+      matchMediaStub.restore();
+    }
+  });
+
+  test('dragging a list row resizes the sheet (mobile)', async function (assert) {
+    const matchMediaStub = installMobileMatchMedia();
+    try {
+      const mapUi = this.owner.lookup('service:map-ui');
+      await visit('/search?lat=1&lon=1');
+      await waitUntil(() => mapUi.sheetDetent === 'medium');
+
+      const sheet = document.querySelector('.sheet-top');
+      const row = sheet.querySelector('.place-item');
+      const before = parseFloat(sheet.style.getPropertyValue('--sheet-offset'));
+
+      // A list row is a <button>; it must still start a sheet drag.
+      await triggerEvent(row, 'pointerdown', {
+        pointerId: 1,
+        pointerType: 'touch',
+        isPrimary: true,
+        clientY: 100,
+        button: 0,
+      });
+      await triggerEvent(row, 'pointermove', {
+        pointerId: 1,
+        pointerType: 'touch',
+        isPrimary: true,
+        clientY: 110,
+      });
+      await triggerEvent(row, 'pointermove', {
+        pointerId: 1,
+        pointerType: 'touch',
+        isPrimary: true,
+        clientY: 300,
+      });
+      await triggerEvent(row, 'pointerup', {
+        pointerId: 1,
+        pointerType: 'touch',
+        isPrimary: true,
+        clientY: 300,
+      });
+
+      const after = parseFloat(sheet.style.getPropertyValue('--sheet-offset'));
+      assert.true(after > before, `sheet moved down (${before} -> ${after})`);
+      assert.notStrictEqual(
+        mapUi.sheetDetent,
+        'medium',
+        'sheet left its opening detent'
+      );
+    } finally {
+      matchMediaStub.restore();
+    }
+  });
+
+  test('pulling the content down at the largest detent shrinks the sheet', async function (assert) {
+    const matchMediaStub = installMobileMatchMedia();
+    try {
+      const mapUi = this.owner.lookup('service:map-ui');
+      // Open the menu at its largest detent.
+      mapUi.setSheetDetent('menu', 'expanded');
+      await visit('/menu');
+      await waitUntil(() => mapUi.sheetDetent === 'expanded');
+
+      const sheet = document.querySelector('.sheet-top');
+      assert
+        .dom('.sheet-top')
+        .hasClass('sheet-at-max', 'marked as at the largest detent');
+
+      const content = sheet.querySelector('.sidebar-content');
+      assert.strictEqual(
+        content.scrollTop,
+        0,
+        'content is scrolled to the top'
+      );
+      const before = parseFloat(sheet.style.getPropertyValue('--sheet-offset'));
+
+      // Pull the content down: overscroll shrinks the sheet instead of scrolling.
+      await triggerEvent(content, 'pointerdown', {
+        pointerId: 2,
+        pointerType: 'touch',
+        isPrimary: true,
+        clientY: 100,
+        button: 0,
+      });
+      await triggerEvent(content, 'pointermove', {
+        pointerId: 2,
+        pointerType: 'touch',
+        isPrimary: true,
+        clientY: 110,
+      });
+      await triggerEvent(content, 'pointermove', {
+        pointerId: 2,
+        pointerType: 'touch',
+        isPrimary: true,
+        clientY: 400,
+      });
+      await triggerEvent(content, 'pointerup', {
+        pointerId: 2,
+        pointerType: 'touch',
+        isPrimary: true,
+        clientY: 400,
+      });
+
+      const after = parseFloat(sheet.style.getPropertyValue('--sheet-offset'));
+      assert.true(after > before, `sheet shrank (${before} -> ${after})`);
+      assert.notStrictEqual(
+        mapUi.sheetDetent,
+        'expanded',
+        'sheet left the largest detent'
+      );
+    } finally {
+      matchMediaStub.restore();
+    }
+  });
+
   test('opening a place from search results does not crash (mobile)', async function (assert) {
     const matchMediaStub = installMobileMatchMedia();
     try {
@@ -214,7 +378,7 @@ module('Acceptance | bottom sheet', function (hooks) {
       assert.dom('.place-item').exists('search results are rendered');
 
       await click('.place-item');
-      await waitUntil(() => mapUi.sheetDetent === 'collapsed');
+      await waitUntil(() => mapUi.sheetDetent === 'medium');
 
       assert.dom('.sheet-top').exists('the interactive top sheet is marked');
       assert
@@ -230,20 +394,26 @@ module('Acceptance | bottom sheet', function (hooks) {
         .dom('.sheet-background .place-item')
         .exists('the parent shows the search results');
 
-      // Place details defaults to the short detent, and the background is
-      // pinned to the minimum so it can never peek above the top sheet.
+      // Place details opens at medium, and the background is pinned to the
+      // minimum so it can never peek above the top sheet.
       const sheetHeight = computeSheetHeight(window.innerHeight);
       const layout = computeDetentLayout({
         viewportHeight: window.innerHeight,
         sheetHeight,
       });
+      const mediumOffset = layout.find((d) => d.name === 'medium')?.offset;
       const minimumOffset = layout[layout.length - 1].offset;
       const top = document.querySelector('.sheet-top');
       const background = document.querySelector('.sheet-background');
+      await waitUntil(
+        () =>
+          parseFloat(top.style.getPropertyValue('--sheet-offset')) ===
+          mediumOffset
+      );
       assert.strictEqual(
         parseFloat(top.style.getPropertyValue('--sheet-offset')),
-        minimumOffset,
-        'place details opens at the short (collapsed) detent'
+        mediumOffset,
+        'place details opens at the medium detent'
       );
       assert.strictEqual(
         parseFloat(background.style.getPropertyValue('--sheet-offset')),
@@ -261,7 +431,7 @@ module('Acceptance | bottom sheet', function (hooks) {
       const mapUi = this.owner.lookup('service:map-ui');
       await visit('/search?lat=1&lon=1');
       await click('.place-item');
-      await waitUntil(() => mapUi.sheetDetent === 'collapsed');
+      await waitUntil(() => mapUi.sheetDetent === 'medium');
 
       const top = document.querySelector('.sheet-top');
       const handle = top.querySelector('[data-test-sheet-handle]');
@@ -278,14 +448,14 @@ module('Acceptance | bottom sheet', function (hooks) {
         pointerId: 1,
         pointerType: 'touch',
         isPrimary: true,
-        clientY: 500,
+        clientY: 1000,
         button: 0,
       });
       await triggerEvent(handle, 'pointermove', {
         pointerId: 1,
         pointerType: 'touch',
         isPrimary: true,
-        clientY: 490,
+        clientY: 990,
       });
       await triggerEvent(handle, 'pointermove', {
         pointerId: 1,
@@ -300,7 +470,7 @@ module('Acceptance | bottom sheet', function (hooks) {
         clientY: 0,
       });
 
-      await waitUntil(() => mapUi.sheetDetent !== 'collapsed');
+      await waitUntil(() => mapUi.sheetDetent !== 'medium');
       const topAfter = parseFloat(top.style.getPropertyValue('--sheet-offset'));
       const backgroundAfter = parseFloat(
         background.style.getPropertyValue('--sheet-offset')
@@ -332,11 +502,11 @@ module('Acceptance | bottom sheet', function (hooks) {
       await visit('/search?lat=1&lon=1');
       await click('.place-item');
       assert.ok(currentURL().includes('/place/'), 'on the place sheet');
-      await waitUntil(() => mapUi.sheetDetent === 'collapsed');
+      await waitUntil(() => mapUi.sheetDetent === 'medium');
       assert.strictEqual(
         mapUi.sheetDetent,
-        'collapsed',
-        'place details opened at the short (collapsed) detent'
+        'medium',
+        'place details opened at the medium detent'
       );
 
       await waitFor('canvas', { timeout: 2000 });

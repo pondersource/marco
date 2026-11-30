@@ -27,7 +27,11 @@ const VELOCITY_WINDOW_MS = 100;
 const TRANSITION_MS = 300;
 
 const HANDLE_SELECTOR = '.sheet-handle, .sidebar-header';
-const INTERACTIVE_SELECTOR = 'button, a, input, select, textarea';
+// Form fields keep the gesture for text selection / native controls. Buttons
+// and links elsewhere (list rows, header-adjacent controls aside) are drag
+// surfaces too — the drag threshold keeps taps working.
+const FORM_SELECTOR = 'input, select, textarea';
+const HEADER_CONTROL_SELECTOR = 'button, a';
 
 export default class BottomSheetModifier extends Modifier {
   @service mapUi;
@@ -51,6 +55,12 @@ export default class BottomSheetModifier extends Modifier {
   currentOffset = 0;
   samples = [];
   dismissTimer = null;
+
+  // Overscroll-to-shrink: set when a drag starts in the sheet content while the
+  // sheet is at its largest detent and the content is scrolled to the top. A
+  // downward pull then resizes the sheet instead of scrolling.
+  overscroll = false;
+  gestureStartY = 0;
 
   // Deferred service writes. The Map reads sheetInsetPx during render, so the
   // modifier must not write it mid-render; it coalesces writes into a
@@ -121,6 +131,11 @@ export default class BottomSheetModifier extends Modifier {
       this.mapUi.claimSheetInset(this);
       this.injectHandle();
       this.element.addEventListener('pointerdown', this.onPointerDown);
+      // Non-passive so an overscroll pull can stop the browser from claiming
+      // the pan and let the pointer drag resize the sheet instead.
+      this.element.addEventListener('touchmove', this.onTouchMove, {
+        passive: false,
+      });
     }
 
     this.measure();
@@ -148,6 +163,19 @@ export default class BottomSheetModifier extends Modifier {
     return this.layout[this.layout.length - 1];
   }
 
+  // The most-visible reachable detent (smallest offset, 0 for the expanded
+  // stop). The content only scrolls while the sheet rests here.
+  isAtMax() {
+    const max = this.layout[0]?.offset ?? 0;
+    return this.currentOffset <= max + 0.5;
+  }
+
+  // Mirrors the at-max state onto the element so CSS can switch the content
+  // between "drag the sheet" and "scroll" (touch-action).
+  syncAtMaxClass() {
+    this.element.classList.toggle('sheet-at-max', this.isAtMax());
+  }
+
   // Sheet identity for the remembered-detent map. Background sheets never use
   // it (they are pinned to the minimum), so deriving it from the active route
   // is safe even though a background is rendered under a different route.
@@ -159,8 +187,10 @@ export default class BottomSheetModifier extends Modifier {
     this.active = false;
     this.cancelDrag();
     this.element.removeEventListener('pointerdown', this.onPointerDown);
+    this.element.removeEventListener('touchmove', this.onTouchMove);
     this.removeHandle();
     this.element.classList.remove('sheet-dragging');
+    this.element.classList.remove('sheet-at-max');
     this.element.style.removeProperty('--sheet-height');
     this.element.style.removeProperty('--sheet-offset');
     this.cancelFlush();
@@ -190,6 +220,7 @@ export default class BottomSheetModifier extends Modifier {
 
     if (this.element) {
       this.element.removeEventListener('pointerdown', this.onPointerDown);
+      this.element.removeEventListener('touchmove', this.onTouchMove);
       this.removeHandle();
     }
     // Only release if we actually owned the slot; a background sheet never
@@ -322,6 +353,7 @@ export default class BottomSheetModifier extends Modifier {
     this.currentOffset = clamped;
     this.element.style.setProperty('--sheet-offset', `${clamped}px`);
     this.queueInset(this.sheetHeight - clamped);
+    this.syncAtMaxClass();
   }
 
   settleAt(detent) {
@@ -329,6 +361,7 @@ export default class BottomSheetModifier extends Modifier {
     this.currentOffset = detent.offset;
     this.element.style.setProperty('--sheet-offset', `${detent.offset}px`);
     this.queueInset(this.sheetHeight - detent.offset);
+    this.syncAtMaxClass();
     // Background sheets restore from the detent memory but must never write it:
     // the top sheet's position is the one worth remembering.
     if (!this.named.background) {
@@ -353,6 +386,7 @@ export default class BottomSheetModifier extends Modifier {
     // transform transition animates the entrance.
     this.currentOffset = this.sheetHeight;
     this.element.style.setProperty('--sheet-offset', `${this.sheetHeight}px`);
+    this.syncAtMaxClass();
     this.queueInset(0);
 
     requestAnimationFrame(() => {
@@ -391,12 +425,31 @@ export default class BottomSheetModifier extends Modifier {
 
     const target = event.target;
     if (!(target instanceof Element)) return;
-    if (!target.closest(HANDLE_SELECTOR)) return;
-    if (target.closest(INTERACTIVE_SELECTOR)) return;
+    if (target.closest(FORM_SELECTOR)) return;
+
+    const onHandle = target.closest(HANDLE_SELECTOR);
+    // Header controls stay tappable instead of starting a drag.
+    if (onHandle && target.closest(HEADER_CONTROL_SELECTOR)) return;
+
+    const content = target.closest('.sidebar-content');
+
+    let overscroll = false;
+    if (!onHandle) {
+      // Below the largest detent the whole content is a drag surface. At the
+      // largest detent it scrolls instead — unless it is scrolled to the top,
+      // where a downward pull shrinks the sheet (overscroll).
+      if (!content) return;
+      if (this.isAtMax()) {
+        if (content.scrollTop > 0) return;
+        overscroll = true;
+      }
+    }
 
     this.pointerId = event.pointerId;
     this.pending = true;
     this.dragging = false;
+    this.overscroll = overscroll;
+    this.gestureStartY = event.clientY;
     this.startY = event.clientY;
     this.startOffset = this.currentOffset;
     this.samples = [{ y: event.clientY, t: performance.now() }];
@@ -408,12 +461,32 @@ export default class BottomSheetModifier extends Modifier {
     window.addEventListener('pointercancel', this.onPointerCancel);
   };
 
+  // A non-passive touchmove listener (see activate) that keeps the browser from
+  // claiming the pan while an overscroll pull is in progress, so the pointer
+  // drag can shrink the sheet instead.
+  onTouchMove = (event) => {
+    if (!this.overscroll || !(this.pending || this.dragging)) return;
+    const touch = event.touches?.[0];
+    if (!touch) return;
+    if (touch.clientY > this.gestureStartY && event.cancelable) {
+      event.preventDefault();
+    }
+  };
+
   onPointerMove = (event) => {
     if (event.pointerId !== this.pointerId) return;
 
     if (this.pending) {
       const thresholdDy = event.clientY - this.startY;
       if (Math.abs(thresholdDy) < DRAG_THRESHOLD_PX) return;
+
+      // An upward pull at the top of the content should scroll it, not resize
+      // the sheet, so hand the gesture back to the browser.
+      if (this.overscroll && thresholdDy < 0) {
+        this.endGesture();
+        return;
+      }
+
       this.pending = false;
       this.dragging = true;
       this.element.classList.add('sheet-dragging');
@@ -475,6 +548,7 @@ export default class BottomSheetModifier extends Modifier {
     this.element.classList.remove('sheet-dragging');
     this.currentOffset = this.sheetHeight;
     this.element.style.setProperty('--sheet-offset', `${this.sheetHeight}px`);
+    this.syncAtMaxClass();
     this.queueInset(0);
     // A drag-dismiss forgets this sheet: the next time it opens it should use
     // its declared default, not the position the user dragged it to.
@@ -495,6 +569,7 @@ export default class BottomSheetModifier extends Modifier {
     this.pointerId = null;
     this.pending = false;
     this.dragging = false;
+    this.overscroll = false;
   }
 
   cancelDrag() {
