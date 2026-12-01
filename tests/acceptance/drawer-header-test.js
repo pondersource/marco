@@ -207,6 +207,46 @@ module('Acceptance | drawer header', function (hooks) {
     }
   });
 
+  test('place details header keeps the same top gap as a standard drawer header', async function (assert) {
+    const matchMediaStub = installMobileMatchMedia();
+    try {
+      await visit('/search?lat=1&lon=1');
+      await waitUntil(() =>
+        document.querySelector('.sheet-top .sidebar-header-title')
+      );
+
+      const searchHeader = document.querySelector('.sheet-top .sidebar-header');
+      const searchTitle = searchHeader.querySelector('.sidebar-header-title');
+      const searchGap =
+        searchTitle.getBoundingClientRect().top -
+        searchHeader.getBoundingClientRect().top;
+
+      await click('.place-item');
+      await waitUntil(() =>
+        document.querySelector(
+          '.sheet-top .sidebar-header-place .sidebar-header-title'
+        )
+      );
+
+      const placeHeader = document.querySelector(
+        '.sheet-top .sidebar-header-place'
+      );
+      const placeTitle = placeHeader.querySelector('.sidebar-header-title');
+      const placeGap =
+        placeTitle.getBoundingClientRect().top -
+        placeHeader.getBoundingClientRect().top;
+
+      // Measured relative to the header, so the entrance transition on the
+      // sheet itself does not affect the comparison.
+      assert.true(
+        Math.abs(placeGap - searchGap) <= 3,
+        `place header top gap (${placeGap.toFixed(1)}px) matches the standard header (${searchGap.toFixed(1)}px)`
+      );
+    } finally {
+      matchMediaStub.restore();
+    }
+  });
+
   test('desktop keeps the back button and centered title', async function (assert) {
     await visit('/menu');
     await clickSavedPlaces();

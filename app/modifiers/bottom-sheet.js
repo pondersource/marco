@@ -405,10 +405,20 @@ export default class BottomSheetModifier extends Modifier {
 
     // Start fully hidden, then slide to the detent on the next frame so the
     // transform transition animates the entrance.
+    //
+    // The transition is disabled while the hidden offset is committed: measure()
+    // forced a style/layout flush (topGap reads getBoundingClientRect) while
+    // --sheet-offset was still unset, so the pre-change style is translateY(0)
+    // (fully expanded). Without this, the entrance would animate 0 -> detent and
+    // look like the sheet shrinking down from the top instead of sliding up.
+    this.element.classList.add('sheet-entering');
     this.currentOffset = this.sheetHeight;
     this.element.style.setProperty('--sheet-offset', `${this.sheetHeight}px`);
     this.syncAtMaxClass();
     this.queueInset(0);
+    // Commit the hidden position as the transition's before-change style.
+    void this.element.offsetHeight;
+    this.element.classList.remove('sheet-entering');
 
     requestAnimationFrame(() => {
       if (!this.active || this.destroyed) return;

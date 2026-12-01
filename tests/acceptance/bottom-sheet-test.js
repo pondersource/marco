@@ -3,12 +3,14 @@ import {
   visit,
   click,
   currentURL,
+  settled,
   triggerEvent,
   waitFor,
   waitUntil,
 } from '@ember/test-helpers';
 import { setupApplicationTest } from 'marco/tests/helpers';
 import { computeDetentLayout } from 'marco/utils/sheet-detents';
+import MapComponent from 'marco/components/map';
 import Service from '@ember/service';
 import sinon from 'sinon';
 
@@ -596,6 +598,118 @@ module('Acceptance | bottom sheet', function (hooks) {
       });
       assert.dom('.sidebar').doesNotExist('the sheet closed after dismissing');
     } finally {
+      matchMediaStub.restore();
+    }
+  });
+
+  test('resizing the sheet does not recompute the selected pin per frame', async function (assert) {
+    const matchMediaStub = installMobileMatchMedia();
+    // The matchMedia stub makes the app think it is on a phone, but the map
+    // still sizes itself from its container. Narrow it so the map takes its
+    // mobile branch, which is the one that reads the sheet inset.
+    const style = document.createElement('style');
+    style.textContent = '.map-container { width: 400px; }';
+    document.head.appendChild(style);
+    try {
+      const mapUi = this.owner.lookup('service:map-ui');
+
+      await visit('/search?lat=1&lon=1');
+      await click('.place-item');
+      await waitUntil(() => mapUi.sheetDetent === 'medium');
+      await waitUntil(() => mapUi.sheetInsetPx > 0);
+
+      // updateSelectedPin restarts the pin's drop-in animation (remove/force
+      // reflow/add the `active` class) every time it re-runs. Watch the pin's
+      // class so a per-frame re-run is detectable without depending on geometry.
+      const pin = document.querySelector('.selected-pin-container');
+      assert.ok(pin, 'the selected pin is rendered');
+      assert.true(pin.classList.contains('active'), 'the pin is active');
+      let classMutations = 0;
+      const observer = new MutationObserver((records) => {
+        classMutations += records.length;
+      });
+      observer.observe(pin, { attributes: true, attributeFilter: ['class'] });
+
+      // Simulate the per-frame covered-height writes a drag makes.
+      for (const inset of [500, 700, 850]) {
+        mapUi.sheetInsetPx = inset;
+        await settled();
+      }
+      classMutations += observer.takeRecords().length;
+      observer.disconnect();
+
+      assert.strictEqual(
+        classMutations,
+        0,
+        'the selected pin is not recomputed while the sheet is resized'
+      );
+    } finally {
+      style.remove();
+      matchMediaStub.restore();
+    }
+  });
+
+  test('settling the sheet at a new size recenters the selected place', async function (assert) {
+    const matchMediaStub = installMobileMatchMedia();
+    const handleStub = sinon.stub(
+      MapComponent.prototype,
+      'handlePinVisibility'
+    );
+    const centerStub = sinon.stub(
+      MapComponent.prototype,
+      'animateToSmartCenter'
+    );
+    const panStub = sinon.stub(MapComponent.prototype, 'panIfObscured');
+    try {
+      const mapUi = this.owner.lookup('service:map-ui');
+
+      await visit('/search?lat=1&lon=1');
+      await click('.place-item');
+      await waitUntil(() => mapUi.sheetDetent === 'medium');
+      await waitUntil(() => mapUi.sheetInsetPx > 0);
+
+      handleStub.resetHistory();
+      centerStub.resetHistory();
+      panStub.resetHistory();
+
+      // The modifier publishes the new covered height and bumps the snap
+      // sequence together when a drag settles.
+      mapUi.sheetInsetPx = mapUi.sheetInsetPx + 140;
+      mapUi.sheetSnapSeq = mapUi.sheetSnapSeq + 1;
+      await settled();
+
+      assert.strictEqual(
+        handleStub.callCount,
+        0,
+        'settling does not recompute the selected pin'
+      );
+      assert.true(
+        centerStub.called,
+        'the selected place is re-centered after the sheet settles at a new size'
+      );
+      assert.false(
+        panStub.called,
+        'a resize re-centers instead of only panning'
+      );
+
+      // A settle that keeps the same detent must fall back to the obscured-pin
+      // safety net instead of re-centering.
+      centerStub.resetHistory();
+      panStub.resetHistory();
+      mapUi.sheetSnapSeq = mapUi.sheetSnapSeq + 1;
+      await settled();
+      assert.false(
+        centerStub.called,
+        'a same-size settle does not re-center the place'
+      );
+      assert.true(
+        panStub.called,
+        'a same-size settle still pans the marker if it is hidden'
+      );
+    } finally {
+      panStub.restore();
+      centerStub.restore();
+      handleStub.restore();
       matchMediaStub.restore();
     }
   });

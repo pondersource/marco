@@ -1,5 +1,6 @@
 import Component from '@glimmer/component';
 import { service } from '@ember/service';
+import { untrack } from '@glimmer/validator';
 import { modifier } from 'ember-modifier';
 import 'ol/ol.css';
 import OlMap from 'ol/Map.js';
@@ -43,6 +44,7 @@ export default class MapComponent extends Component {
   crosshairOverlay;
   ignoreNextMapClick = false;
   lastSheetSnapSeq;
+  lastSnapInsetPx;
 
   setupMap = modifier((element) => {
     if (this.mapInstance) return;
@@ -720,8 +722,11 @@ export default class MapComponent extends Component {
     ];
 
     // Mobile: the bottom sheet covers `sheetInsetPx` pixels from the bottom.
+    // Read untracked: this runs from updateSelectedPin, and tracking the inset
+    // would re-run that modifier (restarting the pin drop-in and re-targeting
+    // the view) on every drag frame.
     if (size[0] <= 768) {
-      const inset = this.mapUi.sheetInsetPx;
+      const inset = untrack(() => this.mapUi.sheetInsetPx);
       const visibleHeight = Math.max(size[1] - inset, 1);
       const topPadding = visibleHeight * 0.15;
       const bottomPadding = inset + visibleHeight * 0.15;
@@ -788,7 +793,7 @@ export default class MapComponent extends Component {
     }
   }
 
-  animateToSmartCenter(coords, zoom = null) {
+  animateToSmartCenter(coords, zoom = null, duration = 1000) {
     if (!this.mapInstance) return;
 
     const size = this.mapInstance.getSize();
@@ -807,7 +812,9 @@ export default class MapComponent extends Component {
     // until the sheet publishes its height, which is fine — it just centers.
     if (size[0] <= 768) {
       const height = size[1];
-      const inset = this.mapUi.sheetInsetPx;
+      // Untracked: see zoomToBbox. The caller reads the latest value at call
+      // time, so the settle-time recenter still sees the settled inset.
+      const inset = untrack(() => this.mapUi.sheetInsetPx);
       const headerEl = document.querySelector('.app-header');
       const headerHeight = headerEl ? headerEl.offsetHeight : 60;
 
@@ -851,7 +858,7 @@ export default class MapComponent extends Component {
 
     const animationOptions = {
       center: targetCenter,
-      duration: 1000,
+      duration,
       easing: (t) => t * (2 - t), // Ease-out
     };
 
@@ -886,7 +893,9 @@ export default class MapComponent extends Component {
     // there, even before the sheet has published its inset.
     if (size[0] <= 768) {
       const height = size[1];
-      const inset = this.mapUi.sheetInsetPx;
+      // Untracked: see zoomToBbox. The caller reads the latest value at call
+      // time, so the settle-time pan still sees the settled inset.
+      const inset = untrack(() => this.mapUi.sheetInsetPx);
       const visibleHeight = height - inset;
 
       // If obscured by the bottom sheet
@@ -1013,19 +1022,39 @@ export default class MapComponent extends Component {
 
   // Keep the CSS `--sheet-inset` custom property on the map container in sync
   // with the mobile bottom sheet. The crosshair (a child of the map container)
-  // reads it via CSS. When a drag settles (snapSeq changes) we pan the selected
-  // pin back into the visible area, but never per drag frame.
+  // reads it via CSS. When a drag settles (snapSeq changes) we re-center the
+  // selected pin in the resized visible area, or pan it clear of the sheet when
+  // the detent did not change, but never per drag frame.
   syncSheetInset = modifier((element, [inset, snapSeq]) => {
     element.style.setProperty('--sheet-inset', `${inset || 0}px`);
 
     const isInitialRun = this.lastSheetSnapSeq === undefined;
-    if (!isInitialRun && snapSeq !== this.lastSheetSnapSeq) {
-      const place = this.mapUi.selectedPlace;
-      if (place && place.lat && place.lon) {
-        this.panIfObscured(fromLonLat([place.lon, place.lat]));
-      }
-    }
+    const settled = !isInitialRun && snapSeq !== this.lastSheetSnapSeq;
     this.lastSheetSnapSeq = snapSeq;
+    if (!settled) return;
+
+    const currentInset = inset || 0;
+    const changed =
+      this.lastSnapInsetPx !== undefined &&
+      Math.abs(currentInset - this.lastSnapInsetPx) > 1;
+    this.lastSnapInsetPx = currentInset;
+
+    const place = this.mapUi.selectedPlace;
+    if (!place || !place.lat || !place.lon) return;
+    const coords = fromLonLat([place.lon, place.lat]);
+
+    if (changed) {
+      // A resize: re-center the place in the visible area above the sheet,
+      // matching the 300ms sheet transition.
+      this.animateToSmartCenter(coords, null, 300);
+    } else {
+      // A settle that kept the same detent (including the first one, where
+      // there is no previous inset to compare against): only pan if the marker
+      // ended up hidden behind the sheet or the header. This is the safety net
+      // that updateSelectedPin used to provide per frame before the inset reads
+      // were untracked.
+      this.panIfObscured(coords);
+    }
   });
 
   decodeVectorTileOsmFeature(feature) {
