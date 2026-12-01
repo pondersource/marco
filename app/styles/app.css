@@ -1620,6 +1620,14 @@ button.create-place {
     transition: none;
   }
 
+  /* Set by the modifier while it commits the sheet's initial hidden position.
+     With the transition off, the entrance then animates from fully hidden
+     instead of from the pre-measure offset of 0 (which looked like the sheet
+     shrinking down from the top). */
+  .sidebar.sheet-entering {
+    transition: none;
+  }
+
   /* Injected by app/modifiers/bottom-sheet.js as the first child of the sheet.
      Keep the gap above the bar, but tighten the gap toward the content. */
   .sheet-handle {
@@ -2624,7 +2632,11 @@ button.create-place {
 @media (width <= 768px) {
   .sidebar-header-place {
     height: auto;
-    padding: 0.5rem 1rem 0.25rem;
+
+    /* Match the top gap of the standard 56px header, whose title is vertically
+       centered (~1rem above it), so the place name is not crammed against the
+       drag handle. */
+    padding: 1rem 1rem 0.25rem;
   }
 
   .sidebar-header-place .sidebar-header-title {
