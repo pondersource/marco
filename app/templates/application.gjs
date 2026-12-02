@@ -90,18 +90,20 @@ export default class ApplicationComponent extends Component {
     <div class={{if this.mapUi.isSidebarOpening "sidebar-opening"}}>
       <AppHeader @onToggleMenu={{this.toggleAppMenu}} />
 
-      <div
-        id="rs-widget-container"
-        class={{if this.storage.isWidgetOpen "visible"}}
-      ></div>
-
-      {{#if this.storage.isWidgetOpen}}
+      {{#unless this.storage.atomic}}
         <div
-          class="rs-backdrop"
-          role="button"
-          {{on "click" this.storage.closeWidget}}
+          id="rs-widget-container"
+          class={{if this.storage.isWidgetOpen "visible"}}
         ></div>
-      {{/if}}
+
+        {{#if this.storage.isWidgetOpen}}
+          <div
+            class="rs-backdrop"
+            role="button"
+            {{on "click" this.storage.closeWidget}}
+          ></div>
+        {{/if}}
+      {{/unless}}
 
       <Map
         @isSidebarOpen={{this.isSidebarOpen}}

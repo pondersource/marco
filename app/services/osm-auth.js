@@ -31,6 +31,7 @@ export default class OsmAuthService extends Service {
 
   constructor() {
     super(...arguments);
+    if (import.meta.env.VITE_MARCO_ATOMIC === 'true') return;
 
     const clientId = import.meta.env.VITE_OSM_CLIENT_ID;
     if (!clientId) return;

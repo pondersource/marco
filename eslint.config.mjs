@@ -37,7 +37,7 @@ export default defineConfig([
   ember.configs.gjs,
   ...WarpDrive,
   {
-    files: ['atomic/**/*.js'],
+    files: ['atomic/**/*.js', 'app/utils/atomic-places.js'],
     rules: { 'warp-drive/no-legacy-request-patterns': 'off' },
   },
   /**

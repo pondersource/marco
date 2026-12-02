@@ -8,6 +8,15 @@ export default defineConfig({
   },
   plugins: [
     ember(),
+    {
+      name: 'marco-standalone-inputs',
+      resolveId(id) {
+        if (id === 'virtual:marco-land') return '\0marco-empty-land';
+      },
+      load(id) {
+        if (id === '\0marco-empty-land') return 'export default null;';
+      },
+    },
     // extra plugins here
     babel({
       babelHelpers: 'runtime',

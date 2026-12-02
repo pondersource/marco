@@ -23,6 +23,7 @@ import { apply } from 'ol-mapbox-style';
 import { getIcon } from '../utils/icons';
 import { getIconNameForTags } from '../utils/osm-icons';
 import { NEARBY_CATEGORY } from '../utils/poi-categories';
+import { atomicStore, atomicPreferences } from '../utils/atomic-session';
 
 export default class MapComponent extends Component {
   @service osm;
@@ -47,6 +48,8 @@ export default class MapComponent extends Component {
   setupMap = modifier((element) => {
     if (this.mapInstance) return;
 
+    const host = atomicStore();
+    const preferences = host ? atomicPreferences : localStorage;
     const openfreemap = new LayerGroup();
 
     // Create a vector source and layer for the selected shape (outline)
@@ -241,7 +244,7 @@ export default class MapComponent extends Component {
 
     // Try to restore from localStorage
     try {
-      const storedView = localStorage.getItem('marco:map-view');
+      const storedView = preferences.getItem('marco:map-view');
       if (storedView) {
         const parsed = JSON.parse(storedView);
         if (
@@ -289,9 +292,32 @@ export default class MapComponent extends Component {
     this.mapUi.updateCenter(initialCenter[1], initialCenter[0]);
     this.mapUi.updateZoom(view.getZoom());
 
-    apply(this.mapInstance, 'https://tiles.openfreemap.org/styles/liberty', {
-      webfonts: 'data:text/css,',
-    });
+    const styleUrl = 'https://tiles.openfreemap.org/styles/liberty';
+    if (host) {
+      const fallback = () => this.loadOfflineMap(openfreemap);
+      if (host.ui?.fetchMapResource) {
+        void apply(this.mapInstance, styleUrl, {
+          webfonts: 'data:text/css,',
+          transformRequest: async (url, kind) => {
+            const parsed = new URL(url, styleUrl);
+            if (parsed.origin !== 'https://tiles.openfreemap.org') {
+              throw new Error('Unsupported map provider');
+            }
+            const data = await host.ui.fetchMapResource(parsed.href);
+            if (!data) throw new Error('Map resource is unavailable');
+            if (kind === 'SpriteImage')
+              return new Request(URL.createObjectURL(data));
+            const response = new Response(data);
+            Object.defineProperty(response, 'url', { value: parsed.href });
+            return response;
+          },
+        }).catch(fallback);
+      } else {
+        void fallback();
+      }
+    } else {
+      apply(this.mapInstance, styleUrl, { webfonts: 'data:text/css,' });
+    }
 
     this.searchOverlayElement = document.createElement('div');
     this.searchOverlayElement.className = 'search-pulse';
@@ -540,7 +566,11 @@ export default class MapComponent extends Component {
     this.mapInstance.addControl(locateControl);
 
     // Auto-locate on first visit (if not restored from storage and on home page)
-    if (!restoredFromStorage && this.router.currentRouteName === 'index') {
+    if (
+      !host &&
+      !restoredFromStorage &&
+      this.router.currentRouteName === 'index'
+    ) {
       startLocating();
     }
 
@@ -562,6 +592,40 @@ export default class MapComponent extends Component {
       this.handleMapMove();
     });
   });
+
+  async loadOfflineMap(group) {
+    if (import.meta.env.VITE_MARCO_ATOMIC !== 'true') return;
+    const { default: encodedLand } = await import('virtual:marco-land');
+    const bytes = Uint8Array.from(atob(encodedLand), (value) =>
+      value.charCodeAt(0)
+    );
+    const stream = new Blob([bytes])
+      .stream()
+      .pipeThrough(new DecompressionStream('gzip'));
+    const polygons = await new Response(stream).json();
+    const land = polygons.map((coordinates) => ({
+      type: 'Feature',
+      geometry: { type: 'Polygon', coordinates: [coordinates] },
+    }));
+    const source = new VectorSource({
+      attributions: 'World map data by Natural Earth',
+      features: new GeoJSON().readFeatures(
+        { type: 'FeatureCollection', features: land },
+        {
+          featureProjection: 'EPSG:3857',
+        }
+      ),
+    });
+    group.getLayers().push(
+      new VectorLayer({
+        source,
+        style: new Style({
+          fill: new Fill({ color: '#e4e6d9' }),
+          stroke: new Stroke({ color: '#aeb8a9', width: 1 }),
+        }),
+      })
+    );
+  }
 
   updateInteractions = modifier(() => {
     if (!this.mapInstance) return;
@@ -772,6 +836,7 @@ export default class MapComponent extends Component {
 
     // Check if off-screen (not rendered or outside bounds)
     const isOffScreen =
+      !size ||
       !pixel ||
       pixel[0] < 0 ||
       pixel[0] > size[0] ||
@@ -794,6 +859,10 @@ export default class MapComponent extends Component {
 
     const size = this.mapInstance.getSize();
     const view = this.mapInstance.getView();
+    if (!size) {
+      view.animate({ center: coords, ...(zoom === null ? {} : { zoom }) });
+      return;
+    }
     let resolution = view.getResolution();
 
     if (zoom !== null) {
@@ -866,7 +935,7 @@ export default class MapComponent extends Component {
 
     const size = this.mapInstance.getSize();
     const pixel = this.mapInstance.getPixelFromCoordinate(coords);
-    if (!pixel) return;
+    if (!size || !pixel) return;
 
     const view = this.mapInstance.getView();
     const center = view.getCenter();
@@ -1181,7 +1250,8 @@ export default class MapComponent extends Component {
         zoom: currentZoom,
       };
 
-      localStorage.setItem('marco:map-view', JSON.stringify(viewState));
+      const preferences = atomicStore() ? atomicPreferences : localStorage;
+      preferences.setItem('marco:map-view', JSON.stringify(viewState));
     } catch (e) {
       console.warn('Failed to save map view:', e);
     }

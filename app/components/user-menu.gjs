@@ -55,34 +55,36 @@ export default class UserMenuComponent extends Component {
   <template>
     <div class="user-menu-popover">
       <ul class="account-list">
-        <li class="account-item">
-          <div class="account-header">
-            <div class="account-info">
-              <Icon @name="remotestorage" @size={{18}} />
-              <span>RemoteStorage</span>
+        {{#unless @storage.atomic}}
+          <li class="account-item">
+            <div class="account-header">
+              <div class="account-info">
+                <Icon @name="remotestorage" @size={{18}} />
+                <span>RemoteStorage</span>
+              </div>
+              {{#if @storage.connected}}
+                <button
+                  class="btn-text text-danger"
+                  type="button"
+                  {{on "click" this.disconnectRS}}
+                >Disconnect</button>
+              {{else}}
+                <button
+                  class="btn-text text-primary"
+                  type="button"
+                  {{on "click" this.connectRS}}
+                >Connect</button>
+              {{/if}}
             </div>
-            {{#if @storage.connected}}
-              <button
-                class="btn-text text-danger"
-                type="button"
-                {{on "click" this.disconnectRS}}
-              >Disconnect</button>
-            {{else}}
-              <button
-                class="btn-text text-primary"
-                type="button"
-                {{on "click" this.connectRS}}
-              >Connect</button>
-            {{/if}}
-          </div>
-          <div class="account-status">
-            {{#if @storage.connected}}
-              <strong>{{@storage.userAddress}}</strong>
-            {{else}}
-              Not connected
-            {{/if}}
-          </div>
-        </li>
+            <div class="account-status">
+              {{#if @storage.connected}}
+                <strong>{{@storage.userAddress}}</strong>
+              {{else}}
+                Not connected
+              {{/if}}
+            </div>
+          </li>
+        {{/unless}}
 
         <li class="account-item">
           <div class="account-header">

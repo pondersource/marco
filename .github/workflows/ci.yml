@@ -19,4 +19,19 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm test
-      - run: node --test acceptance/atomic-view.test.cjs
+      - run: pnpm exec node --test acceptance/atomic-view.test.cjs acceptance/atomic-places.test.mjs
+      - run: pnpm exec node scripts/build-atomic.mjs
+      - name: Check the hosted app in an Atomic iframe
+        run: |
+          mkdir -p "$RUNNER_TEMP/marco-browser"
+          printf '{"name":"marco-browser-test","private":true}\n' > "$RUNNER_TEMP/marco-browser/package.json"
+          pnpm --dir "$RUNNER_TEMP/marco-browser" add --save-exact playwright@1.58.2
+          pnpm --dir "$RUNNER_TEMP/marco-browser" exec playwright install --with-deps chromium
+          MARCO_PLAYWRIGHT_MODULE="$RUNNER_TEMP/marco-browser/node_modules/playwright/index.mjs" pnpm exec node acceptance/atomic-original-browser.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marco-atomic-view
+          path: |
+            atomic/marco-0.2.0.js
+            atomic/marco-0.2.0.js.integrity
+          if-no-files-found: error

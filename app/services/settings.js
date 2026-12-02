@@ -1,6 +1,7 @@
 import Service from '@ember/service';
 import { tracked } from '@glimmer/tracking';
 
+import { atomicPreferences } from '../utils/atomic-session';
 import { DEFAULT_BLOSSOM_SERVER } from './blossom';
 
 const DEFAULT_SETTINGS = {
@@ -73,9 +74,15 @@ export default class SettingsService extends Service {
     this.loadSettings();
   }
 
+  get preferences() {
+    return import.meta.env.VITE_MARCO_ATOMIC === 'true'
+      ? atomicPreferences
+      : localStorage;
+  }
+
   loadSettings() {
     let settings = {};
-    const savedSettings = localStorage.getItem('marco:settings');
+    const savedSettings = this.preferences.getItem('marco:settings');
 
     if (savedSettings) {
       try {
@@ -85,20 +92,20 @@ export default class SettingsService extends Service {
       }
     } else {
       // Migration from old individual keys
-      const savedApi = localStorage.getItem('marco:overpass-api');
+      const savedApi = this.preferences.getItem('marco:overpass-api');
       if (savedApi) settings.overpassApi = savedApi;
 
-      const savedKinetic = localStorage.getItem('marco:map-kinetic');
+      const savedKinetic = this.preferences.getItem('marco:map-kinetic');
       if (savedKinetic !== null) settings.mapKinetic = savedKinetic === 'true';
 
-      const savedShowQuickSearch = localStorage.getItem(
+      const savedShowQuickSearch = this.preferences.getItem(
         'marco:show-quick-search'
       );
       if (savedShowQuickSearch !== null) {
         settings.showQuickSearchButtons = savedShowQuickSearch === 'true';
       }
 
-      const savedNostrPhotoFallbackUploads = localStorage.getItem(
+      const savedNostrPhotoFallbackUploads = this.preferences.getItem(
         'marco:nostr-photo-fallback-uploads'
       );
       if (savedNostrPhotoFallbackUploads !== null) {
@@ -106,7 +113,7 @@ export default class SettingsService extends Service {
           savedNostrPhotoFallbackUploads === 'true';
       }
 
-      const savedPhotonApi = localStorage.getItem('marco:photon-api');
+      const savedPhotonApi = this.preferences.getItem('marco:photon-api');
       if (savedPhotonApi) settings.photonApi = savedPhotonApi;
     }
 
@@ -155,7 +162,7 @@ export default class SettingsService extends Service {
       nostrTrustedRelays: this.nostrTrustedRelays,
       experimentalEnablePhotoDeletion: this.experimentalEnablePhotoDeletion,
     };
-    localStorage.setItem('marco:settings', JSON.stringify(settings));
+    this.preferences.setItem('marco:settings', JSON.stringify(settings));
   }
 
   update(key, value) {

@@ -13,6 +13,7 @@ export default class ImageProcessorService extends Service {
   }
 
   _initWorker() {
+    if (import.meta.env.VITE_MARCO_ATOMIC === 'true') return;
     if (!this._worker && typeof Worker !== 'undefined') {
       try {
         this._worker = new Worker();

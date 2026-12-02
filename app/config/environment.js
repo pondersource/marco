@@ -4,7 +4,8 @@ const ENV = {
   modulePrefix: 'marco',
   environment: import.meta.env.DEV ? 'development' : 'production',
   rootURL: '/',
-  locationType: 'history',
+  locationType:
+    import.meta.env.VITE_MARCO_ATOMIC === 'true' ? 'none' : 'history',
   EmberENV: {},
   APP: {},
 };

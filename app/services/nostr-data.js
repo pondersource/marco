@@ -119,6 +119,7 @@ export default class NostrDataService extends Service {
 
   constructor() {
     super(...arguments);
+    if (import.meta.env.VITE_MARCO_ATOMIC === 'true') return;
 
     // Set up the event loader synchronously so that any subscription
     // (e.g. loadProfiles from a route's afterModel) can auto-fetch even
@@ -405,6 +406,7 @@ export default class NostrDataService extends Service {
   }
 
   async loadPlacesInBounds(bbox) {
+    if (import.meta.env.VITE_MARCO_ATOMIC === 'true') return;
     const requiredPrefixes = getGeohashPrefixesInBbox(bbox);
 
     const missingPrefixes = requiredPrefixes.filter(
@@ -456,6 +458,7 @@ export default class NostrDataService extends Service {
   }
 
   async loadPhotosForPlace(place) {
+    if (import.meta.env.VITE_MARCO_ATOMIC === 'true') return;
     const entityId =
       place && place.osmId && place.osmType
         ? `osm:${place.osmType}:${place.osmId}`

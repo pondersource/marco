@@ -28,6 +28,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm test
+      - run: pnpm exec node scripts/build-atomic.mjs
       - run: pnpm exec vite build --outDir "$RUNNER_TEMP/marco-pages"
         env:
           VITE_OSM_CLIENT_ID: ${{ vars.MARCO_OSM_CLIENT_ID }}

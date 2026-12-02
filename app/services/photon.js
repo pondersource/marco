@@ -2,9 +2,11 @@ import Service, { service } from '@ember/service';
 import { getPlaceType } from '../utils/osm';
 import { humanizeOsmTag } from '../utils/format-text';
 import { hasCoordinates } from '../utils/geo';
+import { atomicStore } from '../utils/atomic-session';
 
 export default class PhotonService extends Service {
   @service settings;
+  @service storage;
 
   controller = null;
 
@@ -38,6 +40,31 @@ export default class PhotonService extends Service {
     if (hasCoordinates(latitude, longitude)) {
       params.append('lat', latitude.toFixed(4));
       params.append('lon', longitude.toFixed(4));
+    }
+
+    const host = atomicStore();
+    if (host) {
+      if (host.ui?.searchMapPlaces) {
+        try {
+          const data = await host.ui.searchMapPlaces(
+            Object.fromEntries(params)
+          );
+          if (signal.aborted) return [];
+          return (data.features ?? []).map((feature) =>
+            this.normalizeFeature(feature)
+          );
+        } catch {
+          if (signal.aborted) return [];
+        }
+      }
+      const needle = query.trim().toLocaleLowerCase();
+      return this.storage.savedPlaces
+        .filter((place) =>
+          `${place.title} ${place.description}`
+            .toLocaleLowerCase()
+            .includes(needle)
+        )
+        .slice(0, limit);
     }
 
     const url = `${this.baseUrl}?${params.toString()}`;

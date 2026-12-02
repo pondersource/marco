@@ -1,10 +1,4 @@
 import Service, { service } from '@ember/service';
-import RemoteStorage from 'remotestoragejs';
-import { withChanges } from '@pondersource/rs-apps';
-import storageApiKeys from '../config/storage-providers';
-import { configureProviderRedirects } from '../utils/provider-redirects';
-import Places from '@remotestorage/module-places';
-import Widget from 'remotestorage-widget';
 import { tracked } from '@glimmer/tracking';
 import { getGeohashPrefixesInBbox } from '../utils/geohash-coverage';
 import { hasCoordinates } from '../utils/geo';
@@ -12,6 +6,12 @@ import { action } from '@ember/object';
 import { debounceTask } from 'ember-lifeline';
 import Geohash from 'latlon-geohash';
 import { getLocalizedName } from '../utils/osm';
+import { atomicStore } from '../utils/atomic-session';
+import { createAtomicPlaces } from '../utils/atomic-places';
+import {
+  createRemoteStorage,
+  createStorageWidget,
+} from '../utils/storage-backend';
 
 export default class StorageService extends Service {
   @service osm;
@@ -29,31 +29,28 @@ export default class StorageService extends Service {
   @tracked userAddress = null;
   @tracked isWidgetOpen = false;
   isNewConnection = true;
+  atomic = import.meta.env.VITE_MARCO_ATOMIC === 'true';
 
   constructor() {
     super(...arguments);
 
+    if (this.atomic) {
+      const places = createAtomicPlaces(atomicStore());
+      const ready = this.loadAtomicData(places);
+      this.rs = {
+        places,
+        on: (event, fn) => {
+          if (event === 'ready') void ready.then(fn);
+        },
+      };
+      this.connected = true;
+      return;
+    }
+
     this.checkInitialConnectionState();
 
-    const sdk = new URL('atomic-sdk/index.mjs', document.baseURI);
-    RemoteStorage.Atomic.loadSDK = () => import(/* @vite-ignore */ sdk.href);
-    this.rs = new RemoteStorage({
-      modules: [withChanges(Places, 'onChange', '')],
-    });
-
-    this.rs.setApiKeys(storageApiKeys);
-
-    configureProviderRedirects(this.rs);
-    this.rs.access.claim('places', 'rw');
-    this.rs.caching.enable('/places/');
-
-    window.remoteStorage = this.rs;
-
-    this.widget = new Widget(this.rs, {
-      solidProviders: { allowAnyProvider: true },
-      leaveOpen: true,
-      skipInitial: true,
-    });
+    this.rs = createRemoteStorage();
+    this.widget = createStorageWidget(this.rs);
     // Attach after feature initialization: Solid can discover pods before
     // rs.js is ready to replay that pending condition to the widget.
     const revealPodSelection = () => this.showConnectWidget();
@@ -120,6 +117,18 @@ export default class StorageService extends Service {
         debounceTask(this, 'reloadCurrentView', 200);
       }
     });
+  }
+
+  async loadAtomicData(places) {
+    try {
+      this.savedPlaces = await places.getPlaces();
+      this.placesInView = this.savedPlaces;
+      await this.loadLists();
+    } catch (error) {
+      this.toast.show(error.message);
+    } finally {
+      this.initialSyncDone = true;
+    }
   }
 
   checkInitialConnectionState() {
@@ -433,6 +442,7 @@ export default class StorageService extends Service {
     if (this.placesInView.length > 0) {
       this.placesInView = this.placesInView.filter((p) => p.id !== place.id);
     }
+    if (this.atomic) await this.loadLists();
   }
 
   async refreshPlace(place) {
@@ -514,6 +524,7 @@ export default class StorageService extends Service {
 
   @action
   showConnectWidget() {
+    if (this.atomic) return;
     this.isWidgetOpen = true;
 
     // Check if widget is already attached
@@ -521,11 +532,7 @@ export default class StorageService extends Service {
       // Route rendering can replace the widget container. Release the old
       // attachment before mounting a fresh widget in the current element.
       this.widget.destroy();
-      this.widget = new Widget(this.rs, {
-        solidProviders: { allowAnyProvider: true },
-        leaveOpen: true,
-        skipInitial: true,
-      });
+      this.widget = createStorageWidget(this.rs);
       // Attach to our specific container
       this.widget.attach('rs-widget-container');
     }
@@ -538,6 +545,7 @@ export default class StorageService extends Service {
 
   @action
   disconnect() {
+    if (this.atomic) return;
     this.rs.disconnect();
     this.isWidgetOpen = false;
   }

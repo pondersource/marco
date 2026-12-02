@@ -26,3 +26,7 @@
 
 # LLMs
 .opencode/
+
+# generated Atomic view and checksum
+/atomic/marco-0.2.0.js
+/atomic/marco-0.2.0.js.integrity

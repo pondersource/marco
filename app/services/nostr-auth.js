@@ -31,6 +31,7 @@ export default class NostrAuthService extends Service {
 
   constructor() {
     super(...arguments);
+    if (import.meta.env.VITE_MARCO_ATOMIC === 'true') return;
 
     // Enable debug logging for applesauce packages
     if (typeof localStorage !== 'undefined') {
