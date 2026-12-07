@@ -79,7 +79,7 @@ module('Unit | Service | image-processor', function (hooks) {
     assert.strictEqual(sent.thumbHeight, 263);
     assert.strictEqual(sent.quality, 0.9);
     assert.strictEqual(sent.thumbQuality, 0.9);
-    assert.strictEqual(sent.computeBlurhash, true);
+    assert.true(sent.computeBlurhash);
 
     assert.deepEqual(result, {
       mainBlob: 'main',

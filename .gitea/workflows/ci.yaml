@@ -23,7 +23,7 @@ jobs:
       - name: Install Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - name: Get pnpm cache paths
         id: pnpm-cache
         shell: bash
@@ -48,7 +48,7 @@ jobs:
     name: "Test"
     runs-on: ubuntu-latest
     container:
-      image: cypress/browsers:node-22.19.0-chrome-139.0.7258.154-1-ff-142.0.1-edge-139.0.3405.125-1
+      image: cypress/browsers:node-24.22.1-chrome-156.0.8078.73-1-ff-159.0-edge-156.0.4314.50-1
     timeout-minutes: 10
 
     steps:

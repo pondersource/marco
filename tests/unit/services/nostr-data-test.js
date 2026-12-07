@@ -269,11 +269,7 @@ module('Unit | Service | nostr-data | contacts', function (hooks) {
     await new Promise((r) => setTimeout(r, 50));
 
     assert.false(service._contactsLoaded, 'not marked as loaded');
-    assert.strictEqual(
-      service._contactPubkeys?.size ?? 0,
-      0,
-      'no contact pubkeys yet'
-    );
+    assert.notOk(service._contactPubkeys?.size, 'no contact pubkeys yet');
 
     const loaded = await service.whenContactsLoaded(150);
     assert.false(loaded, 'times out without contacts');
