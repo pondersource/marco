@@ -200,9 +200,7 @@ module('Acceptance | contributions navigation', function (hooks) {
     );
 
     // The selected place should have lat/lon so the map can pan
-    assert.ok(
-      mapUi.selectedPlace?.lat && mapUi.selectedPlace?.lon,
-      'Selected place has lat/lon coordinates'
-    );
+    assert.ok(mapUi.selectedPlace?.lat, 'Selected place has a latitude');
+    assert.ok(mapUi.selectedPlace?.lon, 'Selected place has a longitude');
   });
 });

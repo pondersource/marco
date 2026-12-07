@@ -187,7 +187,8 @@ module('Acceptance | drawer header', function (hooks) {
       const carousel = document.querySelector(
         '.sheet-top .place-details .photo-carousel'
       );
-      assert.ok(type && carousel, 'the type and photo carousel are rendered');
+      assert.ok(type, 'the place type is rendered');
+      assert.ok(carousel, 'the photo carousel is rendered');
       assert.true(
         Boolean(
           type.compareDocumentPosition(carousel) &

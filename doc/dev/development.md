@@ -11,9 +11,15 @@ How to collaborate on Marco, or just build and deploy it for yourself.
 You will need the following things properly installed on your computer.
 
 - [Git](https://git-scm.com/)
-- [Node.js](https://nodejs.org/)
-- [pnpm](https://pnpm.io/)
-- [Google Chrome](https://google.com/chrome/)
+- [Node.js](https://nodejs.org/) **≥ 22.22**. Ember CLI 7.4 dropped Node 20, so use
+  Node 24 (current LTS, recommended) or Node 26. The same requirement is declared
+  in `package.json` under `engines.node`.
+- [pnpm](https://pnpm.io/) **≥ 11.22**. The exact version is pinned in
+  `package.json` via `packageManager`; enabling
+  [Corepack](https://pnpm.io/installation#using-corepack) picks it up automatically.
+- [Google Chrome](https://google.com/chrome/) (used by the test runner)
+
+Marco targets **Ember.js 7.4** and **Ember CLI 7.4** (Embroider + Vite).
 
 ## Installation
 

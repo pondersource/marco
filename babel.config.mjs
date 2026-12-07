@@ -4,8 +4,6 @@ import { setConfig } from '@warp-drive/core/build-config';
 import { buildMacros } from '@embroider/macros/babel';
 import asyncArrowTaskTransform from 'ember-concurrency/async-arrow-task-transform';
 
-console.log('Babel config loading, plugin:', typeof asyncArrowTaskTransform);
-
 const macros = buildMacros({
   configure: (config) => {
     setConfig(config, {
