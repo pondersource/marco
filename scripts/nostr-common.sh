@@ -47,7 +47,7 @@ MARCO_APP_D="marco.earth"
 #   - category tags, one `["t", <tag>]` each (NostrHub shows these as
 #     hashtags/categories)
 #   - git repo reference: a kind-30617 `a` tag plus a relay hint
-MARCO_APP_NIP05="marco@kosmos.org"
+MARCO_APP_NIP05="_@marco.earth"
 MARCO_APP_TAGS="maps"
 MARCO_APP_REPO="30617:1f79058c77a224e5be226c8f024cacdad4d741855d75ed9f11473ba8eb86e1cb:marco"
 MARCO_APP_REPO_RELAY="wss://relay.ngit.dev"
