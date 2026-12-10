@@ -1013,6 +1013,15 @@ abbr[title] {
   scroll-snap-type: x mandatory;
   scrollbar-width: none; /* Firefox */
   background-color: var(--hover-bg);
+
+  /* The carousel is its own horizontal scroll container. Browsers resolve
+     touch-action at the nearest scroll container, so without this the sheet
+     content's `touch-action: none` (see the mobile `.sidebar-content` rule) is
+     ignored for touches on the photos: the browser would claim the vertical
+     gesture, fire pointercancel and abort the bottom-sheet drag. pan-x keeps
+     horizontal photo swiping native while letting vertical drags reach the
+     bottom-sheet modifier. */
+  touch-action: pan-x;
 }
 
 .photo-carousel-track::-webkit-scrollbar {
