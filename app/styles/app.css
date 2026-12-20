@@ -17,6 +17,10 @@
   --border-color: #d8d8d8;
   --success-color: #2e7d32;
   --secondary-background-color: #f0f0f0;
+  --map-control-size: 36px;
+  --map-control-gap: 0.5rem;
+  --map-control-right: 1rem;
+  --map-control-bottom: 2.5rem;
 }
 
 html,
@@ -1364,38 +1368,97 @@ abbr[title] {
   }
 }
 
-/* Map controls */
+/* Map controls — large circular buttons stacked in the lower-right */
 
-.ol-control.ol-attribution {
-  bottom: 1rem;
+/* The control containers are invisible wrappers around their circles. */
+.ol-control.ol-zoom,
+.ol-control.ol-locate,
+.ol-control.ol-rotate {
+  display: flex;
+  flex-direction: column;
+  gap: var(--map-control-gap);
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
 }
 
-.ol-touch .ol-control.ol-attribution {
-  bottom: 0.5rem;
+.ol-control.ol-zoom button,
+.ol-control.ol-locate button,
+.ol-control.ol-rotate button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--map-control-size);
+  height: var(--map-control-size);
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border-color);
+  border-radius: 50%;
+  background: var(--primary-background-color);
+  box-shadow: 0 2px 5px rgb(0 0 0 / 15%);
+  color: var(--body-text-color);
+  font-size: calc(var(--map-control-size) * 0.5);
+  font-weight: normal;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ol-control.ol-locate .icon {
+  display: flex;
+  width: calc(var(--map-control-size) * 0.5);
+  height: calc(var(--map-control-size) * 0.5);
+}
+
+.ol-control.ol-zoom button:hover,
+.ol-control.ol-locate button:hover,
+.ol-control.ol-rotate button:hover,
+.ol-control.ol-zoom button:focus,
+.ol-control.ol-locate button:focus,
+.ol-control.ol-rotate button:focus {
+  background: var(--hover-bg);
+  color: var(--body-text-color);
+  outline: none;
+}
+
+/* Stack positions, derived from the button size + gap. */
+.ol-control.ol-attribution {
+  bottom: 1rem;
+  padding: 0.25rem 0.5rem;
+  background: rgb(255 255 255 / 50%);
+}
+
+.ol-control.ol-attribution ul {
+  padding: 0;
+  font-size: 10px;
+  color: var(--body-text-color);
+  opacity: 0.5;
+}
+
+.ol-control.ol-attribution a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.ol-control.ol-attribution a:hover {
+  text-decoration: underline;
 }
 
 .ol-control.ol-zoom {
-  bottom: 3rem;
-}
-
-.ol-touch .ol-control.ol-zoom {
-  bottom: 3.5rem;
+  bottom: var(--map-control-bottom);
 }
 
 .ol-control.ol-locate {
-  bottom: 6.5rem;
-}
-
-.ol-touch .ol-control.ol-locate {
-  bottom: 8.5rem;
+  bottom: calc(
+    var(--map-control-bottom) + 2 * var(--map-control-size) + 2 *
+      var(--map-control-gap)
+  );
 }
 
 .ol-control.ol-rotate {
-  bottom: 9rem;
-}
-
-.ol-touch .ol-control.ol-rotate {
-  bottom: 11.5rem;
+  bottom: calc(
+    var(--map-control-bottom) + 3 * var(--map-control-size) + 3 *
+      var(--map-control-gap)
+  );
 }
 
 .ol-control.ol-attribution,
@@ -1404,14 +1467,7 @@ abbr[title] {
 .ol-control.ol-rotate {
   top: auto;
   left: auto;
-  right: 1rem;
-}
-
-.ol-touch .ol-control.ol-attribution,
-.ol-touch .ol-control.ol-zoom,
-.ol-touch .ol-control.ol-locate,
-.ol-touch .ol-control.ol-rotate {
-  right: 0.5rem;
+  right: var(--map-control-right);
 }
 
 /* Icons */
