@@ -16,10 +16,11 @@ import Geohash from 'latlon-geohash';
  * @param {object} [options]
  * @param {Array<string>} [options.tags] Hashtags to attach
  * @param {string} [options.alt] Accessibility description/caption
+ * @param {number} [options.takenAt] Unix seconds when the photo was taken
  * @returns {Array<Array<string>>} The event's public tags
  */
 export function buildPlacePhotoTags(photo, place, options = {}) {
-  const { tags = [], alt = '' } = options;
+  const { tags = [], alt = '', takenAt = null } = options;
   const { osmId, lat, lon } = place || {};
   const osmType = place?.osmType || 'node';
 
@@ -27,6 +28,10 @@ export function buildPlacePhotoTags(photo, place, options = {}) {
 
   for (const tag of tags) {
     result.push(['t', tag]);
+  }
+
+  if (takenAt) {
+    result.push(['taken_at', String(takenAt)]);
   }
 
   if (lat && lon) {
@@ -124,4 +129,21 @@ export function extractMediaHashes(event, imeta) {
   const hashes = topLevel.length > 0 ? topLevel : nested ? [nested] : [];
 
   return { primary, hashes };
+}
+
+/**
+ * Converts a `YYYY-MM-DD` date string into Unix seconds at 00:00:00 UTC.
+ *
+ * `taken_at` is day-precision when the author only knows the capture date, so
+ * it is anchored at midnight UTC. Consumers must not read midnight as an exact
+ * capture time.
+ *
+ * @param {string} dateStr
+ * @returns {number|null}
+ */
+export function dateStringToTakenAt(dateStr) {
+  if (!dateStr) return null;
+  const ms = Date.parse(`${dateStr}T00:00:00Z`);
+  if (!Number.isFinite(ms)) return null;
+  return Math.floor(ms / 1000);
 }

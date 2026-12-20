@@ -13,8 +13,9 @@ export function capitalize(text) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-export function formatRelativeDate(timestamp) {
+export function formatRelativeDate(timestamp, options = {}) {
   if (!timestamp) return '';
+  const { utc = false } = options;
   const date = new Date(timestamp * 1000);
   const now = new Date();
   const diffMs = now - date;
@@ -26,10 +27,16 @@ export function formatRelativeDate(timestamp) {
   if (diffMin < 60) return `${diffMin} min ago`;
   if (diffHr < 24) return `${diffHr} hr ago`;
   if (diffDay < 7) return `${diffDay} day${diffDay === 1 ? '' : 's'} ago`;
-  const isCurrentYear = date.getFullYear() === now.getFullYear();
+  // `taken_at` is anchored at midnight UTC for day-precision capture dates, so
+  // render its calendar date in UTC to avoid drifting a day for viewers in
+  // negative-offset timezones.
+  const isCurrentYear = utc
+    ? date.getUTCFullYear() === now.getUTCFullYear()
+    : date.getFullYear() === now.getFullYear();
   return date.toLocaleDateString(undefined, {
     month: 'short',
     day: 'numeric',
     ...(isCurrentYear ? {} : { year: 'numeric' }),
+    ...(utc ? { timeZone: 'UTC' } : {}),
   });
 }

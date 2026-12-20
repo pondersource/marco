@@ -1,6 +1,7 @@
 import { module, test } from 'qunit';
 import {
   buildPlacePhotoTags,
+  dateStringToTakenAt,
   extractMediaHashes,
 } from 'marco/utils/photo-tags';
 
@@ -66,6 +67,31 @@ module('Unit | Utility | photo-tags', function () {
       ],
       'primary hash first, then thumbnail hash'
     );
+  });
+
+  test('buildPlacePhotoTags emits a string-encoded taken_at when provided', function (assert) {
+    const tags = buildPlacePhotoTags(PHOTO, PLACE, { takenAt: 1718323200 });
+
+    assert.deepEqual(
+      tags.find((t) => t[0] === 'taken_at'),
+      ['taken_at', '1718323200'],
+      'taken_at is a string of Unix seconds'
+    );
+  });
+
+  test('buildPlacePhotoTags omits taken_at when not provided', function (assert) {
+    const tags = buildPlacePhotoTags(PHOTO, PLACE);
+
+    assert.notOk(
+      tags.some((t) => t[0] === 'taken_at'),
+      'no taken_at tag'
+    );
+  });
+
+  test('dateStringToTakenAt anchors a date at midnight UTC', function (assert) {
+    assert.strictEqual(dateStringToTakenAt('2024-06-14'), 1718323200);
+    assert.strictEqual(dateStringToTakenAt(''), null);
+    assert.strictEqual(dateStringToTakenAt('not-a-date'), null);
   });
 
   test('buildPlacePhotoTags deduplicates x hashes', function (assert) {

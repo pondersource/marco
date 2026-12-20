@@ -8,7 +8,7 @@ import { task } from 'ember-concurrency';
 import PlacePhotoUploadItem from './place-photo-upload-item';
 import Icon from '#components/icon';
 import { getSuggestedPhotoTags } from '../utils/photo-tag-suggestions';
-import { buildPlacePhotoTags } from '../utils/photo-tags';
+import { buildPlacePhotoTags, dateStringToTakenAt } from '../utils/photo-tags';
 import { withMarcoClientTag } from '../utils/client-tag';
 import capitalize from '../helpers/capitalize';
 import includes from '../helpers/includes';
@@ -29,6 +29,7 @@ export default class PlacePhotoUpload extends Component {
   @tracked isDragging = false;
   @tracked selectedTags = [];
   @tracked altText = '';
+  @tracked takenAtDate = '';
 
   get place() {
     return this.args.place || {};
@@ -36,6 +37,25 @@ export default class PlacePhotoUpload extends Component {
 
   get title() {
     return this.place.title || 'this place';
+  }
+
+  // Today's date in the viewer's local calendar, as `YYYY-MM-DD`, used as the
+  // native date input's `max`. Using the local date (not UTC) keeps "today"
+  // selectable for viewers ahead of UTC.
+  get todayDateString() {
+    const now = new Date();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${now.getFullYear()}-${month}-${day}`;
+  }
+
+  // Human-readable capture date for the collapsed summary.
+  get takenAtLabel() {
+    if (!this.takenAtDate) return '';
+    return new Date(`${this.takenAtDate}T00:00:00Z`).toLocaleDateString(
+      undefined,
+      { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }
+    );
   }
 
   get allUploaded() {
@@ -87,6 +107,7 @@ export default class PlacePhotoUpload extends Component {
     }
     this.file = file;
     this.uploadedPhoto = null;
+    this.takenAtDate = '';
     if (this.args.onUploadStateChange) {
       this.args.onUploadStateChange(true);
     }
@@ -106,6 +127,7 @@ export default class PlacePhotoUpload extends Component {
     this.uploadedPhoto = null;
     this.selectedTags = [];
     this.altText = '';
+    this.takenAtDate = '';
     if (this.args.onUploadStateChange) {
       this.args.onUploadStateChange(false);
     }
@@ -124,6 +146,16 @@ export default class PlacePhotoUpload extends Component {
   @action
   updateAltText(event) {
     this.altText = event.target.value;
+  }
+
+  @action
+  updateTakenAt(event) {
+    this.takenAtDate = event.target.value;
+  }
+
+  @action
+  clearTakenAt() {
+    this.takenAtDate = '';
   }
 
   deletePhotoTask = task(async (photoData) => {
@@ -158,6 +190,19 @@ export default class PlacePhotoUpload extends Component {
       return;
     }
 
+    // The date input's `min`/`max` cover this in the browser, but validate
+    // again so an out-of-range date can never be published.
+    if (this.takenAtDate) {
+      if (this.takenAtDate > this.todayDateString) {
+        this.error = "Date taken can't be in the future.";
+        return;
+      }
+      if (this.takenAtDate < '1900-01-01') {
+        this.error = 'Date taken must be 1900 or later.';
+        return;
+      }
+    }
+
     this.error = '';
     this.isPublishing = true;
 
@@ -165,6 +210,7 @@ export default class PlacePhotoUpload extends Component {
       const tags = buildPlacePhotoTags(this.uploadedPhoto, this.place, {
         tags: this.selectedTags,
         alt: this.altText,
+        takenAt: dateStringToTakenAt(this.takenAtDate),
       });
 
       // NIP-XX draft Place Photo event
@@ -191,6 +237,7 @@ export default class PlacePhotoUpload extends Component {
       this.file = null;
       this.uploadedPhoto = null;
       this.altText = '';
+      this.takenAtDate = '';
 
       if (this.args.onUploadStateChange) {
         this.args.onUploadStateChange(false);
@@ -207,6 +254,7 @@ export default class PlacePhotoUpload extends Component {
   }
 
   <template>
+    {{! template-lint-disable no-nested-interactive }}
     <div class="place-photo-upload">
       <h2>Add Photo for {{this.title}}</h2>
 
@@ -255,6 +303,44 @@ export default class PlacePhotoUpload extends Component {
             {{on "input" this.updateAltText}}
           />
         </div>
+
+        <details class="photo-taken-at">
+          <summary>
+            {{#if this.takenAtDate}}
+              Date taken:
+              {{this.takenAtLabel}}
+            {{else}}
+              Date taken (optional)
+            {{/if}}
+          </summary>
+          <div class="photo-taken-at-content">
+            <label for="photo-taken-at-input" class="photo-taken-at-label">
+              When was this photo taken?
+            </label>
+            <input
+              id="photo-taken-at-input"
+              type="date"
+              class="form-control"
+              min="1900-01-01"
+              max={{this.todayDateString}}
+              value={{this.takenAtDate}}
+              disabled={{this.isPublishing}}
+              {{on "input" this.updateTakenAt}}
+            />
+            <p class="photo-taken-at-hint">
+              This date will be publicly visible.
+            </p>
+            {{#if this.takenAtDate}}
+              <button
+                type="button"
+                class="btn-text photo-taken-at-clear"
+                {{on "click" this.clearTakenAt}}
+              >
+                Clear
+              </button>
+            {{/if}}
+          </div>
+        </details>
 
         <button
           type="button"

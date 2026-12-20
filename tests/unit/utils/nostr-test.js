@@ -53,7 +53,7 @@ module('Unit | Utility | nostr', function () {
     assert.deepEqual(photos[0].tags, ['food', 'vibe']);
   });
 
-  test('parsePlacePhotos sorts by created_at', function (assert) {
+  test('parsePlacePhotos sorts newest first by created_at', function (assert) {
     const events = [
       {
         id: 'event-2',
@@ -78,8 +78,91 @@ module('Unit | Utility | nostr', function () {
     const photos = parsePlacePhotos(events);
 
     assert.strictEqual(photos.length, 2);
-    assert.strictEqual(photos[0].url, 'https://example.com/early.jpg');
-    assert.strictEqual(photos[1].url, 'https://example.com/late.jpg');
+    assert.strictEqual(photos[0].url, 'https://example.com/late.jpg');
+    assert.strictEqual(photos[1].url, 'https://example.com/early.jpg');
+  });
+
+  test('parsePlacePhotos sorts by taken_at, so backfilled old photos show last', function (assert) {
+    const events = [
+      {
+        id: 'event-1',
+        pubkey: 'pubkey-1',
+        created_at: 900,
+        tags: [
+          ['i', 'osm:node:123'],
+          ['taken_at', '100'],
+          ['imeta', 'url https://example.com/old.jpg', 'dim 600x900'],
+        ],
+      },
+      {
+        id: 'event-2',
+        pubkey: 'pubkey-2',
+        created_at: 200,
+        tags: [
+          ['i', 'osm:node:456'],
+          ['taken_at', '800'],
+          ['imeta', 'url https://example.com/recent.jpg', 'dim 600x900'],
+        ],
+      },
+    ];
+
+    const photos = parsePlacePhotos(events);
+
+    assert.strictEqual(photos[0].url, 'https://example.com/recent.jpg');
+    assert.strictEqual(photos[1].url, 'https://example.com/old.jpg');
+  });
+
+  test('parsePlacePhotos extracts taken_at when present', function (assert) {
+    const events = [
+      {
+        id: 'event-1',
+        pubkey: 'pubkey-1',
+        created_at: 200,
+        tags: [
+          ['i', 'osm:node:123'],
+          ['taken_at', '1718323200'],
+          ['imeta', 'url https://example.com/photo.jpg'],
+        ],
+      },
+    ];
+
+    const photos = parsePlacePhotos(events);
+
+    assert.strictEqual(photos[0].takenAt, 1718323200);
+    assert.strictEqual(photos[0].createdAt, 200);
+  });
+
+  test('parsePlacePhotos sets takenAt to null when not present', function (assert) {
+    const events = [
+      {
+        id: 'event-1',
+        pubkey: 'pubkey-1',
+        created_at: 200,
+        tags: [['imeta', 'url https://example.com/photo.jpg']],
+      },
+    ];
+
+    const photos = parsePlacePhotos(events);
+
+    assert.strictEqual(photos[0].takenAt, null);
+  });
+
+  test('parsePlacePhotos ignores invalid taken_at values', function (assert) {
+    const events = [
+      {
+        id: 'event-1',
+        pubkey: 'pubkey-1',
+        created_at: 200,
+        tags: [
+          ['taken_at', 'not-a-number'],
+          ['imeta', 'url https://example.com/photo.jpg'],
+        ],
+      },
+    ];
+
+    const photos = parsePlacePhotos(events);
+
+    assert.strictEqual(photos[0].takenAt, null);
   });
 
   test('parsePlacePhotos promotes first landscape photo to index 0', function (assert) {
@@ -107,6 +190,53 @@ module('Unit | Utility | nostr', function () {
     assert.strictEqual(photos.length, 2);
     assert.strictEqual(photos[0].url, 'https://example.com/landscape.jpg');
     assert.strictEqual(photos[1].url, 'https://example.com/portrait.jpg');
+  });
+
+  test('parsePlacePhotos promotes the oldest-created landscape regardless of capture date', function (assert) {
+    const events = [
+      {
+        // Newest by capture date, but uploaded first (oldest created_at).
+        id: 'event-a',
+        pubkey: 'pubkey-a',
+        created_at: 500,
+        tags: [
+          ['taken_at', '900'],
+          ['imeta', 'url https://example.com/a.jpg', 'dim 1200x600'],
+        ],
+      },
+      {
+        // Oldest by capture date, but uploaded last.
+        id: 'event-b',
+        pubkey: 'pubkey-b',
+        created_at: 100,
+        tags: [
+          ['taken_at', '100'],
+          ['imeta', 'url https://example.com/b.jpg', 'dim 1200x600'],
+        ],
+      },
+      {
+        id: 'event-c',
+        pubkey: 'pubkey-c',
+        created_at: 300,
+        tags: [
+          ['taken_at', '800'],
+          ['imeta', 'url https://example.com/c.jpg', 'dim 600x900'],
+        ],
+      },
+    ];
+
+    const photos = parsePlacePhotos(events);
+
+    // Capture-date order would be a, c, b; the oldest-created landscape (b)
+    // is lifted to the front, and the rest keep chronological order.
+    assert.deepEqual(
+      photos.map((p) => p.url),
+      [
+        'https://example.com/b.jpg',
+        'https://example.com/a.jpg',
+        'https://example.com/c.jpg',
+      ]
+    );
   });
 
   test('parsePlacePhotos skips imeta entries without urls', function (assert) {

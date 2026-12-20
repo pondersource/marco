@@ -1,6 +1,6 @@
 import { module, test } from 'qunit';
 import { setupRenderingTest } from 'marco/tests/helpers';
-import { render, click, triggerEvent } from '@ember/test-helpers';
+import { render, click, fillIn, triggerEvent } from '@ember/test-helpers';
 import Service from '@ember/service';
 import PlacePhotoUpload from 'marco/components/place-photo-upload';
 
@@ -119,5 +119,65 @@ module('Integration | Component | place-photo-upload', function (hooks) {
     assert
       .dom('#photo-alt-input')
       .hasAttribute('placeholder', 'Describe this photo');
+  });
+
+  test('it renders a collapsed Date taken section after upload selection', async function (assert) {
+    this.place = {
+      title: 'Cafe Alpha',
+      osmId: '123',
+      osmType: 'node',
+      osmTags: { amenity: 'cafe' },
+    };
+
+    await render(
+      <template><PlacePhotoUpload @place={{this.place}} /></template>
+    );
+
+    assert.dom('.photo-taken-at').doesNotExist();
+
+    const file = new File(['test'], 'photo.jpg', { type: 'image/jpeg' });
+    await selectFile(this.element, file);
+
+    assert.dom('.photo-taken-at').exists();
+    assert.dom('#photo-taken-at-input').exists();
+    assert
+      .dom('#photo-taken-at-input')
+      .hasAttribute('type', 'date', 'uses a native date input');
+    assert.dom('.photo-taken-at > summary').hasText('Date taken (optional)');
+    assert.false(
+      this.element.querySelector('.photo-taken-at').open,
+      'collapsed by default'
+    );
+  });
+
+  test('it reflects the chosen date in the summary and clears it', async function (assert) {
+    this.place = {
+      title: 'Cafe Alpha',
+      osmId: '123',
+      osmType: 'node',
+      osmTags: { amenity: 'cafe' },
+    };
+
+    await render(
+      <template><PlacePhotoUpload @place={{this.place}} /></template>
+    );
+
+    const file = new File(['test'], 'photo.jpg', { type: 'image/jpeg' });
+    await selectFile(this.element, file);
+
+    await fillIn('#photo-taken-at-input', '2024-06-14');
+
+    assert
+      .dom('.photo-taken-at > summary')
+      .includesText('Date taken:', 'summary is labeled with the capture date');
+    assert
+      .dom('.photo-taken-at > summary')
+      .includesText('2024', 'summary shows the chosen year');
+    assert.dom('.photo-taken-at-clear').exists();
+
+    await click('.photo-taken-at-clear');
+
+    assert.dom('.photo-taken-at > summary').hasText('Date taken (optional)');
+    assert.dom('#photo-taken-at-input').hasValue('', 'date input is cleared');
   });
 });

@@ -75,7 +75,7 @@ const GalleryContent = <template>
             {{/if}}
             {{#if @photoDate}}
               <span class="photo-gallery-uploader-date">
-                {{formatRelativeDate @photoDate}}
+                {{formatRelativeDate @photoDate utc=@photoDateUtc}}
               </span>
             {{/if}}
           </div>
@@ -181,8 +181,15 @@ export default class PhotoGallery extends Component {
   }
 
   get photoDate() {
-    const ts = this.currentPhoto?.publishedAt || this.currentPhoto?.createdAt;
+    const photo = this.currentPhoto;
+    const ts = photo?.takenAt || photo?.publishedAt || photo?.createdAt || null;
     return ts || null;
+  }
+
+  // `taken_at` is anchored at midnight UTC (day precision), so its calendar
+  // date must be rendered in UTC.
+  get photoDateUtc() {
+    return Boolean(this.currentPhoto?.takenAt);
   }
 
   bindKeyboard = modifier((element, [handler]) => {
@@ -423,6 +430,7 @@ export default class PhotoGallery extends Component {
         @selectPhoto={{this.selectPhoto}}
         @uploaderName={{this.uploaderName}}
         @photoDate={{this.photoDate}}
+        @photoDateUtc={{this.photoDateUtc}}
         @triggerIcon={{this.triggerIcon}}
         @openZap={{this.openZap}}
         @closeZap={{this.closeZap}}
@@ -447,6 +455,7 @@ export default class PhotoGallery extends Component {
           @selectPhoto={{this.selectPhoto}}
           @uploaderName={{this.uploaderName}}
           @photoDate={{this.photoDate}}
+          @photoDateUtc={{this.photoDateUtc}}
           @triggerIcon={{this.triggerIcon}}
           @openZap={{this.openZap}}
           @closeZap={{this.closeZap}}
