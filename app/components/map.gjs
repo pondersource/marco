@@ -278,8 +278,11 @@ export default class MapComponent extends Component {
       view: view,
       controls: defaultControls({
         zoom: true,
+        // Use a proper minus (U+2212) instead of OL's default en dash
+        // (U+2013), which renders visibly low in the button.
+        zoomOptions: { zoomOutLabel: '\u2212' },
         rotate: true,
-        attribution: true,
+        attributionOptions: { collapsible: false },
       }),
       interactions: defaultInteractions({
         dragPan: false, // Disable default DragPan to add a custom one
@@ -404,7 +407,7 @@ export default class MapComponent extends Component {
     locateBtn.style.display = 'flex';
     locateBtn.style.alignItems = 'center';
     locateBtn.style.justifyContent = 'center';
-    locateBtn.innerHTML = `<span class="icon" style="width: 14px; height: 14px; display: flex;">${getIcon('navigation')}</span>`;
+    locateBtn.innerHTML = `<span class="icon">${getIcon('crosshair')}</span>`;
     locateBtn.title = 'Locate Me';
     locateElement.appendChild(locateBtn);
 
