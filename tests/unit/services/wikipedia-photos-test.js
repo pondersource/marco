@@ -177,7 +177,7 @@ module('Unit | Service | wikipedia-photos', function (hooks) {
       'The airport from above',
       'caption is the alt text'
     );
-    assert.strictEqual(first.credit, 'JMRAFFi', 'artist HTML is stripped');
+    assert.strictEqual(first.credit, 'JMRAFFi', 'the artist name is extracted');
     assert.strictEqual(first.license, 'CC BY-SA 4.0');
     assert.strictEqual(
       first.licenseUrl,
@@ -199,6 +199,52 @@ module('Unit | Service | wikipedia-photos', function (hooks) {
     assert.false(
       calls.imageInfoTitles[0].includes('.svg'),
       'no vector graphics are requested'
+    );
+  });
+
+  test('it lists several authors without the Wikimedia labels', async function (assert) {
+    installFetchStub({
+      mediaItems: [
+        { title: 'File:Derived.jpg', type: 'image', showInGallery: true },
+      ],
+      imagePages: {
+        query: {
+          pages: {
+            1: {
+              title: 'File:Derived.jpg',
+              imageinfo: [
+                {
+                  url: 'u',
+                  thumburl: 't',
+                  width: 800,
+                  height: 600,
+                  mime: 'image/jpeg',
+                  extmetadata: {
+                    Artist: {
+                      value:
+                        '<ul><li><a href="//commons.wikimedia.org/wiki/File:Source.jpg" title="File:Source.jpg">File:Source.jpg</a>: ' +
+                        '<a href="//commons.wikimedia.org/wiki/User:Kasa_Fue" title="User:Kasa Fue">Kasa Fue</a></li>\n' +
+                        '<li>derivative work: <a href="//commons.wikimedia.org/wiki/User:Georgfotoart" title="User:Georgfotoart">Georgfotoart</a></li></ul>',
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+    });
+
+    const service = this.owner.lookup('service:wikipedia-photos');
+    const photos = await service.fetchPhotos({
+      lang: 'en',
+      title: 'Test Article',
+    });
+
+    assert.strictEqual(
+      photos[0].credit,
+      'Kasa Fue, Georgfotoart',
+      'the names are joined and the labels dropped'
     );
   });
 

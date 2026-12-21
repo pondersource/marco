@@ -36,6 +36,53 @@ export function stripHtml(value) {
     .trim();
 }
 
+// Layout the author fields use: a hidden span repeats the name for the
+// machine-readable value, and list/row/line boundaries separate contributors.
+const HIDDEN_SPAN =
+  /<\w+[^>]*style="[^"]*display:\s*none[^"]*"[^>]*>[\s\S]*?<\/\w+>/gi;
+const NAME_BREAK = /<\/?(?:li|dd|dt|br|p|div|tr|td|h[1-6])\b[^>]*>|[\n\r]+/gi;
+
+/**
+ * Extracts the human names from a Wikimedia `Artist`/`Credit` value.
+ *
+ * These fields are HTML: a plain name, a link, or a list of contributors whose
+ * entries carry labels ("derivative work:", a source file name) and trailing
+ * locations. The names are the link texts, so a list item's links win (links to
+ * `File:` pages are labels and are skipped); otherwise the item's text is used,
+ * keeping only what follows the last colon. Hidden duplicates are dropped and
+ * several names are joined with ", ".
+ *
+ * @param {string} value
+ * @returns {string}
+ */
+export function authorNames(value) {
+  if (typeof value !== 'string' || !value) return '';
+
+  const names = [];
+  for (const item of value.replace(HIDDEN_SPAN, '').split(NAME_BREAK)) {
+    const links = [];
+    for (const [, attrs, inner] of item.matchAll(
+      /<a\b([^>]*)>([\s\S]*?)<\/a>/gi
+    )) {
+      if (/\/wiki\/[^"']*File:|(^|[\s"'])File:/i.test(attrs)) continue;
+      const name = stripHtml(inner);
+      if (name) links.push(name);
+    }
+    if (links.length) {
+      names.push(...links);
+      continue;
+    }
+
+    const text = stripHtml(item);
+    const name = (
+      text.includes(':') ? text.slice(text.lastIndexOf(':') + 1) : text
+    ).trim();
+    if (name) names.push(name);
+  }
+
+  return [...new Set(names)].join(', ');
+}
+
 function normalizeTitle(title) {
   return String(title).replace(/_/g, ' ').trim();
 }

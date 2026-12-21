@@ -2,6 +2,7 @@ import { module, test } from 'qunit';
 import {
   parseWikipediaTag,
   stripHtml,
+  authorNames,
   wikipediaPageUrl,
   normalizeFileTitle,
   wikipediaPhotoId,
@@ -76,6 +77,76 @@ module('Unit | Utils | wikipedia', function () {
     test('returns an empty string for non-strings', function (assert) {
       assert.strictEqual(stripHtml(undefined), '');
       assert.strictEqual(stripHtml(null), '');
+    });
+  });
+
+  module('authorNames', function () {
+    test('keeps a plain-text name', function (assert) {
+      assert.strictEqual(authorNames('Ballew, W. L'), 'Ballew, W. L');
+    });
+
+    test('uses the text of a link', function (assert) {
+      assert.strictEqual(
+        authorNames('<a href="/wiki/User:JMRAFFi">JMRAFFi</a>'),
+        'JMRAFFi'
+      );
+    });
+
+    test('lists several authors and drops the list labels', function (assert) {
+      // The real `Artist` value of a "derivative work" file: the source file
+      // name and the "derivative work" label are links/text to drop.
+      assert.strictEqual(
+        authorNames(
+          '<ul><li><a href="//commons.wikimedia.org/wiki/File:Source.jpg" title="File:Source.jpg">File:Source.jpg</a>: ' +
+            '<a href="//commons.wikimedia.org/wiki/User:Kasa_Fue" title="User:Kasa Fue">Kasa Fue</a></li>\n' +
+            '<li>derivative work: <a href="//commons.wikimedia.org/wiki/User:Georgfotoart" title="User:Georgfotoart">Georgfotoart</a></li></ul>'
+        ),
+        'Kasa Fue, Georgfotoart'
+      );
+      assert.strictEqual(
+        authorNames(
+          '<ul><li><a href="//commons.wikimedia.org/wiki/User:Wikiolo" title="User:Wikiolo">Wikiolo</a></li>\n' +
+            '<li>derivative work: <a href="//commons.wikimedia.org/wiki/User:MagentaGreen" title="User:MagentaGreen">MagentaGreen</a></li></ul>'
+        ),
+        'Wikiolo, MagentaGreen'
+      );
+    });
+
+    test('drops a hidden duplicate name', function (assert) {
+      assert.strictEqual(
+        authorNames(
+          'Unknown author<span style="display: none;">Unknown author</span>'
+        ),
+        'Unknown author'
+      );
+    });
+
+    test('splits a list of names and drops a trailing location', function (assert) {
+      assert.strictEqual(
+        authorNames(
+          '<dl><dd>United Foreign Missionary Society</dd><dd>United Foreign Missionary Society. Report</dd></dl>'
+        ),
+        'United Foreign Missionary Society, United Foreign Missionary Society. Report'
+      );
+      assert.strictEqual(
+        authorNames(
+          '<a rel="nofollow" href="https://www.flickr.com/people/1">Julio Fugimoto</a> from São Paulo, Brasil'
+        ),
+        'Julio Fugimoto'
+      );
+    });
+
+    test('takes the name after a plain-text label', function (assert) {
+      assert.strictEqual(
+        authorNames('derivative work: Georgfotoart'),
+        'Georgfotoart'
+      );
+    });
+
+    test('returns an empty string for non-strings and empty values', function (assert) {
+      assert.strictEqual(authorNames(undefined), '');
+      assert.strictEqual(authorNames(null), '');
+      assert.strictEqual(authorNames(''), '');
     });
   });
 

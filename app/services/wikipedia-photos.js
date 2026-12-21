@@ -1,5 +1,6 @@
 import Service from '@ember/service';
 import {
+  authorNames,
   isMapOrSymbol,
   normalizeFileTitle,
   parseWikipediaDate,
@@ -59,8 +60,10 @@ function buildPhoto(lang, item, info) {
       .replace(/\.[a-z0-9]+$/i, '')
       .replace(/_/g, ' ');
 
+  // The names only: Wikimedia's author fields wrap them in links and labels
+  // ("derivative work:", a source file name), which `authorNames` strips.
   const credit =
-    stripHtml(ext.Artist?.value) || stripHtml(ext.Credit?.value) || '';
+    authorNames(ext.Artist?.value) || authorNames(ext.Credit?.value) || '';
   const license =
     stripHtml(ext.LicenseShortName?.value) ||
     stripHtml(ext.UsageTerms?.value) ||
