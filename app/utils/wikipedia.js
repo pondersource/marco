@@ -119,6 +119,26 @@ export function normalizeFileTitle(title) {
     .toLowerCase();
 }
 
+// Location/relief map backgrounds used by Wikipedia's `Location map` template;
+// the place pin is a separate SVG overlay, so rendering the bare map makes no
+// sense here. The phrase "location map"/"locator map" is what identifies them —
+// a generic "map" match would wrongly drop genuine content (e.g. a NASA photo
+// categorized under "Maps of volcanoes in El Salvador").
+const LOCATION_MAP = /\b(location|locator)\s+maps?\b/i;
+
+/**
+ * Whether a Wikipedia file is a background location/relief map rather than a
+ * real photo, judged by its title and/or its Commons categories.
+ *
+ * @param {string} fileTitle The `File:…` title.
+ * @param {string} [categories] Pipe-separated Commons categories.
+ * @returns {boolean}
+ */
+export function isLocationMap(fileTitle, categories) {
+  if (LOCATION_MAP.test(normalizeFileTitle(fileTitle))) return true;
+  return typeof categories === 'string' && LOCATION_MAP.test(categories);
+}
+
 // Small, stable, non-cryptographic hash so synthesized photo ids stay unique
 // even when two file titles slugify to the same string.
 function shortHash(text) {

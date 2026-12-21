@@ -1,5 +1,6 @@
 import Service from '@ember/service';
 import {
+  isLocationMap,
   normalizeFileTitle,
   stripHtml,
   wikipediaPageUrl,
@@ -131,6 +132,14 @@ export default class WikipediaPhotosService extends Service {
         if (!info) continue;
         if (info.width && info.width < MIN_WIDTH) continue;
         if (info.mime && !RASTER_MIME.test(info.mime)) continue;
+        if (
+          isLocationMap(
+            info.title || item.title,
+            info.extmetadata?.Categories?.value
+          )
+        ) {
+          continue;
+        }
         photos.push(buildPhoto(lang, item, info));
       }
       return photos;
@@ -151,6 +160,10 @@ export default class WikipediaPhotosService extends Service {
           (item) =>
             !/\.svg$/i.test(item.title) && !/\.svg\.png$/i.test(item.title)
         )
+        // Skip location-map backgrounds identified by their file name; the
+        // ones that only reveal themselves through Commons categories are
+        // dropped after the imageinfo lookup below.
+        .filter((item) => !isLocationMap(item.title))
         .slice(0, MAX_PHOTOS)
     );
   }

@@ -210,6 +210,82 @@ module('Unit | Service | wikipedia-photos', function (hooks) {
     );
   });
 
+  test('it drops location-map backgrounds but keeps maps that are real content', async function (assert) {
+    const calls = installFetchStub({
+      mediaItems: [
+        {
+          title: 'File:El_Salvador_relief_location_map.jpg',
+          type: 'image',
+          showInGallery: true,
+        },
+        {
+          title: 'File:Background_map.jpg',
+          type: 'image',
+          showInGallery: true,
+        },
+        {
+          title: 'File:San_Salvador_From_Space.jpg',
+          type: 'image',
+          showInGallery: true,
+        },
+      ],
+      imagePages: {
+        query: {
+          pages: {
+            1: {
+              title: 'File:Background map.jpg',
+              imageinfo: [
+                {
+                  url: 'https://upload.wikimedia.org/bg.jpg',
+                  thumburl: 'https://upload.wikimedia.org/bg-640.jpg',
+                  width: 1000,
+                  height: 600,
+                  mime: 'image/jpeg',
+                  extmetadata: {
+                    Categories: {
+                      value: 'Relief location maps of El Salvador',
+                    },
+                  },
+                },
+              ],
+            },
+            2: {
+              title: 'File:San Salvador From Space.jpg',
+              imageinfo: [
+                {
+                  url: 'https://upload.wikimedia.org/space.jpg',
+                  thumburl: 'https://upload.wikimedia.org/space-640.jpg',
+                  width: 640,
+                  height: 639,
+                  mime: 'image/jpeg',
+                  extmetadata: {
+                    Categories: {
+                      value:
+                        'Maps of volcanoes in El Salvador|Satellite pictures of El Salvador',
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+    });
+
+    const service = this.owner.lookup('service:wikipedia-photos');
+    const photos = await service.fetchPhotos({
+      lang: 'en',
+      title: 'Test Article',
+    });
+
+    assert.strictEqual(photos.length, 1, 'only the real photo survives');
+    assert.strictEqual(photos[0].alt, 'San Salvador From Space');
+    assert.false(
+      calls.imageInfoTitles[0].includes('relief location map'),
+      'the named location map is not even requested'
+    );
+  });
+
   test('it caches successful results', async function (assert) {
     const calls = installFetchStub();
     const service = this.owner.lookup('service:wikipedia-photos');

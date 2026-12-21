@@ -5,6 +5,7 @@ import {
   wikipediaPageUrl,
   normalizeFileTitle,
   wikipediaPhotoId,
+  isLocationMap,
 } from 'marco/utils/wikipedia';
 
 module('Unit | Utils | wikipedia', function () {
@@ -107,5 +108,32 @@ module('Unit | Utils | wikipedia', function () {
       a,
       wikipediaPhotoId('en', 'File:Ilopango satellite.jpg')
     );
+  });
+
+  module('isLocationMap', function () {
+    test('detects location-map backgrounds in the file name', function (assert) {
+      assert.true(isLocationMap('File:El_Salvador_relief_location_map.jpg'));
+      assert.true(isLocationMap('File:Germany location map.svg'));
+      assert.true(isLocationMap('File:Locator map of Foo.png'));
+    });
+
+    test('detects location-map backgrounds via Commons categories', function (assert) {
+      assert.true(
+        isLocationMap(
+          'File:Somewhere.jpg',
+          'Relief location maps of El Salvador'
+        )
+      );
+    });
+
+    test('keeps genuine photos, including maps that are real content', function (assert) {
+      assert.false(isLocationMap('File:Sansivar.jpg'));
+      assert.false(
+        isLocationMap(
+          'File:San Salvador From Space.jpg',
+          'Maps of volcanoes in El Salvador|Satellite pictures of El Salvador'
+        )
+      );
+    });
   });
 });
