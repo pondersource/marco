@@ -29,7 +29,9 @@ const CLICK_SUPPRESS_MS = 500;
  *
  * Args: the focused photo's event id (resolves the zoom target and provides the
  * reset key — the modifier re-runs when the focus moves) and whether this
- * carousel is the gallery's main view.
+ * carousel is the gallery's main view. A third arg, `resetKey`, lets a caller
+ * force a reset on a layout change of its own (the gallery passes its caption
+ * fold state): the modifier re-runs and tears the zoom down like a resize.
  */
 export default modifier((element, [selectedEventId, enabled]) => {
   if (!enabled) return;

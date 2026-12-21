@@ -85,6 +85,9 @@ function buildPhoto(lang, item, info) {
     isLandscape: width && height ? width >= height : true,
     aspectRatio: width && height ? width / height : 16 / 9,
     alt,
+    // The visible caption in the gallery: the article caption or the Commons
+    // description, never the file-name fallback `alt` carries for screen readers.
+    description: caption || description,
     credit,
     license,
     licenseUrl: typeof licenseUrl === 'string' ? licenseUrl : '',

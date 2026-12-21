@@ -672,6 +672,80 @@ module('Unit | Service | wikipedia-photos', function (hooks) {
     );
   });
 
+  test('it exposes the caption as the photo description, never the file name', async function (assert) {
+    const info = (n, extmetadata) => ({
+      url: `u${n}`,
+      thumburl: `t${n}`,
+      width: 800,
+      height: 600,
+      mime: 'image/jpeg',
+      extmetadata,
+    });
+    installFetchStub({
+      mediaItems: [
+        {
+          title: 'File:Captioned.jpg',
+          type: 'image',
+          showInGallery: true,
+          caption: { text: 'The article caption' },
+        },
+        { title: 'File:Described.jpg', type: 'image', showInGallery: true },
+        { title: 'File:Bare.jpg', type: 'image', showInGallery: true },
+      ],
+      imagePages: {
+        query: {
+          pages: {
+            1: {
+              title: 'File:Captioned.jpg',
+              imageinfo: [
+                info(1, {
+                  ImageDescription: { value: 'A Commons description' },
+                }),
+              ],
+            },
+            2: {
+              title: 'File:Described.jpg',
+              imageinfo: [
+                info(2, {
+                  ImageDescription: { value: 'A Commons description' },
+                }),
+              ],
+            },
+            3: { title: 'File:Bare.jpg', imageinfo: [info(3, {})] },
+          },
+        },
+      },
+    });
+
+    const service = this.owner.lookup('service:wikipedia-photos');
+    const photos = await service.fetchPhotos({
+      lang: 'en',
+      title: 'Test Article',
+    });
+    const byAlt = Object.fromEntries(photos.map((p) => [p.alt, p]));
+
+    assert.strictEqual(
+      byAlt['The article caption'].description,
+      'The article caption',
+      'the article caption wins'
+    );
+    assert.strictEqual(
+      byAlt['A Commons description'].description,
+      'A Commons description',
+      'the Commons description is used when there is no caption'
+    );
+    assert.strictEqual(
+      byAlt.Bare.description,
+      '',
+      'the file-name fallback is not offered as a description'
+    );
+    assert.strictEqual(
+      byAlt.Bare.alt,
+      'Bare',
+      'but `alt` still carries it for screen readers'
+    );
+  });
+
   test('it caches successful results', async function (assert) {
     const calls = installFetchStub();
     const service = this.owner.lookup('service:wikipedia-photos');

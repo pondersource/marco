@@ -8,8 +8,10 @@ import bookmark from 'feather-icons/dist/icons/bookmark.svg?raw';
 import briefcase from 'feather-icons/dist/icons/briefcase.svg?raw';
 import featherCamera from 'feather-icons/dist/icons/camera.svg?raw';
 import checkSquare from 'feather-icons/dist/icons/check-square.svg?raw';
+import chevronDown from 'feather-icons/dist/icons/chevron-down.svg?raw';
 import chevronLeft from 'feather-icons/dist/icons/chevron-left.svg?raw';
 import chevronRight from 'feather-icons/dist/icons/chevron-right.svg?raw';
+import chevronUp from 'feather-icons/dist/icons/chevron-up.svg?raw';
 import alertTriangle from 'feather-icons/dist/icons/alert-triangle.svg?raw';
 import clock from 'feather-icons/dist/icons/clock.svg?raw';
 import crosshair from 'feather-icons/dist/icons/crosshair.svg?raw';
@@ -191,8 +193,10 @@ const ICONS = {
   camera,
   'feather-camera': featherCamera,
   'check-square': checkSquare,
+  'chevron-down': chevronDown,
   'chevron-left': chevronLeft,
   'chevron-right': chevronRight,
+  'chevron-up': chevronUp,
   'cigarette-with-smoke-curl': cigaretteWithSmokeCurl,
   'city-gate': cityGate,
   climbing_wall: climbingWall,

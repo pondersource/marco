@@ -2428,7 +2428,10 @@ button.create-place {
 
 @media (width <= 768px) {
   .photo-gallery-overlay .main-photo-container {
-    padding: 2rem 0;
+    /* Clear the absolutely-positioned header: its 0.5rem top offset + the 48px
+       kebab/close row + a small gap, so the photo can never run under the credit
+       line or the buttons. A photo shorter than the area is centred lower still. */
+    padding: calc(0.5rem + 48px + 0.5rem) 0 2rem;
   }
 }
 
@@ -2436,6 +2439,104 @@ button.create-place {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
+}
+
+/* With a description below it, the photo needs less bottom padding: the caption
+   carries the separation, so the text sits nearer the image and the thumbnails
+   keep their room. Photos without a description are untouched. */
+.photo-gallery-overlay.has-description .main-photo-container {
+  padding-bottom: 0.5rem;
+}
+
+/* Photo description: one ellipsized line that folds out to the full text on tap.
+   It sits between the photo and the thumbnail strip, so expanding it grows
+   upward while the flex: 1 photo area shrinks. */
+.photo-gallery-overlay .photo-gallery-description {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  width: 100%;
+  margin: 0;
+  padding: 0.5rem 1rem 1.5rem;
+  border: 0;
+  appearance: none;
+  background: none;
+  color: rgb(255 255 255 / 80%);
+  font: inherit;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 60%);
+  cursor: pointer;
+}
+
+/* A description short enough to fit is plain text, not a control. */
+.photo-gallery-overlay p.photo-gallery-description {
+  cursor: default;
+}
+
+.photo-gallery-overlay .photo-gallery-description-text {
+  flex: 1;
+  min-width: 0;
+  max-height: 1.4em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  overflow-wrap: anywhere;
+  transition: max-height 220ms ease;
+}
+
+.photo-gallery-overlay
+  .photo-gallery-description.expanded
+  .photo-gallery-description-text {
+  max-height: min(40vh, var(--caption-full-height, 40vh));
+  overflow-y: auto;
+  white-space: normal;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+/* Lifts the clamp for the one measurement that sizes the fold. `scrollHeight`
+   already reports the full content height, so only the wrap and the transition
+   are changed — leaving `max-height` untouched means the class flip can never
+   start an animation. Never painted: added and removed in the same task. */
+.photo-gallery-overlay
+  .photo-gallery-description.is-measuring
+  .photo-gallery-description-text {
+  transition: none;
+  white-space: normal;
+}
+
+.photo-gallery-overlay .photo-gallery-description-chevron {
+  margin-top: 0.15em;
+  color: rgb(255 255 255 / 60%);
+}
+
+/* On a wide screen a full-width caption spans the whole viewport, which reads
+   badly and runs to a very long single line; keep it to twice the sidebar
+   column and centre it. Phones stay full width. */
+@media (width > 768px) {
+  .photo-gallery-overlay .photo-gallery-description {
+    max-width: calc(var(--sidebar-width) * 2);
+    margin-inline: auto;
+  }
+}
+
+@media (width <= 768px) {
+  .photo-gallery-overlay.has-description .main-photo-container {
+    padding-bottom: 0.25rem;
+  }
+
+  .photo-gallery-overlay .photo-gallery-description {
+    padding: 0.4rem 0.75rem 1.25rem;
+    font-size: 0.8rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .photo-gallery-overlay .photo-gallery-description-text {
+    transition: none;
+  }
 }
 
 /* Photo Carousel: Gallery Main Variant */
