@@ -1236,7 +1236,13 @@ export default class NostrDataService extends Service {
       this._contactsResolver = resolve;
     });
 
-    this._cleanupSubscriptions();
+    // Only tear down the previous account's profile-scoped subscriptions here.
+    // `loadProfile` runs on app start (session restore) and must NOT cancel
+    // unrelated live subscriptions — most importantly the selected place's
+    // photo subscription, which is opened while the place route is active.
+    // Cancelling it meant a place opened via a deep link stopped receiving
+    // newly uploaded photos until the place was reopened.
+    this._cleanupProfileSubscriptions();
 
     // Setup models to track state reactively FIRST
     // This way, if cached events populate the store, the UI updates instantly.
@@ -1524,7 +1530,7 @@ export default class NostrDataService extends Service {
     }
   }
 
-  _cleanupSubscriptions() {
+  _cleanupProfileSubscriptions() {
     if (this._requestSub) {
       this._requestSub.unsubscribe();
       this._requestSub = null;
@@ -1547,6 +1553,10 @@ export default class NostrDataService extends Service {
       this._blossomSub.unsubscribe();
       this._blossomSub = null;
     }
+  }
+
+  _cleanupSubscriptions() {
+    this._cleanupProfileSubscriptions();
     if (this._photosSub) {
       this._photosSub.unsubscribe();
       this._photosSub = null;

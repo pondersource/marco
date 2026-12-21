@@ -1256,6 +1256,46 @@ module('Unit | Service | nostr-data | place photos', function (hooks) {
     assert.notOk(first.closed, 'it is still open');
   });
 
+  test('loadProfile keeps the live place photo subscription alive (regression)', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+    const userPubkey = makePubkey(90);
+    const pk = makePubkey(91);
+    const newPhotoId = makeEventId(910);
+
+    // Simulate a place opened via deep link before the stored Nostr session
+    // finishes restoring: the place photo subscriptions are already open.
+    await service.loadPhotosForPlace({ osmId: '910', osmType: 'node' });
+    const timelineSub = service._photosSub;
+    const networkSub = service._photosNetworkSub;
+    assert.ok(timelineSub, 'place photo timeline subscription open');
+
+    // Session restore then loads the user's profile.
+    await service.loadProfile(userPubkey);
+
+    assert.strictEqual(
+      service._photosSub,
+      timelineSub,
+      'loadProfile did not tear down the place photo timeline subscription'
+    );
+    assert.strictEqual(
+      service._photosNetworkSub,
+      networkSub,
+      'loadProfile did not tear down the live place photo subscription'
+    );
+    assert.notOk(timelineSub.closed, 'timeline subscription still open');
+
+    // A photo uploaded afterwards must show up without reopening the place.
+    service._recordProvenance(newPhotoId, 'wss://nostr.kosmos.org');
+    service.store.add(makePhotoEvent(pk, 'osm:node:910', { id: newPhotoId }));
+    await wait(50);
+
+    assert.deepEqual(
+      service.placePhotos.map((e) => e.id),
+      [newPhotoId],
+      'newly uploaded photo is streamed into placePhotos'
+    );
+  });
+
   test('closes the live place photo subscription when switching places', async function (assert) {
     const service = this.owner.lookup('service:nostr-data');
 
