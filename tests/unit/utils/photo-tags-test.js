@@ -69,13 +69,13 @@ module('Unit | Utility | photo-tags', function () {
     );
   });
 
-  test('buildPlacePhotoTags emits a string-encoded taken_at when provided', function (assert) {
+  test('buildPlacePhotoTags emits a day-precision taken_at when provided', function (assert) {
     const tags = buildPlacePhotoTags(PHOTO, PLACE, { takenAt: 1718323200 });
 
     assert.deepEqual(
       tags.find((t) => t[0] === 'taken_at'),
-      ['taken_at', '1718323200'],
-      'taken_at is a string of Unix seconds'
+      ['taken_at', '1718323200', 'day'],
+      'taken_at is Unix seconds as a string, marked day-precision'
     );
   });
 

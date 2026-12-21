@@ -31,7 +31,9 @@ export function buildPlacePhotoTags(photo, place, options = {}) {
   }
 
   if (takenAt) {
-    result.push(['taken_at', String(takenAt)]);
+    // Marco only captures a date, so the value is day-precision and anchored at
+    // midnight UTC (see the taken_at spec).
+    result.push(['taken_at', String(takenAt), 'day']);
   }
 
   if (lat && lon) {

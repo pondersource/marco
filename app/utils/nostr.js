@@ -98,8 +98,12 @@ export function parsePlacePhotos(events) {
         (t) => t[0] === 'published_at'
       )?.[1];
       const publishedAt = publishedAtRaw ? Number(publishedAtRaw) : null;
-      const takenAtRaw = event.tags.find((t) => t[0] === 'taken_at')?.[1];
+      const takenAtTag = event.tags.find((t) => t[0] === 'taken_at');
+      const takenAtRaw = takenAtTag?.[1];
       const takenAt = takenAtRaw ? Number(takenAtRaw) : null;
+      const hasTakenAt = Number.isFinite(takenAt);
+      // An omitted precision means an exact instant; only `day` is special.
+      const takenAtPrecision = takenAtTag?.[2] === 'day' ? 'day' : 'second';
 
       for (const tag of imeta.slice(1)) {
         if (tag.startsWith('url ')) {
@@ -131,7 +135,8 @@ export function parsePlacePhotos(events) {
           pubkey: event.pubkey,
           createdAt: event.created_at,
           publishedAt: publishedAt && publishedAt > 0 ? publishedAt : null,
-          takenAt: Number.isFinite(takenAt) ? takenAt : null,
+          takenAt: hasTakenAt ? takenAt : null,
+          takenAtPrecision: hasTakenAt ? takenAtPrecision : null,
           url,
           thumbUrl,
           blurhash,

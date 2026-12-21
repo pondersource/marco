@@ -120,6 +120,26 @@ module('Unit | Utility | nostr', function () {
         created_at: 200,
         tags: [
           ['i', 'osm:node:123'],
+          ['taken_at', '1718323200', 'day'],
+          ['imeta', 'url https://example.com/photo.jpg'],
+        ],
+      },
+    ];
+
+    const photos = parsePlacePhotos(events);
+
+    assert.strictEqual(photos[0].takenAt, 1718323200);
+    assert.strictEqual(photos[0].takenAtPrecision, 'day');
+    assert.strictEqual(photos[0].createdAt, 200);
+  });
+
+  test('parsePlacePhotos defaults taken_at precision to second when omitted', function (assert) {
+    const events = [
+      {
+        id: 'event-1',
+        pubkey: 'pubkey-1',
+        created_at: 200,
+        tags: [
           ['taken_at', '1718323200'],
           ['imeta', 'url https://example.com/photo.jpg'],
         ],
@@ -129,7 +149,7 @@ module('Unit | Utility | nostr', function () {
     const photos = parsePlacePhotos(events);
 
     assert.strictEqual(photos[0].takenAt, 1718323200);
-    assert.strictEqual(photos[0].createdAt, 200);
+    assert.strictEqual(photos[0].takenAtPrecision, 'second');
   });
 
   test('parsePlacePhotos sets takenAt to null when not present', function (assert) {

@@ -858,6 +858,7 @@ module('Integration | Component | photo-gallery', function (hooks) {
         pubkey: USER_A,
         url: 'https://example.com/photo.jpg',
         takenAt,
+        takenAtPrecision: 'day',
         publishedAt,
         createdAt,
       },
