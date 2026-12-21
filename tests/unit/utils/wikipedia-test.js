@@ -6,6 +6,7 @@ import {
   normalizeFileTitle,
   wikipediaPhotoId,
   isLocationMap,
+  parseWikipediaDate,
 } from 'marco/utils/wikipedia';
 
 module('Unit | Utils | wikipedia', function () {
@@ -134,6 +135,36 @@ module('Unit | Utils | wikipedia', function () {
           'Maps of volcanoes in El Salvador|Satellite pictures of El Salvador'
         )
       );
+    });
+  });
+
+  module('parseWikipediaDate', function () {
+    test('parses a bare year', function (assert) {
+      assert.deepEqual(parseWikipediaDate('2002'), {
+        precision: 'year',
+        timestamp: Date.UTC(2002, 0, 1) / 1000,
+        year: 2002,
+      });
+    });
+
+    test('parses an ISO day and ignores the time', function (assert) {
+      assert.deepEqual(parseWikipediaDate('2014-01-20 22:06'), {
+        precision: 'day',
+        timestamp: Date.UTC(2014, 0, 20) / 1000,
+        year: 2014,
+      });
+      assert.deepEqual(parseWikipediaDate('2007-12-02'), {
+        precision: 'day',
+        timestamp: Date.UTC(2007, 11, 2) / 1000,
+        year: 2007,
+      });
+    });
+
+    test('returns null for blank, "No" or free-form values', function (assert) {
+      assert.strictEqual(parseWikipediaDate('No'), null);
+      assert.strictEqual(parseWikipediaDate(''), null);
+      assert.strictEqual(parseWikipediaDate(undefined), null);
+      assert.strictEqual(parseWikipediaDate('c. 1891'), null);
     });
   });
 });

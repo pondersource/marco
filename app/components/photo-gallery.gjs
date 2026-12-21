@@ -17,6 +17,7 @@ import PhotoCarousel from './photo-carousel';
 import ZapPhotoModal from './zap-photo-modal';
 import Icon from './icon';
 import formatRelativeDate from '../helpers/format-relative-date';
+import { formatRelativeDate as formatDateValue } from '../utils/format-text';
 
 const MAX_NEVENT_RELAY_HINTS = 3;
 
@@ -49,6 +50,22 @@ const GalleryContent = <template>
                 rel="noopener noreferrer"
                 {{on "click" closeMenu}}
               >View on Wikimedia Commons</a>
+              {{#if @photoLicense}}
+                {{#if @photoLicenseUrl}}
+                  <a
+                    class="dropdown-item"
+                    href={{@photoLicenseUrl}}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    {{on "click" closeMenu}}
+                  >License: {{@photoLicense}}</a>
+                {{else}}
+                  <button class="dropdown-item" type="button" disabled>
+                    License:
+                    {{@photoLicense}}
+                  </button>
+                {{/if}}
+              {{/if}}
             {{else}}
               <button
                 class="dropdown-item"
@@ -83,16 +100,28 @@ const GalleryContent = <template>
             <span class="photo-gallery-uploader-name">
               {{if @photoCredit @photoCredit "Wikimedia Commons"}}
             </span>
-            {{#if @photoLicense}}
+            {{#if (or @photoDateLabel @photoLicense)}}
               <span class="photo-gallery-uploader-date">
-                {{#if @photoLicenseUrl}}
-                  <a
-                    href={{@photoLicenseUrl}}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >{{@photoLicense}}</a>
-                {{else}}
-                  {{@photoLicense}}
+                {{#if @photoDateLabel}}
+                  <span
+                    class="photo-gallery-uploader-date-value"
+                  >{{~@photoDateLabel~}}</span>
+                  {{#if @photoLicense}}
+                    <span class="photo-gallery-uploader-date-sep">·</span>
+                  {{/if}}
+                {{/if}}
+                {{#if @photoLicense}}
+                  <span class="photo-gallery-uploader-license">
+                    {{#if @photoLicenseUrl}}
+                      <a
+                        href={{@photoLicenseUrl}}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >{{@photoLicense}}</a>
+                    {{else}}
+                      {{@photoLicense}}
+                    {{/if}}
+                  </span>
                 {{/if}}
               </span>
             {{/if}}
@@ -205,6 +234,18 @@ export default class PhotoGallery extends Component {
 
   get photoSourceUrl() {
     return this.currentPhoto?.sourceUrl || '';
+  }
+
+  // A Wikipedia photo's date, as either a year or a day (never a time). `null`
+  // when the Commons "Date" is absent or not parsable.
+  get photoDateLabel() {
+    const photo = this.currentPhoto;
+    if (!photo) return null;
+    if (photo.dateYear) return String(photo.dateYear);
+    if (!photo.capturedAt) return null;
+    return formatDateValue(photo.capturedAt, {
+      utc: photo.capturedAtPrecision === 'day',
+    });
   }
 
   get canDeletePhoto() {
@@ -490,6 +531,7 @@ export default class PhotoGallery extends Component {
         @photoLicense={{this.photoLicense}}
         @photoLicenseUrl={{this.photoLicenseUrl}}
         @photoSourceUrl={{this.photoSourceUrl}}
+        @photoDateLabel={{this.photoDateLabel}}
         @triggerIcon={{this.triggerIcon}}
         @openZap={{this.openZap}}
         @closeZap={{this.closeZap}}
@@ -520,6 +562,7 @@ export default class PhotoGallery extends Component {
           @photoLicense={{this.photoLicense}}
           @photoLicenseUrl={{this.photoLicenseUrl}}
           @photoSourceUrl={{this.photoSourceUrl}}
+          @photoDateLabel={{this.photoDateLabel}}
           @triggerIcon={{this.triggerIcon}}
           @openZap={{this.openZap}}
           @closeZap={{this.closeZap}}

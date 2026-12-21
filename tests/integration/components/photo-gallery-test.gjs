@@ -1138,6 +1138,7 @@ module('Integration | Component | photo-gallery', function (hooks) {
       licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0',
       sourceUrl: 'https://commons.wikimedia.org/wiki/File:Test.jpg',
       source: 'wikipedia',
+      dateYear: 2002,
     };
     this.selectedPhoto = wikiPhoto;
     this.photos = [wikiPhoto];
@@ -1164,14 +1165,24 @@ module('Integration | Component | photo-gallery', function (hooks) {
       .dom('.photo-gallery-uploader-date a')
       .hasAttribute('href', wikiPhoto.licenseUrl, 'license links out')
       .hasText('CC BY-SA 4.0');
+    assert
+      .dom('.photo-gallery-uploader-date-value')
+      .hasText('2002', 'the Commons date is shown next to the license');
+    assert
+      .dom('.photo-gallery-uploader-date-sep')
+      .hasText('·', 'the date and license are separated by a middot');
 
     await click('.dropdown-trigger-btn');
 
     assert.dom('.dropdown-popover').exists('Dropdown opened');
     assert
-      .dom('.dropdown-popover a')
-      .hasAttribute('href', wikiPhoto.sourceUrl, 'Commons link is offered')
+      .dom(`.dropdown-popover a[href="${wikiPhoto.sourceUrl}"]`)
+      .exists('Commons link is offered')
       .hasText('View on Wikimedia Commons');
+    assert
+      .dom(`.dropdown-popover a[href="${wikiPhoto.licenseUrl}"]`)
+      .exists('license link is offered')
+      .hasText('License: CC BY-SA 4.0');
 
     let copiesEventId = false;
     document.querySelectorAll('.dropdown-item').forEach((item) => {
@@ -1179,5 +1190,42 @@ module('Integration | Component | photo-gallery', function (hooks) {
         copiesEventId = true;
     });
     assert.notOk(copiesEventId, 'event id action is hidden for wiki photos');
+  });
+
+  test('it disables the license menu item when there is no license URL', async function (assert) {
+    const wikiPhoto = {
+      eventId: 'wiki-en-test-photo',
+      url: 'https://upload.wikimedia.org/wikipedia/commons/full.jpg',
+      alt: 'A test photo',
+      credit: 'Jane Doe',
+      license: 'CC BY-SA 3.0',
+      licenseUrl: '',
+      sourceUrl: 'https://commons.wikimedia.org/wiki/File:Test.jpg',
+      source: 'wikipedia',
+    };
+    this.selectedPhoto = wikiPhoto;
+    this.photos = [wikiPhoto];
+
+    await render(
+      <template>
+        <div id="test-container">
+          <div id="modal-portal"></div>
+          <PhotoGallery
+            @photos={{this.photos}}
+            @selectedPhoto={{this.selectedPhoto}}
+          />
+        </div>
+      </template>
+    );
+
+    await click('.dropdown-trigger-btn');
+
+    assert
+      .dom('.dropdown-popover button:disabled')
+      .exists('the license item is a disabled button')
+      .hasText('License: CC BY-SA 3.0');
+    assert
+      .dom('.dropdown-popover a[href=""]')
+      .doesNotExist('no license link is rendered without a URL');
   });
 });

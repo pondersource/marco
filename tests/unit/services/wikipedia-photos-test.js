@@ -286,6 +286,84 @@ module('Unit | Service | wikipedia-photos', function (hooks) {
     );
   });
 
+  test('it maps the Commons date to a year, a day, or nothing', async function (assert) {
+    installFetchStub({
+      mediaItems: [
+        { title: 'File:Year.jpg', type: 'image', showInGallery: true },
+        { title: 'File:Day.jpg', type: 'image', showInGallery: true },
+        { title: 'File:NoDate.jpg', type: 'image', showInGallery: true },
+      ],
+      imagePages: {
+        query: {
+          pages: {
+            1: {
+              title: 'File:Year.jpg',
+              imageinfo: [
+                {
+                  url: 'u1',
+                  thumburl: 't1',
+                  width: 800,
+                  height: 600,
+                  mime: 'image/jpeg',
+                  extmetadata: { DateTimeOriginal: { value: '2002' } },
+                },
+              ],
+            },
+            2: {
+              title: 'File:Day.jpg',
+              imageinfo: [
+                {
+                  url: 'u2',
+                  thumburl: 't2',
+                  width: 800,
+                  height: 600,
+                  mime: 'image/jpeg',
+                  extmetadata: {
+                    DateTimeOriginal: { value: '2014-01-20 22:06' },
+                  },
+                },
+              ],
+            },
+            3: {
+              title: 'File:NoDate.jpg',
+              imageinfo: [
+                {
+                  url: 'u3',
+                  thumburl: 't3',
+                  width: 800,
+                  height: 600,
+                  mime: 'image/jpeg',
+                  extmetadata: { DateTimeOriginal: { value: 'No' } },
+                },
+              ],
+            },
+          },
+        },
+      },
+    });
+
+    const service = this.owner.lookup('service:wikipedia-photos');
+    const photos = await service.fetchPhotos({
+      lang: 'en',
+      title: 'Test Article',
+    });
+    const byAlt = Object.fromEntries(photos.map((p) => [p.alt, p]));
+
+    assert.strictEqual(byAlt.Year.dateYear, 2002, 'a bare year is kept');
+    assert.strictEqual(byAlt.Year.capturedAt, null);
+
+    assert.strictEqual(byAlt.Day.dateYear, null);
+    assert.strictEqual(byAlt.Day.capturedAtPrecision, 'day');
+    assert.strictEqual(
+      byAlt.Day.capturedAt,
+      Date.UTC(2014, 0, 20) / 1000,
+      'only the day is kept, not the time'
+    );
+
+    assert.strictEqual(byAlt.NoDate.capturedAt, null, '"No" yields no date');
+    assert.strictEqual(byAlt.NoDate.dateYear, null);
+  });
+
   test('it caches successful results', async function (assert) {
     const calls = installFetchStub();
     const service = this.owner.lookup('service:wikipedia-photos');

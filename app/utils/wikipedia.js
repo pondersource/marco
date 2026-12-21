@@ -139,6 +139,43 @@ export function isLocationMap(fileTitle, categories) {
   return typeof categories === 'string' && LOCATION_MAP.test(categories);
 }
 
+/**
+ * Parses the `DateTimeOriginal` value (the "Date" row on a Commons file page)
+ * into either a day or a year. Commons dates are free-form, so only clear ISO
+ * dates and bare years are recognized; the time part is ignored, and anything
+ * else — including the literal "No" many uploaders leave — yields `null`.
+ *
+ * @param {string} value
+ * @returns {{precision: 'day'|'year', timestamp: number, year: number}|null}
+ */
+export function parseWikipediaDate(value) {
+  if (typeof value !== 'string') return null;
+  const text = value.trim();
+  if (!text) return null;
+
+  const dayMatch = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:\D|$)/);
+  if (dayMatch) {
+    const year = Number(dayMatch[1]);
+    const month = Number(dayMatch[2]);
+    const day = Number(dayMatch[3]);
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return {
+        precision: 'day',
+        timestamp: Date.UTC(year, month - 1, day) / 1000,
+        year,
+      };
+    }
+  }
+
+  const yearMatch = text.match(/^(\d{4})(?:-\d{2})?$/);
+  if (yearMatch) {
+    const year = Number(yearMatch[1]);
+    return { precision: 'year', timestamp: Date.UTC(year, 0, 1) / 1000, year };
+  }
+
+  return null;
+}
+
 // Small, stable, non-cryptographic hash so synthesized photo ids stay unique
 // even when two file titles slugify to the same string.
 function shortHash(text) {

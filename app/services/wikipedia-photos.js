@@ -2,6 +2,7 @@ import Service from '@ember/service';
 import {
   isLocationMap,
   normalizeFileTitle,
+  parseWikipediaDate,
   stripHtml,
   wikipediaPageUrl,
   wikipediaPhotoId,
@@ -50,6 +51,10 @@ function buildPhoto(lang, item, info) {
     '';
   const licenseUrl = ext.LicenseUrl?.value;
 
+  // The Commons "Date" (`DateTimeOriginal`), reduced to a day or a year.
+  const date = parseWikipediaDate(ext.DateTimeOriginal?.value);
+  const hasDay = date?.precision === 'day';
+
   return {
     eventId: wikipediaPhotoId(lang, fileTitle),
     url,
@@ -63,6 +68,9 @@ function buildPhoto(lang, item, info) {
     licenseUrl: typeof licenseUrl === 'string' ? licenseUrl : '',
     sourceUrl: info.descriptionurl || wikipediaPageUrl(lang, fileTitle),
     source: 'wikipedia',
+    capturedAt: hasDay ? date.timestamp : null,
+    capturedAtPrecision: hasDay ? 'day' : null,
+    dateYear: date?.precision === 'year' ? date.year : null,
   };
 }
 
