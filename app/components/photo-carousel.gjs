@@ -6,6 +6,7 @@ import { and, eq } from 'ember-truth-helpers';
 import Blurhash from './blurhash';
 import Icon from './icon';
 import fadeInImage from '../modifiers/fade-in-image';
+import photoZoom from '../modifiers/photo-zoom';
 import { on } from '@ember/modifier';
 import { modifier } from 'ember-modifier';
 import config from 'marco/config/environment';
@@ -239,6 +240,7 @@ export default class PhotoCarousel extends Component {
           {{this.setupCarousel this.photoKey}}
           {{this.resetScrollPosition @resetKey}}
           {{this.scrollToNewPhoto @scrollToEventId this.photoKey}}
+          {{photoZoom @scrollToEventId this.isGalleryMain}}
           {{on "scroll" this.updateScrollState}}
         >
           {{#each this.photos as |photo|}}
