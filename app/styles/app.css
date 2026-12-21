@@ -17,7 +17,9 @@
   --border-color: #d8d8d8;
   --success-color: #2e7d32;
   --secondary-background-color: #f0f0f0;
-  --map-control-size: 36px;
+
+  /* Visible diameter of the circular map controls (border included). */
+  --map-control-size: 38px;
   --map-control-gap: 0.5rem;
   --map-control-right: 1rem;
   --map-control-bottom: 2.5rem;
@@ -1388,6 +1390,7 @@ abbr[title] {
   display: flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
   width: var(--map-control-size);
   height: var(--map-control-size);
   margin: 0;
@@ -1468,6 +1471,13 @@ abbr[title] {
   top: auto;
   left: auto;
   right: var(--map-control-right);
+}
+
+/* On mobile, match the 40px profile button (.user-avatar). */
+@media (width <= 768px) {
+  :root {
+    --map-control-size: 40px;
+  }
 }
 
 /* Icons */
