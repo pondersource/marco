@@ -139,38 +139,104 @@ export function isLocationMap(fileTitle, categories) {
   return typeof categories === 'string' && LOCATION_MAP.test(categories);
 }
 
+// English month names, as Wikimedia renders them. Matching only the first three
+// letters lets "Jan", "Jan." and "January" share an entry.
+const MONTHS = [
+  'january',
+  'february',
+  'march',
+  'april',
+  'may',
+  'june',
+  'july',
+  'august',
+  'september',
+  'october',
+  'november',
+  'december',
+];
+
+function monthNumber(name) {
+  const key = name.toLowerCase().replace(/\.$/, '').slice(0, 3);
+  if (key.length < 3) return 0;
+  const index = MONTHS.findIndex((month) => month.startsWith(key));
+  return index === -1 ? 0 : index + 1;
+}
+
+function dayResult(year, month, day) {
+  return {
+    precision: 'day',
+    timestamp: Date.UTC(year, month - 1, day) / 1000,
+    year,
+  };
+}
+
+function yearResult(year) {
+  return { precision: 'year', timestamp: Date.UTC(year, 0, 1) / 1000, year };
+}
+
 /**
- * Parses the `DateTimeOriginal` value (the "Date" row on a Commons file page)
- * into either a day or a year. Commons dates are free-form, so only clear ISO
- * dates and bare years are recognized; the time part is ignored, and anything
- * else — including the literal "No" many uploaders leave — yields `null`.
+ * Parses a Wikimedia date value into either a day or a year.
+ *
+ * Two shapes are handled. The EXIF `DateTimeOriginal`/`DateTimeDigitized` fields
+ * are a locale-independent `YYYY:MM:DD HH:MM:SS`; the `extmetadata` "Date" row is
+ * free-form and rendered in the requesting wiki's language, and Wikimedia often
+ * appends an annotation — an Exif note ("4 January 2022, 02:07 (according to
+ * Exif data)") or structured-data qualifiers ("1652date QS:P571,…"). Each pattern
+ * therefore matches a clean date at the start and ignores whatever follows. The
+ * time is always dropped, and anything with no recognizable date — including the
+ * literal "No" and ranges like "between 1771 and 1789" — yields `null`.
  *
  * @param {string} value
  * @returns {{precision: 'day'|'year', timestamp: number, year: number}|null}
  */
 export function parseWikipediaDate(value) {
   if (typeof value !== 'string') return null;
-  const text = value.trim();
+  // Drop any markup (the Exif note is an anchor) and collapse whitespace, so the
+  // date is a plain leading token.
+  const text = stripHtml(value);
   if (!text) return null;
 
-  const dayMatch = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:\D|$)/);
-  if (dayMatch) {
-    const year = Number(dayMatch[1]);
-    const month = Number(dayMatch[2]);
-    const day = Number(dayMatch[3]);
-    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      return {
-        precision: 'day',
-        timestamp: Date.UTC(year, month - 1, day) / 1000,
-        year,
-      };
+  // `2022-01-04`, `2016-05-20 12:37` and the EXIF `2022:01:04 02:07:49`.
+  const numeric = text.match(/^(\d{4})[-:](\d{2})[-:](\d{2})(?:\D|$)/);
+  if (numeric) {
+    const year = Number(numeric[1]);
+    const month = Number(numeric[2]);
+    const day = Number(numeric[3]);
+    if (year >= 1 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return dayResult(year, month, day);
     }
   }
 
-  const yearMatch = text.match(/^(\d{4})(?:-\d{2})?$/);
+  // `4 January 2022`, `23 November 1935date QS:P571,…`, `Taken on 5 March 2009`.
+  const dayFirst = text
+    .replace(/^(?:photo(?:graph)?\s+)?taken\s+on\s+/i, '')
+    .match(/^(\d{1,2})\s+([A-Za-z]{3,9})\.?,?\s+(\d{4})/);
+  if (dayFirst) {
+    const day = Number(dayFirst[1]);
+    const month = monthNumber(dayFirst[2]);
+    const year = Number(dayFirst[3]);
+    if (year >= 1 && month && day >= 1 && day <= 31) {
+      return dayResult(year, month, day);
+    }
+  }
+
+  // `January 4, 2022`.
+  const monthFirst = text.match(/^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})/);
+  if (monthFirst) {
+    const month = monthNumber(monthFirst[1]);
+    const day = Number(monthFirst[2]);
+    const year = Number(monthFirst[3]);
+    if (year >= 1 && month && day >= 1 && day <= 31) {
+      return dayResult(year, month, day);
+    }
+  }
+
+  // A bare year, with anything after it ignored (`2012`, `1652date QS:…`).
+  const yearMatch = text.match(/^(\d{4})(?!\d)/);
   if (yearMatch) {
     const year = Number(yearMatch[1]);
-    return { precision: 'year', timestamp: Date.UTC(year, 0, 1) / 1000, year };
+    if (year >= 1) return yearResult(year);
   }
 
   return null;

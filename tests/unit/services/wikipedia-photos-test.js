@@ -364,6 +364,103 @@ module('Unit | Service | wikipedia-photos', function (hooks) {
     assert.strictEqual(byAlt.NoDate.dateYear, null);
   });
 
+  test('it prefers the EXIF capture date over the localized "Date" row', async function (assert) {
+    installFetchStub({
+      mediaItems: [
+        { title: 'File:Exif.jpg', type: 'image', showInGallery: true },
+        { title: 'File:Fallback.jpg', type: 'image', showInGallery: true },
+        { title: 'File:NoDate.jpg', type: 'image', showInGallery: true },
+      ],
+      imagePages: {
+        query: {
+          pages: {
+            1: {
+              title: 'File:Exif.jpg',
+              imageinfo: [
+                {
+                  url: 'u1',
+                  thumburl: 't1',
+                  width: 800,
+                  height: 600,
+                  mime: 'image/jpeg',
+                  // Locale-independent EXIF date, plus a "Date" row that an
+                  // English-only parser would not understand.
+                  metadata: [
+                    { name: 'DateTimeOriginal', value: '2022:01:04 02:07:49' },
+                  ],
+                  extmetadata: {
+                    DateTimeOriginal: {
+                      value: '4 de enero de 2022, 02:07 (según los datos Exif)',
+                    },
+                  },
+                },
+              ],
+            },
+            2: {
+              title: 'File:Fallback.jpg',
+              imageinfo: [
+                {
+                  url: 'u2',
+                  thumburl: 't2',
+                  width: 800,
+                  height: 600,
+                  mime: 'image/jpeg',
+                  // No EXIF metadata: fall back to the free-form "Date" row.
+                  extmetadata: {
+                    DateTimeOriginal: {
+                      value: '4 January 2022, 02:07 (according to Exif data)',
+                    },
+                  },
+                },
+              ],
+            },
+            3: {
+              title: 'File:NoDate.jpg',
+              imageinfo: [
+                {
+                  url: 'u3',
+                  thumburl: 't3',
+                  width: 800,
+                  height: 600,
+                  mime: 'image/jpeg',
+                  metadata: [
+                    { name: 'DateTimeOriginal', value: '0000:00:00 00:00:00' },
+                  ],
+                  extmetadata: { DateTimeOriginal: { value: 'No' } },
+                },
+              ],
+            },
+          },
+        },
+      },
+    });
+
+    const service = this.owner.lookup('service:wikipedia-photos');
+    const photos = await service.fetchPhotos({
+      lang: 'en',
+      title: 'Test Article',
+    });
+    const byAlt = Object.fromEntries(photos.map((p) => [p.alt, p]));
+
+    assert.strictEqual(
+      byAlt.Exif.capturedAt,
+      Date.UTC(2022, 0, 4) / 1000,
+      'the EXIF day is used'
+    );
+    assert.strictEqual(byAlt.Exif.capturedAtPrecision, 'day');
+    assert.strictEqual(
+      byAlt.Fallback.capturedAt,
+      Date.UTC(2022, 0, 4) / 1000,
+      'the "Date" row is parsed when EXIF is absent'
+    );
+    assert.strictEqual(
+      byAlt.NoDate.capturedAt,
+      null,
+      'an invalid EXIF date with a "No" Date row yields no date'
+    );
+    assert.strictEqual(byAlt.NoDate.dateYear, null);
+  });
+
   test('it caches successful results', async function (assert) {
     const calls = installFetchStub();
     const service = this.owner.lookup('service:wikipedia-photos');

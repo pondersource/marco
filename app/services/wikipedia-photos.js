@@ -19,6 +19,16 @@ const THUMB_WIDTH = 640;
 const REQUEST_TIMEOUT_MS = 10000;
 const RASTER_MIME = /^image\/(jpeg|png|gif|webp)$/i;
 
+// The raw EXIF capture date (`DateTimeOriginal`, else `DateTimeDigitized`) from
+// `imageinfo`'s `metadata`, as `YYYY:MM:DD HH:MM:SS`. Unlike the `extmetadata`
+// "Date" row — which Wikimedia renders in the requesting wiki's language — this
+// is locale-independent, so it is the preferred source.
+function exifCaptureDate(metadata) {
+  if (!Array.isArray(metadata)) return null;
+  const field = (name) => metadata.find((entry) => entry?.name === name)?.value;
+  return field('DateTimeOriginal') || field('DateTimeDigitized') || null;
+}
+
 function buildPhoto(lang, item, info) {
   const ext = info.extmetadata || {};
   const width = Number(info.width) || 0;
@@ -51,8 +61,11 @@ function buildPhoto(lang, item, info) {
     '';
   const licenseUrl = ext.LicenseUrl?.value;
 
-  // The Commons "Date" (`DateTimeOriginal`), reduced to a day or a year.
-  const date = parseWikipediaDate(ext.DateTimeOriginal?.value);
+  // The capture date. Prefer the locale-independent EXIF value; fall back to
+  // the Commons "Date" row, which Wikimedia renders in the wiki's language.
+  const date =
+    parseWikipediaDate(exifCaptureDate(info.metadata)) ||
+    parseWikipediaDate(ext.DateTimeOriginal?.value);
   const hasDay = date?.precision === 'day';
 
   return {
@@ -195,7 +208,7 @@ export default class WikipediaPhotosService extends Service {
     const titles = fileTitles.join('|');
     const url =
       `https://${lang}.wikipedia.org/w/api.php?action=query&format=json&origin=*` +
-      `&prop=imageinfo&iiprop=${encodeURIComponent('url|size|mime|extmetadata')}` +
+      `&prop=imageinfo&iiprop=${encodeURIComponent('url|size|mime|extmetadata|metadata')}` +
       `&iiurlwidth=${THUMB_WIDTH}&titles=${encodeURIComponent(titles)}`;
     // eslint-disable-next-line warp-drive/no-external-request-patterns
     const res = await fetch(url, {

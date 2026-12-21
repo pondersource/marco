@@ -160,11 +160,85 @@ module('Unit | Utils | wikipedia', function () {
       });
     });
 
+    test('parses an EXIF day (colon separator) and ignores the time', function (assert) {
+      assert.deepEqual(parseWikipediaDate('2022:01:04 02:07:49'), {
+        precision: 'day',
+        timestamp: Date.UTC(2022, 0, 4) / 1000,
+        year: 2022,
+      });
+    });
+
+    test('parses a day-month-year date with an annotation after it', function (assert) {
+      // The real Commons value, including the anchor Wikimedia wraps the Exif
+      // note in; only the date is kept.
+      assert.deepEqual(
+        parseWikipediaDate(
+          '4 January 2022, 02:07\u00a0(according to <span lang="en" dir="ltr">' +
+            '<a href="https://en.wikipedia.org/wiki/Exif">Exif</a></span> data)'
+        ),
+        {
+          precision: 'day',
+          timestamp: Date.UTC(2022, 0, 4) / 1000,
+          year: 2022,
+        }
+      );
+      assert.deepEqual(
+        parseWikipediaDate(
+          '23 November 1935date QS:P571,+1935-11-23T00:00:00Z/11'
+        ),
+        {
+          precision: 'day',
+          timestamp: Date.UTC(1935, 10, 23) / 1000,
+          year: 1935,
+        }
+      );
+      assert.deepEqual(parseWikipediaDate('Taken on 5 March 2009'), {
+        precision: 'day',
+        timestamp: Date.UTC(2009, 2, 5) / 1000,
+        year: 2009,
+      });
+      assert.deepEqual(parseWikipediaDate('4 Jan 2022'), {
+        precision: 'day',
+        timestamp: Date.UTC(2022, 0, 4) / 1000,
+        year: 2022,
+      });
+      assert.deepEqual(parseWikipediaDate('January 4, 2022'), {
+        precision: 'day',
+        timestamp: Date.UTC(2022, 0, 4) / 1000,
+        year: 2022,
+      });
+    });
+
+    test('parses a bare year with structured-data qualifiers after it', function (assert) {
+      assert.deepEqual(
+        parseWikipediaDate('1652date QS:P571,+1652-00-00T00:00:00Z/9'),
+        {
+          precision: 'year',
+          timestamp: Date.UTC(1652, 0, 1) / 1000,
+          year: 1652,
+        }
+      );
+    });
+
     test('returns null for blank, "No" or free-form values', function (assert) {
       assert.strictEqual(parseWikipediaDate('No'), null);
       assert.strictEqual(parseWikipediaDate(''), null);
       assert.strictEqual(parseWikipediaDate(undefined), null);
       assert.strictEqual(parseWikipediaDate('c. 1891'), null);
+      assert.strictEqual(parseWikipediaDate('Unknown date'), null);
+    });
+
+    test('returns null for date ranges', function (assert) {
+      assert.strictEqual(
+        parseWikipediaDate(
+          'from 2010 until 2026date QS:P,+2050-00-00T00:00:00Z/7'
+        ),
+        null
+      );
+      assert.strictEqual(
+        parseWikipediaDate('between 1771 and 1789date QS:P571,+1750-00-00'),
+        null
+      );
     });
   });
 });
