@@ -2582,6 +2582,7 @@ button.create-place {
   gap: 0.25rem;
 }
 
+/* Menu entries can be <button> or <a>; make links look like the buttons. */
 .dropdown-item {
   background: transparent;
   border: none;
@@ -2591,6 +2592,8 @@ button.create-place {
   font-size: 0.95rem;
   color: var(--body-text-color);
   white-space: nowrap;
+  text-decoration: none;
+  display: block;
 }
 
 .dropdown-item:hover {
@@ -2643,6 +2646,14 @@ button.create-place {
   font-size: 0.8rem;
   color: rgb(255 255 255 / 70%);
   white-space: nowrap;
+}
+
+/* The header block ignores pointer events; re-enable them for the credit and
+   license links shown on Wikimedia photos. */
+.photo-gallery-overlay .photo-gallery-uploader-info a {
+  color: inherit;
+  text-decoration: underline;
+  pointer-events: auto;
 }
 
 @media (width <= 768px) {

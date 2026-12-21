@@ -1,0 +1,259 @@
+import { module, test } from 'qunit';
+import { setupTest } from 'marco/tests/helpers';
+
+const MEDIA_LIST_URL =
+  'https://en.wikipedia.org/api/rest_v1/page/media-list/Test_Article';
+
+function ok(data) {
+  return { ok: true, status: 200, json: async () => data };
+}
+
+function failure(status = 500) {
+  return { ok: false, status, json: async () => ({}) };
+}
+
+const MEDIA_ITEMS = [
+  {
+    title: 'File:Ilopango_Air.jpg',
+    type: 'image',
+    showInGallery: true,
+    caption: { text: 'The airport from above' },
+  },
+  {
+    title: 'File:El_Salvador_location_map.svg',
+    type: 'image',
+    showInGallery: true,
+  },
+  { title: 'File:Ilopango_satellite.jpg', type: 'image', showInGallery: true },
+  { title: 'File:Too_small.png', type: 'image', showInGallery: true },
+];
+
+const IMAGE_INFO_PAGES = {
+  // Deliberately out of media-list order to prove ordering follows the article.
+  query: {
+    pages: {
+      2: {
+        title: 'File:Ilopango satellite.jpg',
+        imageinfo: [
+          {
+            url: 'https://upload.wikimedia.org/satellite.jpg',
+            thumburl: 'https://upload.wikimedia.org/satellite-640.jpg',
+            width: 903,
+            height: 553,
+            mime: 'image/jpeg',
+            descriptionurl:
+              'https://commons.wikimedia.org/wiki/File:Ilopango_satellite.jpg',
+            extmetadata: {},
+          },
+        ],
+      },
+      4: {
+        title: 'File:Too small.png',
+        imageinfo: [
+          {
+            url: 'https://upload.wikimedia.org/small.png',
+            thumburl: 'https://upload.wikimedia.org/small.png',
+            width: 100,
+            height: 80,
+            mime: 'image/png',
+            extmetadata: {},
+          },
+        ],
+      },
+      1: {
+        title: 'File:Ilopango Air.jpg',
+        imageinfo: [
+          {
+            url: 'https://upload.wikimedia.org/air.jpg',
+            thumburl: 'https://upload.wikimedia.org/air-640.jpg',
+            responsiveUrls: { 2: 'https://upload.wikimedia.org/air-1280.jpg' },
+            width: 4608,
+            height: 3456,
+            mime: 'image/jpeg',
+            descriptionurl:
+              'https://commons.wikimedia.org/wiki/File:Ilopango_Air.jpg',
+            extmetadata: {
+              Artist: { value: '<a href="#">JMRAFFi</a>' },
+              LicenseShortName: { value: 'CC BY-SA 4.0' },
+              LicenseUrl: {
+                value: 'https://creativecommons.org/licenses/by-sa/4.0',
+              },
+            },
+          },
+        ],
+      },
+    },
+  },
+};
+
+function installFetchStub({
+  mediaItems = MEDIA_ITEMS,
+  imagePages = IMAGE_INFO_PAGES,
+} = {}) {
+  const calls = { mediaList: 0, imageInfo: 0, imageInfoTitles: [] };
+  window.fetch = async (url) => {
+    if (url.includes('/api/rest_v1/page/media-list/')) {
+      calls.mediaList++;
+      return ok({ items: mediaItems });
+    }
+    if (url.includes('/w/api.php')) {
+      calls.imageInfo++;
+      const match = url.match(/titles=([^&]*)/);
+      calls.imageInfoTitles.push(decodeURIComponent(match ? match[1] : ''));
+      return ok(imagePages);
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  return calls;
+}
+
+// Records the requested URL without using a `return` inside a test callback
+// (which `qunit/no-early-return` forbids), so keep it at module scope.
+function recordingFetch(store) {
+  return async (url) => {
+    store.requestedUrl = url;
+    return ok({ items: [] });
+  };
+}
+
+module('Unit | Service | wikipedia-photos', function (hooks) {
+  setupTest(hooks);
+
+  hooks.beforeEach(function () {
+    this.originalFetch = window.fetch;
+  });
+
+  hooks.afterEach(function () {
+    window.fetch = this.originalFetch;
+  });
+
+  test('it builds the media-list URL from the parsed tag', async function (assert) {
+    const store = {};
+    window.fetch = recordingFetch(store);
+
+    const service = this.owner.lookup('service:wikipedia-photos');
+    await service.fetchPhotos({ lang: 'en', title: 'Test Article' });
+
+    assert.strictEqual(store.requestedUrl, MEDIA_LIST_URL);
+  });
+
+  test('it merges article images with their credit and license, in order', async function (assert) {
+    const calls = installFetchStub();
+    const service = this.owner.lookup('service:wikipedia-photos');
+
+    const photos = await service.fetchPhotos({
+      lang: 'en',
+      title: 'Test Article',
+    });
+
+    assert.strictEqual(photos.length, 2, 'svg and tiny images are dropped');
+    assert.true(photos[0].eventId.startsWith('wiki-en-'));
+    assert.deepEqual(
+      photos.map((p) => p.sourceUrl),
+      [
+        'https://commons.wikimedia.org/wiki/File:Ilopango_Air.jpg',
+        'https://commons.wikimedia.org/wiki/File:Ilopango_satellite.jpg',
+      ],
+      'order follows the article, not the imageinfo response'
+    );
+
+    const first = photos[0];
+    assert.strictEqual(
+      first.alt,
+      'The airport from above',
+      'caption is the alt text'
+    );
+    assert.strictEqual(first.credit, 'JMRAFFi', 'artist HTML is stripped');
+    assert.strictEqual(first.license, 'CC BY-SA 4.0');
+    assert.strictEqual(
+      first.licenseUrl,
+      'https://creativecommons.org/licenses/by-sa/4.0'
+    );
+    assert.strictEqual(
+      first.thumbUrl,
+      'https://upload.wikimedia.org/air-640.jpg',
+      'thumb uses the requested width'
+    );
+    assert.strictEqual(
+      first.url,
+      'https://upload.wikimedia.org/air-1280.jpg',
+      'full uses the 2x variant'
+    );
+    assert.true(first.isLandscape);
+    assert.strictEqual(first.source, 'wikipedia');
+
+    assert.false(
+      calls.imageInfoTitles[0].includes('.svg'),
+      'no vector graphics are requested'
+    );
+  });
+
+  test('it falls back to the original URL when no 2x variant exists', async function (assert) {
+    installFetchStub();
+    const service = this.owner.lookup('service:wikipedia-photos');
+
+    const photos = await service.fetchPhotos({
+      lang: 'en',
+      title: 'Test Article',
+    });
+    const satellite = photos.find((p) => p.alt === 'Ilopango satellite');
+
+    assert.strictEqual(
+      satellite.thumbUrl,
+      'https://upload.wikimedia.org/satellite-640.jpg',
+      'thumb uses the requested width'
+    );
+    assert.strictEqual(
+      satellite.url,
+      'https://upload.wikimedia.org/satellite.jpg',
+      'full url falls back to the original'
+    );
+  });
+
+  test('it caches successful results', async function (assert) {
+    const calls = installFetchStub();
+    const service = this.owner.lookup('service:wikipedia-photos');
+
+    await service.fetchPhotos({ lang: 'en', title: 'Test Article' });
+    await service.fetchPhotos({ lang: 'en', title: 'Test Article' });
+
+    assert.strictEqual(calls.mediaList, 1, 'media-list is only requested once');
+    assert.strictEqual(calls.imageInfo, 1, 'imageinfo is only requested once');
+  });
+
+  test('it does not cache failures', async function (assert) {
+    let attempts = 0;
+    window.fetch = async () => {
+      attempts++;
+      return failure();
+    };
+
+    const service = this.owner.lookup('service:wikipedia-photos');
+
+    assert.deepEqual(
+      await service.fetchPhotos({ lang: 'en', title: 'Test Article' }),
+      [],
+      'a failed load resolves to an empty list'
+    );
+    await service.fetchPhotos({ lang: 'en', title: 'Test Article' });
+
+    assert.strictEqual(attempts, 2, 'a failed load is retried');
+  });
+
+  test('it returns an empty list for an article without images', async function (assert) {
+    installFetchStub({ mediaItems: [] });
+    const service = this.owner.lookup('service:wikipedia-photos');
+
+    assert.deepEqual(
+      await service.fetchPhotos({ lang: 'en', title: 'Test Article' }),
+      []
+    );
+  });
+
+  test('it returns an empty list when no tag is given', async function (assert) {
+    installFetchStub();
+    const service = this.owner.lookup('service:wikipedia-photos');
+
+    assert.deepEqual(await service.fetchPhotos(null), []);
+  });
+});

@@ -1,0 +1,149 @@
+// Helpers for working with OSM `wikipedia` tags and the media of the linked
+// Wikipedia article (see `app/services/wikipedia-photos.js`).
+
+// A language-qualified title, e.g. `en:Ilopango International Airport`.
+const LANG_PREFIX = /^([a-z][a-z0-9-]*):(.+)$/i;
+
+function decodeEntities(text) {
+  return text
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code) =>
+      String.fromCodePoint(parseInt(code, 16))
+    )
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;|&#0*39;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&amp;/gi, '&');
+}
+
+/**
+ * Strips HTML markup and decodes the common entities that appear in Wikimedia
+ * `extmetadata` values (e.g. the `Artist` field is an anchor tag). Use this
+ * before rendering a value as plain text.
+ *
+ * @param {string} value
+ * @returns {string}
+ */
+export function stripHtml(value) {
+  if (typeof value !== 'string' || !value) return '';
+  // Remove tags, then decode entities. Run the decode twice so escaped
+  // entities like `&amp;nbsp;` collapse correctly.
+  const withoutTags = value.replace(/<[^>]*>/g, '');
+  return decodeEntities(decodeEntities(withoutTags))
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function normalizeTitle(title) {
+  return String(title).replace(/_/g, ' ').trim();
+}
+
+function buildTag(value, defaultLang, { detectPrefix }) {
+  if (typeof value !== 'string') return null;
+
+  // A tag can hold several semicolon-separated values; the first one wins.
+  const first = value
+    .split(';')
+    .map((part) => part.trim())
+    .filter(Boolean)[0];
+  if (!first) return null;
+
+  if (detectPrefix) {
+    const match = first.match(LANG_PREFIX);
+    if (match) {
+      return { lang: match[1].toLowerCase(), title: normalizeTitle(match[2]) };
+    }
+  }
+
+  return {
+    lang: (defaultLang || 'en').toLowerCase(),
+    title: normalizeTitle(first),
+  };
+}
+
+/**
+ * Parses the Wikipedia link of an OSM place from its tags.
+ *
+ * Handles the standard `wikipedia=lang:Title` form (language prefix optional)
+ * as well as the `wikipedia:<lang>=Title` form. Only the exact `wikipedia` and
+ * `wikipedia:<lang>` keys count — `operator:wikipedia` and `brand:wikipedia`
+ * are intentionally ignored.
+ *
+ * @param {object} tags OSM tags
+ * @returns {{lang: string, title: string}|null}
+ */
+export function parseWikipediaTag(tags) {
+  if (!tags || typeof tags !== 'object') return null;
+
+  if (typeof tags.wikipedia === 'string' && tags.wikipedia.trim()) {
+    const parsed = buildTag(tags.wikipedia, 'en', { detectPrefix: true });
+    if (parsed && parsed.title) return parsed;
+  }
+
+  for (const key of Object.keys(tags)) {
+    const match = key.match(/^wikipedia:([a-z][a-z0-9-]*)$/i);
+    if (!match) continue;
+    const parsed = buildTag(tags[key], match[1], { detectPrefix: false });
+    if (parsed && parsed.title) return parsed;
+  }
+
+  return null;
+}
+
+/**
+ * The canonical reader URL for a Wikipedia article.
+ *
+ * @param {string} lang
+ * @param {string} title
+ * @returns {string}
+ */
+export function wikipediaPageUrl(lang, title) {
+  const encoded = encodeURIComponent(normalizeTitle(title).replace(/ /g, '_'));
+  return `https://${lang}.wikipedia.org/wiki/${encoded}`;
+}
+
+/**
+ * Normalizes a `File:` title for matching between API responses (which
+ * disagree on underscores vs spaces and casing).
+ *
+ * @param {string} title
+ * @returns {string}
+ */
+export function normalizeFileTitle(title) {
+  return String(title || '')
+    .replace(/^File:/i, '')
+    .replace(/_/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+// Small, stable, non-cryptographic hash so synthesized photo ids stay unique
+// even when two file titles slugify to the same string.
+function shortHash(text) {
+  let hash = 5381;
+  for (let i = 0; i < text.length; i++) {
+    hash = ((hash << 5) + hash + text.charCodeAt(i)) | 0;
+  }
+  return (hash >>> 0).toString(36);
+}
+
+/**
+ * Builds an attribute-selector-safe photo id for a Wikipedia file. The
+ * carousel looks photos up with `[data-event-id="…"]`, so the value must not
+ * contain quotes, colons or other selector-hostile characters.
+ *
+ * @param {string} lang
+ * @param {string} fileTitle The `File:…` title from the API.
+ * @returns {string}
+ */
+export function wikipediaPhotoId(lang, fileTitle) {
+  const slug = normalizeFileTitle(fileTitle)
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
+  return `wiki-${lang}-${slug || 'photo'}-${shortHash(
+    normalizeFileTitle(fileTitle)
+  )}`;
+}

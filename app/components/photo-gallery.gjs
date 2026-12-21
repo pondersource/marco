@@ -41,16 +41,26 @@ const GalleryContent = <template>
             @iconColor="white"
             as |closeMenu|
           >
-            <button
-              class="dropdown-item"
-              type="button"
-              {{on "click" (fn @copyEventId closeMenu)}}
-            >Copy photo event ID</button>
-            <button
-              class="dropdown-item"
-              type="button"
-              {{on "click" (fn @copyShareLink closeMenu)}}
-            >Copy share link</button>
+            {{#if @isWikipediaPhoto}}
+              <a
+                class="dropdown-item"
+                href={{@photoSourceUrl}}
+                target="_blank"
+                rel="noopener noreferrer"
+                {{on "click" closeMenu}}
+              >View on Wikimedia Commons</a>
+            {{else}}
+              <button
+                class="dropdown-item"
+                type="button"
+                {{on "click" (fn @copyEventId closeMenu)}}
+              >Copy photo event ID</button>
+              <button
+                class="dropdown-item"
+                type="button"
+                {{on "click" (fn @copyShareLink closeMenu)}}
+              >Copy share link</button>
+            {{/if}}
             {{#if @canZapPhoto}}
               <button
                 class="dropdown-item"
@@ -68,7 +78,26 @@ const GalleryContent = <template>
           </DropdownMenu>
         </div>
 
-        {{#if (or @uploaderName @photoDate)}}
+        {{#if @isWikipediaPhoto}}
+          <div class="photo-gallery-uploader-info">
+            <span class="photo-gallery-uploader-name">
+              {{if @photoCredit @photoCredit "Wikimedia Commons"}}
+            </span>
+            {{#if @photoLicense}}
+              <span class="photo-gallery-uploader-date">
+                {{#if @photoLicenseUrl}}
+                  <a
+                    href={{@photoLicenseUrl}}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >{{@photoLicense}}</a>
+                {{else}}
+                  {{@photoLicense}}
+                {{/if}}
+              </span>
+            {{/if}}
+          </div>
+        {{else if (or @uploaderName @photoDate)}}
           <div class="photo-gallery-uploader-info">
             {{#if @uploaderName}}
               <span class="photo-gallery-uploader-name">{{@uploaderName}}</span>
@@ -158,14 +187,37 @@ export default class PhotoGallery extends Component {
     );
   }
 
+  get isWikipediaPhoto() {
+    return this.currentPhoto?.source === 'wikipedia';
+  }
+
+  get photoCredit() {
+    return this.currentPhoto?.credit || '';
+  }
+
+  get photoLicense() {
+    return this.currentPhoto?.license || '';
+  }
+
+  get photoLicenseUrl() {
+    return this.currentPhoto?.licenseUrl || '';
+  }
+
+  get photoSourceUrl() {
+    return this.currentPhoto?.sourceUrl || '';
+  }
+
   get canDeletePhoto() {
     return (
-      this.isCreator && this.settings.experimentalEnablePhotoDeletion === true
+      !this.isWikipediaPhoto &&
+      this.isCreator &&
+      this.settings.experimentalEnablePhotoDeletion === true
     );
   }
 
   get canZapPhoto() {
     return (
+      !this.isWikipediaPhoto &&
       !this.isCreator &&
       this.nostrAuth.isConnected &&
       !!this.nostrZap.getLightningAddress(this.currentPhoto?.pubkey)
@@ -433,6 +485,11 @@ export default class PhotoGallery extends Component {
         @uploaderName={{this.uploaderName}}
         @photoDate={{this.photoDate}}
         @photoDateUtc={{this.photoDateUtc}}
+        @isWikipediaPhoto={{this.isWikipediaPhoto}}
+        @photoCredit={{this.photoCredit}}
+        @photoLicense={{this.photoLicense}}
+        @photoLicenseUrl={{this.photoLicenseUrl}}
+        @photoSourceUrl={{this.photoSourceUrl}}
         @triggerIcon={{this.triggerIcon}}
         @openZap={{this.openZap}}
         @closeZap={{this.closeZap}}
@@ -458,6 +515,11 @@ export default class PhotoGallery extends Component {
           @uploaderName={{this.uploaderName}}
           @photoDate={{this.photoDate}}
           @photoDateUtc={{this.photoDateUtc}}
+          @isWikipediaPhoto={{this.isWikipediaPhoto}}
+          @photoCredit={{this.photoCredit}}
+          @photoLicense={{this.photoLicense}}
+          @photoLicenseUrl={{this.photoLicenseUrl}}
+          @photoSourceUrl={{this.photoSourceUrl}}
           @triggerIcon={{this.triggerIcon}}
           @openZap={{this.openZap}}
           @closeZap={{this.closeZap}}

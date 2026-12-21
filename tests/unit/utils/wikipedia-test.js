@@ -1,0 +1,111 @@
+import { module, test } from 'qunit';
+import {
+  parseWikipediaTag,
+  stripHtml,
+  wikipediaPageUrl,
+  normalizeFileTitle,
+  wikipediaPhotoId,
+} from 'marco/utils/wikipedia';
+
+module('Unit | Utils | wikipedia', function () {
+  module('parseWikipediaTag', function () {
+    test('parses the standard lang:Title form', function (assert) {
+      assert.deepEqual(parseWikipediaTag({ wikipedia: 'en:Berlin' }), {
+        lang: 'en',
+        title: 'Berlin',
+      });
+    });
+
+    test('handles underscores, spaces and extra semicolon values', function (assert) {
+      assert.deepEqual(
+        parseWikipediaTag({
+          wikipedia: 'en:Ilopango_International_Airport;de:Berlin',
+        }),
+        { lang: 'en', title: 'Ilopango International Airport' }
+      );
+    });
+
+    test('defaults to English when no language prefix is given', function (assert) {
+      assert.deepEqual(parseWikipediaTag({ wikipedia: 'Berlin' }), {
+        lang: 'en',
+        title: 'Berlin',
+      });
+    });
+
+    test('keeps colons that are part of the title', function (assert) {
+      assert.deepEqual(
+        parseWikipediaTag({ wikipedia: 'en:Star Trek: The Next Generation' }),
+        { lang: 'en', title: 'Star Trek: The Next Generation' }
+      );
+    });
+
+    test('reads the wikipedia:<lang> key form', function (assert) {
+      assert.deepEqual(parseWikipediaTag({ 'wikipedia:de': 'Berlin' }), {
+        lang: 'de',
+        title: 'Berlin',
+      });
+    });
+
+    test('ignores operator:wikipedia and brand:wikipedia', function (assert) {
+      assert.strictEqual(
+        parseWikipediaTag({
+          'operator:wikipedia': 'en:Operator',
+          'brand:wikipedia': 'en:Brand',
+        }),
+        null
+      );
+    });
+
+    test('returns null without a usable tag', function (assert) {
+      assert.strictEqual(parseWikipediaTag(null), null);
+      assert.strictEqual(parseWikipediaTag({}), null);
+      assert.strictEqual(parseWikipediaTag({ wikipedia: '  ' }), null);
+    });
+  });
+
+  module('stripHtml', function () {
+    test('removes tags and decodes entities', function (assert) {
+      assert.strictEqual(stripHtml('<a href="#">JMRAFFi</a>'), 'JMRAFFi');
+      assert.strictEqual(stripHtml('Own &amp; work'), 'Own & work');
+      assert.strictEqual(stripHtml('A&nbsp;photo'), 'A photo');
+      assert.strictEqual(stripHtml('&#8230;'), '\u2026');
+    });
+
+    test('returns an empty string for non-strings', function (assert) {
+      assert.strictEqual(stripHtml(undefined), '');
+      assert.strictEqual(stripHtml(null), '');
+    });
+  });
+
+  test('wikipediaPageUrl encodes the title', function (assert) {
+    assert.strictEqual(
+      wikipediaPageUrl('en', 'Ilopango International Airport'),
+      'https://en.wikipedia.org/wiki/Ilopango_International_Airport'
+    );
+    assert.strictEqual(
+      wikipediaPageUrl('de', 'München'),
+      'https://de.wikipedia.org/wiki/M%C3%BCnchen'
+    );
+  });
+
+  test('normalizeFileTitle normalizes prefix, underscores and case', function (assert) {
+    assert.strictEqual(
+      normalizeFileTitle('File:Ilopango_Air.JPG'),
+      'ilopango air.jpg'
+    );
+    assert.strictEqual(
+      normalizeFileTitle('ilopango air.jpg'),
+      'ilopango air.jpg'
+    );
+  });
+
+  test('wikipediaPhotoId is selector-safe, stable and unique', function (assert) {
+    const a = wikipediaPhotoId('en', 'File:Ilopango Air.jpg');
+    assert.ok(/^[a-z0-9-]+$/.test(a), 'only safe characters');
+    assert.strictEqual(a, wikipediaPhotoId('en', 'File:Ilopango_Air.jpg'));
+    assert.notStrictEqual(
+      a,
+      wikipediaPhotoId('en', 'File:Ilopango satellite.jpg')
+    );
+  });
+});

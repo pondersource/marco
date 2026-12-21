@@ -1126,4 +1126,58 @@ module('Integration | Component | photo-gallery', function (hooks) {
 
     assert.dom('.zap-photo-modal').exists('zap modal is rendered');
   });
+
+  test('it shows Wikimedia credit and hides event actions for a Wikipedia photo', async function (assert) {
+    const wikiPhoto = {
+      eventId: 'wiki-en-test-photo',
+      url: 'https://upload.wikimedia.org/wikipedia/commons/full.jpg',
+      thumbUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb.jpg',
+      alt: 'A test photo',
+      credit: 'Jane Doe',
+      license: 'CC BY-SA 4.0',
+      licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0',
+      sourceUrl: 'https://commons.wikimedia.org/wiki/File:Test.jpg',
+      source: 'wikipedia',
+    };
+    this.selectedPhoto = wikiPhoto;
+    this.photos = [wikiPhoto];
+
+    await render(
+      <template>
+        <div id="test-container">
+          <div id="modal-portal"></div>
+          <PhotoGallery
+            @photos={{this.photos}}
+            @selectedPhoto={{this.selectedPhoto}}
+          />
+        </div>
+      </template>
+    );
+
+    // No uploader/date, but credit and license with a compliant license link.
+    // The author name is plain text, not a link.
+    assert.dom('.photo-gallery-uploader-name').hasText('Jane Doe');
+    assert
+      .dom('.photo-gallery-uploader-name a')
+      .doesNotExist('the author name is not linked');
+    assert
+      .dom('.photo-gallery-uploader-date a')
+      .hasAttribute('href', wikiPhoto.licenseUrl, 'license links out')
+      .hasText('CC BY-SA 4.0');
+
+    await click('.dropdown-trigger-btn');
+
+    assert.dom('.dropdown-popover').exists('Dropdown opened');
+    assert
+      .dom('.dropdown-popover a')
+      .hasAttribute('href', wikiPhoto.sourceUrl, 'Commons link is offered')
+      .hasText('View on Wikimedia Commons');
+
+    let copiesEventId = false;
+    document.querySelectorAll('.dropdown-item').forEach((item) => {
+      if (item.textContent.includes('Copy photo event ID'))
+        copiesEventId = true;
+    });
+    assert.notOk(copiesEventId, 'event id action is hidden for wiki photos');
+  });
 });

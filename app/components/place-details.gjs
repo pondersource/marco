@@ -3,12 +3,14 @@ import { service } from '@ember/service';
 import { on } from '@ember/modifier';
 import { scheduleTask } from 'ember-lifeline';
 import { modifier } from 'ember-modifier';
+import { task } from 'ember-concurrency';
 import { htmlSafe } from '@ember/template';
 import { humanizeOsmTag } from '../utils/format-text';
 import { getLocalizedName, getPlaceType } from '../utils/osm';
 import { mapToStorageSchema } from '../utils/place-mapping';
 import { getSocialInfo } from '../utils/social-links';
 import { parsePlacePhotos } from '../utils/nostr';
+import { parseWikipediaTag, wikipediaPageUrl } from '../utils/wikipedia';
 import Icon from '../components/icon';
 import PlaceEditForm from './place-edit-form';
 import PlaceListsManager from './place-lists-manager';
@@ -39,6 +41,7 @@ export default class PlaceDetails extends Component {
   @service toast;
   @service router;
   @service viewport;
+  @service('wikipedia-photos') wikiPhotoService;
   @tracked isEditing = false;
   @tracked showLists = false;
   @tracked showShareMenu = false;
@@ -78,6 +81,55 @@ export default class PlaceDetails extends Component {
     scheduleTask(this, 'actions', () =>
       this.nostrData.revealPlacePhotoAuthor?.(focusEventId)
     );
+  });
+
+  // Photos fetched from the place's linked Wikipedia article. Kept separate
+  // from the Nostr photos so the two sources can be merged and rendered in
+  // order (user photos first).
+  @tracked wikiPhotos = [];
+  // The `lang:title` key `wikiPhotos` belongs to. When the place (and thus its
+  // Wikipedia link) changes, the getter below stops using the stale photos
+  // immediately, without mutating state during render.
+  @tracked wikiPhotosKey = null;
+  lastWikiTagKey = null;
+
+  get wikipediaTag() {
+    return parseWikipediaTag(this.tags);
+  }
+
+  get wikipediaTagKey() {
+    const tag = this.wikipediaTag;
+    return tag ? `${tag.lang}:${tag.title}` : null;
+  }
+
+  get wikipediaUrl() {
+    const tag = this.wikipediaTag;
+    return tag ? wikipediaPageUrl(tag.lang, tag.title) : null;
+  }
+
+  // Loads the article's photos in the background, after the first render, so
+  // they never hold up the place details. Re-runs only when the linked article
+  // changes; the restartable task cancels an in-flight load for the previous
+  // place, and the service caches successful results.
+  syncWikipediaPhotos = modifier((element, [tagKey]) => {
+    if (tagKey === this.lastWikiTagKey) return;
+    this.lastWikiTagKey = tagKey;
+    if (!tagKey) return;
+
+    const parsed = this.wikipediaTag;
+    scheduleTask(this, 'actions', () => this.loadWikiPhotos.perform(parsed));
+  });
+
+  loadWikiPhotos = task({ restartable: true }, async (parsed) => {
+    const key = parsed ? `${parsed.lang}:${parsed.title}` : null;
+    const photos = await this.wikiPhotoService.fetchPhotos(parsed);
+    if (this.isDestroyed || this.isDestroying) return;
+
+    this.wikiPhotos = photos.map((photo) => ({
+      ...photo,
+      style: htmlSafe(`--slide-ratio: ${photo.aspectRatio};`),
+    }));
+    this.wikiPhotosKey = key;
   });
 
   @action
@@ -172,10 +224,19 @@ export default class PlaceDetails extends Component {
     const rawPhotos = this.nostrData.placePhotos;
     const parsedPhotos = parsePlacePhotos(rawPhotos);
 
-    return parsedPhotos.map((photo) => ({
+    const nostrPhotos = parsedPhotos.map((photo) => ({
       ...photo,
       style: htmlSafe(`--slide-ratio: ${photo.aspectRatio};`),
     }));
+
+    // User photos come first; Wikipedia photos are appended once they arrive
+    // (and only while they belong to the currently shown place).
+    // `this.wikiPhotos` is read unconditionally so the getter tracks it.
+    const wikiPhotos = this.wikiPhotos;
+    const matchingWikiPhotos =
+      this.wikiPhotosKey === this.wikipediaTagKey ? wikiPhotos : [];
+
+    return [...nostrPhotos, ...matchingWikiPhotos];
   }
 
   get hasUntrustedContent() {
@@ -515,15 +576,6 @@ export default class PlaceDetails extends Component {
     return getSocialInfo(this.tags, 'instagram');
   }
 
-  get wikipedia() {
-    const val = this.tags.wikipedia;
-    if (!val) return null;
-    return val
-      .split(';')
-      .map((s) => s.trim())
-      .filter(Boolean)[0];
-  }
-
   get geoLink() {
     const lat = this.place.lat;
     const lon = this.place.lon;
@@ -601,6 +653,7 @@ export default class PlaceDetails extends Component {
     <div
       class="place-details"
       {{this.syncDeepLinkedPhoto this.deepLinkedPhotoEventId this.photos}}
+      {{this.syncWikipediaPhotos this.wikipediaTagKey}}
     >
       {{#if this.isEditing}}
         <PlaceEditForm
@@ -783,12 +836,12 @@ export default class PlaceDetails extends Component {
           </p>
         {{/if}}
 
-        {{#if this.wikipedia}}
+        {{#if this.wikipediaUrl}}
           <p class="content-with-icon">
             <Icon @name="wikipedia" @title="Wikipedia" />
             <span>
               <a
-                href="https://wikipedia.org/wiki/{{this.wikipedia}}"
+                href={{this.wikipediaUrl}}
                 target="_blank"
                 rel="noopener noreferrer"
               >

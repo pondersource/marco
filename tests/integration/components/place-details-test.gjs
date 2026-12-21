@@ -1093,4 +1093,75 @@ module('Integration | Component | place-details', function (hooks) {
         'the late linked photo does not steal focus'
       );
   });
+
+  test('it renders Wikipedia photos after user photos', async function (assert) {
+    class NostrDataStub extends Service {
+      @tracked placePhotos = [makePhoto('event-1')];
+      untrustedContentCount = 0;
+      showUntrustedContent = false;
+      toggleShowUntrustedContent() {}
+    }
+
+    class WikiPhotosStub extends Service {
+      async fetchPhotos() {
+        return [
+          {
+            eventId: 'wiki-en-test-photo',
+            url: 'https://upload.wikimedia.org/wikipedia/commons/full.jpg',
+            thumbUrl:
+              'https://upload.wikimedia.org/wikipedia/commons/thumb.jpg',
+            alt: 'A test photo',
+            isLandscape: true,
+            aspectRatio: 1.5,
+            credit: 'Jane Doe',
+            license: 'CC BY-SA 4.0',
+            licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0',
+            sourceUrl: 'https://commons.wikimedia.org/wiki/File:Test.jpg',
+            source: 'wikipedia',
+          },
+        ];
+      }
+    }
+
+    this.owner.register('service:nostr-data', NostrDataStub);
+    this.owner.register('service:wikipedia-photos', WikiPhotosStub);
+
+    const place = {
+      title: 'Test Place',
+      lat: 1,
+      lon: 1,
+      osmTags: { wikipedia: 'en:Test Article' },
+    };
+
+    await renderDetails(place);
+    await settled();
+
+    const slides = [...this.element.querySelectorAll('.carousel-slide')];
+    assert.strictEqual(slides.length, 2, 'both user and wiki photos render');
+    assert.strictEqual(
+      slides[0].dataset.eventId,
+      'event-1',
+      'the user photo comes first'
+    );
+    assert.strictEqual(
+      slides[1].dataset.eventId,
+      'wiki-en-test-photo',
+      'the Wikipedia photo is appended last'
+    );
+  });
+
+  test('it links the Wikipedia metadata entry with the language prefix', async function (assert) {
+    const place = {
+      title: 'Test Place',
+      lat: 1,
+      lon: 1,
+      osmTags: { wikipedia: 'de:Berlin' },
+    };
+
+    await renderDetails(place);
+
+    assert
+      .dom('a[href="https://de.wikipedia.org/wiki/Berlin"]')
+      .exists('the corrected article URL is used');
+  });
 });
