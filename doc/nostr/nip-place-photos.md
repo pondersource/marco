@@ -135,8 +135,8 @@ NIP-92 and NIP-94 define `dim`, `thumb` and `blurhash` but leave their sizes ope
 
 "Longest edge" is the larger of width and height: a 4:3 photo is `1920x1440`, a portrait one `1440x1920`.
 
-- The primary SHOULD be 1920 px on the longest edge. Marco publishes exactly 1920 px at JPEG quality 0.85 (typically ~300–700 KB); much larger files cost upload, storage and relay bandwidth without a visible gain at typical viewing sizes.
-- `thumb` SHOULD be 350 px on the longest edge. Marco publishes exactly 350 px at JPEG quality 0.9 (typically ~30–60 KB), enough for grid and list tiles at high pixel density.
+- The primary SHOULD be 1920 px on the longest edge. Marco publishes exactly 1920 px at JPEG quality 0.85 (typically ~300-700 KB); much larger files cost upload, storage and relay bandwidth without a visible gain at typical viewing sizes.
+- `thumb` SHOULD be 350 px on the longest edge. Marco publishes exactly 350 px at JPEG quality 0.9 (typically ~30-60 KB), enough for grid and list tiles at high pixel density.
 - `thumb` SHOULD be a distinct, smaller derived image — not the primary file re-served — and SHOULD keep the primary's aspect ratio, per [NIP-94](94.md).
 - `dim` describes the primary media only. Since `thumb` shares its aspect ratio, clients can derive the thumbnail's dimensions from `dim` and reserve layout space before the image loads.
 - Clients SHOULD NOT upscale to reach these sizes. A smaller source SHOULD be published as-is, and `thumb` MAY be omitted when the primary is already thumbnail-sized.
@@ -259,7 +259,7 @@ Restricting events to a single `imeta` attachment (one media item per event) is 
 
 NIP-92 and NIP-94 describe the _fields_ for `dim`, `thumb` and `blurhash` but not the _sizes_ to produce. Without a target, clients tend to err in one of two directions: publishing multi-megapixel originals (slow map loads, high relay and storage bandwidth) or 200 px thumbs that look soft wherever they are shown. Map and gallery UIs in particular render many thumbnails at once, so predictable thumbnail sizing matters more here than in a single-photo feed.
 
-350 px is roughly 2× a typical grid tile (~175 px), and 1920 px matches common desktop and lightbox widths and common camera export sizes. The numbers are Marco's production values, chosen as round, broadly useful targets rather than requirements — a client using service-side resizing can hit them without any client-side processing, and a client that cannot is still conformant.
+350 px is roughly twice a typical grid tile (~175 px), and 1920 px matches common desktop and lightbox widths and common camera export sizes. The numbers are Marco's production values, chosen as round, broadly useful targets rather than requirements — a client using service-side resizing can hit them without any client-side processing, and a client that cannot is still conformant.
 
 ## Security Considerations
 
