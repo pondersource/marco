@@ -1126,4 +1126,242 @@ module('Integration | Component | photo-gallery', function (hooks) {
 
     assert.dom('.zap-photo-modal').exists('zap modal is rendered');
   });
+
+  test('it shows Wikimedia credit and hides event actions for a Wikipedia photo', async function (assert) {
+    const wikiPhoto = {
+      eventId: 'wiki-en-test-photo',
+      url: 'https://upload.wikimedia.org/wikipedia/commons/full.jpg',
+      thumbUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb.jpg',
+      alt: 'A test photo',
+      credit: 'Jane Doe',
+      license: 'CC BY-SA 4.0',
+      licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0',
+      sourceUrl: 'https://commons.wikimedia.org/wiki/File:Test.jpg',
+      source: 'wikipedia',
+      dateYear: 2002,
+    };
+    this.selectedPhoto = wikiPhoto;
+    this.photos = [wikiPhoto];
+
+    await render(
+      <template>
+        <div id="test-container">
+          <div id="modal-portal"></div>
+          <PhotoGallery
+            @photos={{this.photos}}
+            @selectedPhoto={{this.selectedPhoto}}
+          />
+        </div>
+      </template>
+    );
+
+    // No uploader/date, but credit and license with a compliant license link.
+    // The author name is plain text, not a link.
+    assert.dom('.photo-gallery-uploader-name').hasText('Jane Doe');
+    assert
+      .dom('.photo-gallery-uploader-name a')
+      .doesNotExist('the author name is not linked');
+    assert
+      .dom('.photo-gallery-uploader-date a')
+      .hasAttribute('href', wikiPhoto.licenseUrl, 'license links out')
+      .hasText('CC BY-SA 4.0');
+    assert
+      .dom('.photo-gallery-uploader-date-value')
+      .hasText('2002', 'the Commons date is shown next to the license');
+    assert
+      .dom('.photo-gallery-uploader-date-sep')
+      .hasText('·', 'the date and license are separated by a middot');
+
+    await click('.dropdown-trigger-btn');
+
+    assert.dom('.dropdown-popover').exists('Dropdown opened');
+    assert
+      .dom(`.dropdown-popover a[href="${wikiPhoto.sourceUrl}"]`)
+      .exists('Commons link is offered')
+      .hasText('View on Wikimedia Commons');
+    assert
+      .dom(`.dropdown-popover a[href="${wikiPhoto.licenseUrl}"]`)
+      .exists('license link is offered')
+      .hasText('License: CC BY-SA 4.0');
+
+    let copiesEventId = false;
+    document.querySelectorAll('.dropdown-item').forEach((item) => {
+      if (item.textContent.includes('Copy photo event ID'))
+        copiesEventId = true;
+    });
+    assert.notOk(copiesEventId, 'event id action is hidden for wiki photos');
+  });
+
+  test('it disables the license menu item when there is no license URL', async function (assert) {
+    const wikiPhoto = {
+      eventId: 'wiki-en-test-photo',
+      url: 'https://upload.wikimedia.org/wikipedia/commons/full.jpg',
+      alt: 'A test photo',
+      credit: 'Jane Doe',
+      license: 'CC BY-SA 3.0',
+      licenseUrl: '',
+      sourceUrl: 'https://commons.wikimedia.org/wiki/File:Test.jpg',
+      source: 'wikipedia',
+    };
+    this.selectedPhoto = wikiPhoto;
+    this.photos = [wikiPhoto];
+
+    await render(
+      <template>
+        <div id="test-container">
+          <div id="modal-portal"></div>
+          <PhotoGallery
+            @photos={{this.photos}}
+            @selectedPhoto={{this.selectedPhoto}}
+          />
+        </div>
+      </template>
+    );
+
+    await click('.dropdown-trigger-btn');
+
+    assert
+      .dom('.dropdown-popover button:disabled')
+      .exists('the license item is a disabled button')
+      .hasText('License: CC BY-SA 3.0');
+    assert
+      .dom('.dropdown-popover a[href=""]')
+      .doesNotExist('no license link is rendered without a URL');
+  });
+
+  test('it renders a photo description that fits as plain text', async function (assert) {
+    const photo = {
+      eventId: 'wiki-en-short',
+      url: 'https://upload.wikimedia.org/wikipedia/commons/full.jpg',
+      thumbUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb.jpg',
+      alt: 'A test photo',
+      description: 'A short caption',
+      credit: 'Jane Doe',
+      source: 'wikipedia',
+    };
+    this.selectedPhoto = photo;
+    this.photos = [photo];
+
+    await render(
+      <template>
+        <div id="test-container">
+          <div id="modal-portal"></div>
+          <PhotoGallery
+            @photos={{this.photos}}
+            @selectedPhoto={{this.selectedPhoto}}
+          />
+        </div>
+      </template>
+    );
+
+    assert
+      .dom('p.photo-gallery-description')
+      .exists('a description that fits is plain text')
+      .hasText('A short caption');
+    assert
+      .dom('button.photo-gallery-description')
+      .doesNotExist('there is nothing to fold out');
+  });
+
+  test('it folds a long photo description out on tap, without closing the gallery', async function (assert) {
+    let closed = false;
+    this.onClose = () => {
+      closed = true;
+    };
+
+    const photo = {
+      eventId: 'wiki-en-long',
+      url: 'https://upload.wikimedia.org/wikipedia/commons/full.jpg',
+      thumbUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb.jpg',
+      alt: 'A test photo',
+      description:
+        'The recently opened Ain Dubai is the largest observation wheel in the world, standing 250 metres tall on Bluewaters Island, photographed at sunset from the Palm Jumeirah with the Dubai Marina skyline behind it.',
+      credit: 'Jane Doe',
+      source: 'wikipedia',
+    };
+    this.selectedPhoto = photo;
+    this.photos = [photo];
+
+    await render(
+      <template>
+        <div id="test-container">
+          <div id="modal-portal"></div>
+          <PhotoGallery
+            @photos={{this.photos}}
+            @selectedPhoto={{this.selectedPhoto}}
+            @onClose={{this.onClose}}
+          />
+        </div>
+      </template>
+    );
+
+    assert
+      .dom('button.photo-gallery-description')
+      .exists('a description that does not fit becomes a control')
+      .hasAttribute('aria-expanded', 'false');
+
+    await click('button.photo-gallery-description');
+
+    assert
+      .dom('button.photo-gallery-description.expanded')
+      .exists('it folds out')
+      .hasAttribute('aria-expanded', 'true');
+    assert.false(closed, 'tapping the caption does not close the gallery');
+
+    await click('button.photo-gallery-description');
+
+    assert
+      .dom('button.photo-gallery-description.expanded')
+      .doesNotExist('it folds back');
+  });
+
+  test('it collapses an expanded description when the photo changes', async function (assert) {
+    const long = {
+      eventId: 'wiki-en-long',
+      url: 'https://upload.wikimedia.org/wikipedia/commons/full.jpg',
+      thumbUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb.jpg',
+      alt: 'A long photo',
+      description:
+        'The recently opened Ain Dubai is the largest observation wheel in the world, standing 250 metres tall on Bluewaters Island, photographed at sunset from the Palm Jumeirah with the Dubai Marina skyline behind it.',
+      credit: 'Jane Doe',
+      source: 'wikipedia',
+    };
+    const short = {
+      eventId: 'wiki-en-short',
+      url: 'https://upload.wikimedia.org/wikipedia/commons/short.jpg',
+      thumbUrl: 'https://upload.wikimedia.org/wikipedia/commons/short-t.jpg',
+      alt: 'A short photo',
+      description: 'A short caption',
+      credit: 'Jane Doe',
+      source: 'wikipedia',
+    };
+    this.selectedPhoto = long;
+    this.photos = [long, short];
+
+    await render(
+      <template>
+        <div id="test-container">
+          <div id="modal-portal"></div>
+          <PhotoGallery
+            @photos={{this.photos}}
+            @selectedPhoto={{this.selectedPhoto}}
+          />
+        </div>
+      </template>
+    );
+
+    await click('button.photo-gallery-description');
+    assert
+      .dom('button.photo-gallery-description.expanded')
+      .exists('the long caption is folded out');
+
+    await triggerKeyEvent(document, 'keydown', 'ArrowRight');
+
+    assert
+      .dom('button.photo-gallery-description.expanded')
+      .doesNotExist('the fold is collapsed for the next photo');
+    assert
+      .dom('p.photo-gallery-description')
+      .hasText('A short caption', 'the next photo shows its own description');
+  });
 });

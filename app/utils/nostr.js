@@ -152,6 +152,9 @@ export function parsePlacePhotos(events) {
           placeIdentifier,
           tags: eventTagValues,
           alt: altText,
+          // Shown as a visible caption in the gallery; the same text as `alt`,
+          // which has no file-name-style fallback for Nostr photos.
+          description: altText,
         });
       }
     }

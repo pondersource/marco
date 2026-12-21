@@ -205,6 +205,28 @@ module('Unit | Utility | nostr', function () {
     assert.strictEqual(photos[0].capturedAt, null);
   });
 
+  test('parsePlacePhotos exposes the alt tag as the photo description', function (assert) {
+    const events = [
+      {
+        id: 'event-1',
+        pubkey: 'pubkey-1',
+        created_at: 200,
+        tags: [
+          [
+            'imeta',
+            'url https://example.com/photo.jpg',
+            'alt A fountain in the park',
+          ],
+        ],
+      },
+    ];
+
+    const photos = parsePlacePhotos(events);
+
+    assert.strictEqual(photos[0].alt, 'A fountain in the park');
+    assert.strictEqual(photos[0].description, 'A fountain in the park');
+  });
+
   test('parsePlacePhotos ignores invalid captured_at values', function (assert) {
     const events = [
       {

@@ -240,7 +240,7 @@ export default class PhotoCarousel extends Component {
           {{this.setupCarousel this.photoKey}}
           {{this.resetScrollPosition @resetKey}}
           {{this.scrollToNewPhoto @scrollToEventId this.photoKey}}
-          {{photoZoom @scrollToEventId this.isGalleryMain}}
+          {{photoZoom @scrollToEventId this.isGalleryMain @zoomResetKey}}
           {{on "scroll" this.updateScrollState}}
         >
           {{#each this.photos as |photo|}}
