@@ -1,6 +1,12 @@
 import { module, test } from 'qunit';
 import { setupRenderingTest } from 'marco/tests/helpers';
-import { render, click, fillIn, triggerEvent } from '@ember/test-helpers';
+import {
+  render,
+  click,
+  fillIn,
+  settled,
+  triggerEvent,
+} from '@ember/test-helpers';
 import Service from '@ember/service';
 import PlacePhotoUpload from 'marco/components/place-photo-upload';
 
@@ -17,8 +23,25 @@ module('Integration | Component | place-photo-upload', function (hooks) {
     }
   }
 
+  function registerPhotoExif(owner, result) {
+    class MockPhotoExifService extends Service {
+      readTakenAt() {
+        return Promise.resolve(result);
+      }
+    }
+    owner.register('service:photo-exif', MockPhotoExifService);
+  }
+
+  function localToday() {
+    const now = new Date();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${now.getFullYear()}-${month}-${day}`;
+  }
+
   hooks.beforeEach(function () {
     this.owner.register('service:nostrAuth', MockNostrAuthService);
+    registerPhotoExif(this.owner, null);
   });
 
   async function selectFile(element, file) {
@@ -144,6 +167,10 @@ module('Integration | Component | place-photo-upload', function (hooks) {
       .dom('#photo-taken-at-input')
       .hasAttribute('type', 'date', 'uses a native date input');
     assert.dom('.photo-taken-at > summary').hasText('Date taken (optional)');
+    assert
+      .dom('label[for="photo-taken-at-input"]')
+      .hasClass('visually-hidden', 'the field label is screen-reader only');
+    assert.dom('.photo-taken-at-clear').doesNotExist();
     assert.false(
       this.element.querySelector('.photo-taken-at').open,
       'collapsed by default'
@@ -164,6 +191,7 @@ module('Integration | Component | place-photo-upload', function (hooks) {
 
     const file = new File(['test'], 'photo.jpg', { type: 'image/jpeg' });
     await selectFile(this.element, file);
+    await click('.photo-taken-at > summary');
 
     await fillIn('#photo-taken-at-input', '2024-06-14');
 
@@ -173,11 +201,90 @@ module('Integration | Component | place-photo-upload', function (hooks) {
     assert
       .dom('.photo-taken-at > summary')
       .includesText('2024', 'summary shows the chosen year');
-    assert.dom('.photo-taken-at-clear').exists();
+    assert
+      .dom('.photo-taken-at-hint .photo-taken-at-clear')
+      .exists('Clear is inline after the visibility hint');
 
     await click('.photo-taken-at-clear');
 
     assert.dom('.photo-taken-at > summary').hasText('Date taken (optional)');
     assert.dom('#photo-taken-at-input').hasValue('', 'date input is cleared');
+    assert.dom('.photo-taken-at-clear').doesNotExist();
+  });
+
+  test('it prefills and expands Date taken when EXIF shows an older photo', async function (assert) {
+    this.place = {
+      title: 'Cafe Alpha',
+      osmId: '123',
+      osmType: 'node',
+      osmTags: { amenity: 'cafe' },
+    };
+    registerPhotoExif(this.owner, '2020-06-14');
+
+    await render(
+      <template><PlacePhotoUpload @place={{this.place}} /></template>
+    );
+
+    const file = new File(['test'], 'photo.jpg', { type: 'image/jpeg' });
+    await selectFile(this.element, file);
+    await settled();
+
+    assert
+      .dom('.photo-taken-at')
+      .hasAttribute('open', '', 'section is expanded');
+    assert.dom('#photo-taken-at-input').hasValue('2020-06-14');
+    assert.dom('.photo-taken-at > summary').includesText('Date taken:');
+    assert
+      .dom('.photo-taken-at-exif-hint')
+      .includesText(
+        "Detected from the photo's metadata, which is removed before upload."
+      );
+  });
+
+  test('it does not prefill when the EXIF date is today or later', async function (assert) {
+    this.place = {
+      title: 'Cafe Alpha',
+      osmId: '123',
+      osmType: 'node',
+      osmTags: { amenity: 'cafe' },
+    };
+    registerPhotoExif(this.owner, localToday());
+
+    await render(
+      <template><PlacePhotoUpload @place={{this.place}} /></template>
+    );
+
+    const file = new File(['test'], 'photo.jpg', { type: 'image/jpeg' });
+    await selectFile(this.element, file);
+    await settled();
+
+    assert.dom('.photo-taken-at').doesNotHaveAttribute('open');
+    assert.dom('#photo-taken-at-input').hasValue('');
+    assert.dom('.photo-taken-at-exif-hint').doesNotExist();
+  });
+
+  test('editing the detected date clears the EXIF hint', async function (assert) {
+    this.place = {
+      title: 'Cafe Alpha',
+      osmId: '123',
+      osmType: 'node',
+      osmTags: { amenity: 'cafe' },
+    };
+    registerPhotoExif(this.owner, '2020-06-14');
+
+    await render(
+      <template><PlacePhotoUpload @place={{this.place}} /></template>
+    );
+
+    const file = new File(['test'], 'photo.jpg', { type: 'image/jpeg' });
+    await selectFile(this.element, file);
+    await settled();
+
+    assert.dom('.photo-taken-at-exif-hint').exists();
+
+    await fillIn('#photo-taken-at-input', '2020-07-01');
+
+    assert.dom('.photo-taken-at-exif-hint').doesNotExist();
+    assert.dom('#photo-taken-at-input').hasValue('2020-07-01');
   });
 });

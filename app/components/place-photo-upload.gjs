@@ -9,6 +9,7 @@ import PlacePhotoUploadItem from './place-photo-upload-item';
 import Icon from '#components/icon';
 import { getSuggestedPhotoTags } from '../utils/photo-tag-suggestions';
 import { buildPlacePhotoTags, dateStringToTakenAt } from '../utils/photo-tags';
+import { shouldApplyExifDate } from '../utils/photo-exif';
 import { withMarcoClientTag } from '../utils/client-tag';
 import capitalize from '../helpers/capitalize';
 import includes from '../helpers/includes';
@@ -21,6 +22,7 @@ export default class PlacePhotoUpload extends Component {
   @service nostrData;
   @service blossom;
   @service toast;
+  @service photoExif;
 
   @tracked file = null;
   @tracked uploadedPhoto = null;
@@ -30,6 +32,8 @@ export default class PlacePhotoUpload extends Component {
   @tracked selectedTags = [];
   @tracked altText = '';
   @tracked takenAtDate = '';
+  @tracked isTakenAtOpen = false;
+  @tracked takenAtFromExif = false;
 
   get place() {
     return this.args.place || {};
@@ -108,6 +112,8 @@ export default class PlacePhotoUpload extends Component {
     this.file = file;
     this.uploadedPhoto = null;
     this.takenAtDate = '';
+    this.takenAtFromExif = false;
+    this.detectTakenAtTask.perform(file);
     if (this.args.onUploadStateChange) {
       this.args.onUploadStateChange(true);
     }
@@ -128,6 +134,7 @@ export default class PlacePhotoUpload extends Component {
     this.selectedTags = [];
     this.altText = '';
     this.takenAtDate = '';
+    this.takenAtFromExif = false;
     if (this.args.onUploadStateChange) {
       this.args.onUploadStateChange(false);
     }
@@ -151,12 +158,36 @@ export default class PlacePhotoUpload extends Component {
   @action
   updateTakenAt(event) {
     this.takenAtDate = event.target.value;
+    this.takenAtFromExif = false;
   }
 
   @action
   clearTakenAt() {
     this.takenAtDate = '';
+    this.takenAtFromExif = false;
   }
+
+  @action
+  handleTakenAtToggle(event) {
+    this.isTakenAtOpen = event.target.open;
+  }
+
+  // Prefill the capture date from the photo's EXIF metadata. Only genuinely
+  // older photos qualify (see `shouldApplyExifDate`), and an existing value is
+  // never overwritten. The prefilled date stays visible and editable in the
+  // form, so the user can change or clear it before publishing.
+  detectTakenAtTask = task({ restartable: true }, async (file) => {
+    const exifDate = await this.photoExif.readTakenAt(file);
+    if (this.file !== file) return;
+    if (
+      !shouldApplyExifDate(exifDate, this.todayDateString, this.takenAtDate)
+    ) {
+      return;
+    }
+    this.takenAtDate = exifDate;
+    this.takenAtFromExif = true;
+    this.isTakenAtOpen = true;
+  });
 
   deletePhotoTask = task(async (photoData) => {
     try {
@@ -238,6 +269,7 @@ export default class PlacePhotoUpload extends Component {
       this.uploadedPhoto = null;
       this.altText = '';
       this.takenAtDate = '';
+      this.takenAtFromExif = false;
 
       if (this.args.onUploadStateChange) {
         this.args.onUploadStateChange(false);
@@ -304,7 +336,11 @@ export default class PlacePhotoUpload extends Component {
           />
         </div>
 
-        <details class="photo-taken-at">
+        <details
+          class="photo-taken-at"
+          open={{this.isTakenAtOpen}}
+          {{on "toggle" this.handleTakenAtToggle}}
+        >
           <summary>
             {{#if this.takenAtDate}}
               Date taken:
@@ -314,7 +350,7 @@ export default class PlacePhotoUpload extends Component {
             {{/if}}
           </summary>
           <div class="photo-taken-at-content">
-            <label for="photo-taken-at-input" class="photo-taken-at-label">
+            <label for="photo-taken-at-input" class="visually-hidden">
               When was this photo taken?
             </label>
             <input
@@ -327,18 +363,24 @@ export default class PlacePhotoUpload extends Component {
               disabled={{this.isPublishing}}
               {{on "input" this.updateTakenAt}}
             />
+            {{#if this.takenAtFromExif}}
+              <p class="photo-taken-at-hint photo-taken-at-exif-hint">
+                Detected from the photo's metadata, which is removed before
+                upload.
+              </p>
+            {{/if}}
             <p class="photo-taken-at-hint">
               This date will be publicly visible.
+              {{#if this.takenAtDate}}
+                <button
+                  type="button"
+                  class="text-danger photo-taken-at-clear"
+                  {{on "click" this.clearTakenAt}}
+                >
+                  Clear
+                </button>
+              {{/if}}
             </p>
-            {{#if this.takenAtDate}}
-              <button
-                type="button"
-                class="btn-text photo-taken-at-clear"
-                {{on "click" this.clearTakenAt}}
-              >
-                Clear
-              </button>
-            {{/if}}
           </div>
         </details>
 
