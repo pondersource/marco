@@ -16,11 +16,11 @@ import Geohash from 'latlon-geohash';
  * @param {object} [options]
  * @param {Array<string>} [options.tags] Hashtags to attach
  * @param {string} [options.alt] Accessibility description/caption
- * @param {number} [options.takenAt] Unix seconds when the photo was taken
+ * @param {number} [options.capturedAt] Unix seconds when the photo was captured
  * @returns {Array<Array<string>>} The event's public tags
  */
 export function buildPlacePhotoTags(photo, place, options = {}) {
-  const { tags = [], alt = '', takenAt = null } = options;
+  const { tags = [], alt = '', capturedAt = null } = options;
   const { osmId, lat, lon } = place || {};
   const osmType = place?.osmType || 'node';
 
@@ -30,17 +30,17 @@ export function buildPlacePhotoTags(photo, place, options = {}) {
     result.push(['t', tag]);
   }
 
-  if (takenAt) {
-    // Marco only captures a date, so the value is day-precision and anchored at
-    // midnight UTC (see the taken_at spec).
-    result.push(['taken_at', String(takenAt), 'day']);
-  }
-
   if (lat && lon) {
     result.push(['g', Geohash.encode(lat, lon, 4)]);
     result.push(['g', Geohash.encode(lat, lon, 6)]);
     result.push(['g', Geohash.encode(lat, lon, 7)]);
     result.push(['g', Geohash.encode(lat, lon, 9)]);
+  }
+
+  if (capturedAt) {
+    // Marco only captures a date, so the value is day-precision and anchored at
+    // midnight UTC (see the captured_at spec).
+    result.push(['captured_at', String(capturedAt), 'day']);
   }
 
   const imeta = ['imeta', `url ${photo.url}`];
@@ -136,14 +136,14 @@ export function extractMediaHashes(event, imeta) {
 /**
  * Converts a `YYYY-MM-DD` date string into Unix seconds at 00:00:00 UTC.
  *
- * `taken_at` is day-precision when the author only knows the capture date, so
- * it is anchored at midnight UTC. Consumers must not read midnight as an exact
- * capture time.
+ * `captured_at` is day-precision when the author only knows the capture date,
+ * so it is anchored at midnight UTC. Consumers must not read midnight as an
+ * exact capture time.
  *
  * @param {string} dateStr
  * @returns {number|null}
  */
-export function dateStringToTakenAt(dateStr) {
+export function dateStringToCapturedAt(dateStr) {
   if (!dateStr) return null;
   const ms = Date.parse(`${dateStr}T00:00:00Z`);
   if (!Number.isFinite(ms)) return null;

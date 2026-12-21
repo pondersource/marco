@@ -1,7 +1,7 @@
 import { module, test } from 'qunit';
 import {
   buildPlacePhotoTags,
-  dateStringToTakenAt,
+  dateStringToCapturedAt,
   extractMediaHashes,
 } from 'marco/utils/photo-tags';
 
@@ -69,29 +69,29 @@ module('Unit | Utility | photo-tags', function () {
     );
   });
 
-  test('buildPlacePhotoTags emits a day-precision taken_at when provided', function (assert) {
-    const tags = buildPlacePhotoTags(PHOTO, PLACE, { takenAt: 1718323200 });
+  test('buildPlacePhotoTags emits a day-precision captured_at when provided', function (assert) {
+    const tags = buildPlacePhotoTags(PHOTO, PLACE, { capturedAt: 1718323200 });
 
     assert.deepEqual(
-      tags.find((t) => t[0] === 'taken_at'),
-      ['taken_at', '1718323200', 'day'],
-      'taken_at is Unix seconds as a string, marked day-precision'
+      tags.find((t) => t[0] === 'captured_at'),
+      ['captured_at', '1718323200', 'day'],
+      'captured_at is Unix seconds as a string, marked day-precision'
     );
   });
 
-  test('buildPlacePhotoTags omits taken_at when not provided', function (assert) {
+  test('buildPlacePhotoTags omits captured_at when not provided', function (assert) {
     const tags = buildPlacePhotoTags(PHOTO, PLACE);
 
     assert.notOk(
-      tags.some((t) => t[0] === 'taken_at'),
-      'no taken_at tag'
+      tags.some((t) => t[0] === 'captured_at'),
+      'no captured_at tag'
     );
   });
 
-  test('dateStringToTakenAt anchors a date at midnight UTC', function (assert) {
-    assert.strictEqual(dateStringToTakenAt('2024-06-14'), 1718323200);
-    assert.strictEqual(dateStringToTakenAt(''), null);
-    assert.strictEqual(dateStringToTakenAt('not-a-date'), null);
+  test('dateStringToCapturedAt anchors a date at midnight UTC', function (assert) {
+    assert.strictEqual(dateStringToCapturedAt('2024-06-14'), 1718323200);
+    assert.strictEqual(dateStringToCapturedAt(''), null);
+    assert.strictEqual(dateStringToCapturedAt('not-a-date'), null);
   });
 
   test('buildPlacePhotoTags deduplicates x hashes', function (assert) {

@@ -9,7 +9,7 @@ export default class PhotoExifService extends Service {
    * @returns {Promise<string|null>} Local `YYYY-MM-DD`, or null when the
    *   capture date is absent or the file cannot be parsed
    */
-  async readTakenAt(file) {
+  async readCapturedAt(file) {
     if (!file) return null;
     try {
       // Lazy-loaded so the parser stays out of the main bundle. The lite build

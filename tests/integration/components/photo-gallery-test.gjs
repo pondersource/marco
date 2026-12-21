@@ -843,12 +843,12 @@ module('Integration | Component | photo-gallery', function (hooks) {
     assert.dom('.photo-gallery-uploader-date').hasText('3 days ago');
   });
 
-  test('it prefers taken_at over published_at and created_at for the date', async function (assert) {
+  test('it prefers captured_at over published_at and created_at for the date', async function (assert) {
     this.nostrData.profiles = {
       [USER_A]: { displayName: 'Alice' },
     };
 
-    const takenAt = Math.floor(Date.now() / 1000) - 60 * 60 * 24 * 5; // 5 days ago
+    const capturedAt = Math.floor(Date.now() / 1000) - 60 * 60 * 24 * 5; // 5 days ago
     const publishedAt = Math.floor(Date.now() / 1000) - 60 * 60 * 24 * 3; // 3 days ago
     const createdAt = Math.floor(Date.now() / 1000) - 60; // 1 min ago
 
@@ -857,8 +857,8 @@ module('Integration | Component | photo-gallery', function (hooks) {
         eventId: 'event1',
         pubkey: USER_A,
         url: 'https://example.com/photo.jpg',
-        takenAt,
-        takenAtPrecision: 'day',
+        capturedAt,
+        capturedAtPrecision: 'day',
         publishedAt,
         createdAt,
       },

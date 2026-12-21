@@ -82,7 +82,7 @@ module('Unit | Utility | nostr', function () {
     assert.strictEqual(photos[1].url, 'https://example.com/early.jpg');
   });
 
-  test('parsePlacePhotos sorts by taken_at, so backfilled old photos show last', function (assert) {
+  test('parsePlacePhotos sorts by captured_at, so backfilled old photos show last', function (assert) {
     const events = [
       {
         id: 'event-1',
@@ -90,7 +90,7 @@ module('Unit | Utility | nostr', function () {
         created_at: 900,
         tags: [
           ['i', 'osm:node:123'],
-          ['taken_at', '100'],
+          ['captured_at', '100'],
           ['imeta', 'url https://example.com/old.jpg', 'dim 600x900'],
         ],
       },
@@ -100,7 +100,7 @@ module('Unit | Utility | nostr', function () {
         created_at: 200,
         tags: [
           ['i', 'osm:node:456'],
-          ['taken_at', '800'],
+          ['captured_at', '800'],
           ['imeta', 'url https://example.com/recent.jpg', 'dim 600x900'],
         ],
       },
@@ -112,7 +112,7 @@ module('Unit | Utility | nostr', function () {
     assert.strictEqual(photos[1].url, 'https://example.com/old.jpg');
   });
 
-  test('parsePlacePhotos extracts taken_at when present', function (assert) {
+  test('parsePlacePhotos extracts captured_at when present', function (assert) {
     const events = [
       {
         id: 'event-1',
@@ -120,6 +120,45 @@ module('Unit | Utility | nostr', function () {
         created_at: 200,
         tags: [
           ['i', 'osm:node:123'],
+          ['captured_at', '1718323200', 'day'],
+          ['imeta', 'url https://example.com/photo.jpg'],
+        ],
+      },
+    ];
+
+    const photos = parsePlacePhotos(events);
+
+    assert.strictEqual(photos[0].capturedAt, 1718323200);
+    assert.strictEqual(photos[0].capturedAtPrecision, 'day');
+    assert.strictEqual(photos[0].createdAt, 200);
+  });
+
+  test('parsePlacePhotos defaults captured_at precision to second when omitted', function (assert) {
+    const events = [
+      {
+        id: 'event-1',
+        pubkey: 'pubkey-1',
+        created_at: 200,
+        tags: [
+          ['captured_at', '1718323200'],
+          ['imeta', 'url https://example.com/photo.jpg'],
+        ],
+      },
+    ];
+
+    const photos = parsePlacePhotos(events);
+
+    assert.strictEqual(photos[0].capturedAt, 1718323200);
+    assert.strictEqual(photos[0].capturedAtPrecision, 'second');
+  });
+
+  test('parsePlacePhotos reads the legacy taken_at tag as a fallback', function (assert) {
+    const events = [
+      {
+        id: 'event-1',
+        pubkey: 'pubkey-1',
+        created_at: 200,
+        tags: [
           ['taken_at', '1718323200', 'day'],
           ['imeta', 'url https://example.com/photo.jpg'],
         ],
@@ -128,19 +167,19 @@ module('Unit | Utility | nostr', function () {
 
     const photos = parsePlacePhotos(events);
 
-    assert.strictEqual(photos[0].takenAt, 1718323200);
-    assert.strictEqual(photos[0].takenAtPrecision, 'day');
-    assert.strictEqual(photos[0].createdAt, 200);
+    assert.strictEqual(photos[0].capturedAt, 1718323200);
+    assert.strictEqual(photos[0].capturedAtPrecision, 'day');
   });
 
-  test('parsePlacePhotos defaults taken_at precision to second when omitted', function (assert) {
+  test('parsePlacePhotos prefers captured_at over the legacy taken_at', function (assert) {
     const events = [
       {
         id: 'event-1',
         pubkey: 'pubkey-1',
         created_at: 200,
         tags: [
-          ['taken_at', '1718323200'],
+          ['taken_at', '100', 'day'],
+          ['captured_at', '1718323200', 'day'],
           ['imeta', 'url https://example.com/photo.jpg'],
         ],
       },
@@ -148,11 +187,10 @@ module('Unit | Utility | nostr', function () {
 
     const photos = parsePlacePhotos(events);
 
-    assert.strictEqual(photos[0].takenAt, 1718323200);
-    assert.strictEqual(photos[0].takenAtPrecision, 'second');
+    assert.strictEqual(photos[0].capturedAt, 1718323200);
   });
 
-  test('parsePlacePhotos sets takenAt to null when not present', function (assert) {
+  test('parsePlacePhotos sets capturedAt to null when not present', function (assert) {
     const events = [
       {
         id: 'event-1',
@@ -164,17 +202,17 @@ module('Unit | Utility | nostr', function () {
 
     const photos = parsePlacePhotos(events);
 
-    assert.strictEqual(photos[0].takenAt, null);
+    assert.strictEqual(photos[0].capturedAt, null);
   });
 
-  test('parsePlacePhotos ignores invalid taken_at values', function (assert) {
+  test('parsePlacePhotos ignores invalid captured_at values', function (assert) {
     const events = [
       {
         id: 'event-1',
         pubkey: 'pubkey-1',
         created_at: 200,
         tags: [
-          ['taken_at', 'not-a-number'],
+          ['captured_at', 'not-a-number'],
           ['imeta', 'url https://example.com/photo.jpg'],
         ],
       },
@@ -182,7 +220,7 @@ module('Unit | Utility | nostr', function () {
 
     const photos = parsePlacePhotos(events);
 
-    assert.strictEqual(photos[0].takenAt, null);
+    assert.strictEqual(photos[0].capturedAt, null);
   });
 
   test('parsePlacePhotos promotes first landscape photo to index 0', function (assert) {
@@ -220,7 +258,7 @@ module('Unit | Utility | nostr', function () {
         pubkey: 'pubkey-a',
         created_at: 500,
         tags: [
-          ['taken_at', '900'],
+          ['captured_at', '900'],
           ['imeta', 'url https://example.com/a.jpg', 'dim 1200x600'],
         ],
       },
@@ -230,7 +268,7 @@ module('Unit | Utility | nostr', function () {
         pubkey: 'pubkey-b',
         created_at: 100,
         tags: [
-          ['taken_at', '100'],
+          ['captured_at', '100'],
           ['imeta', 'url https://example.com/b.jpg', 'dim 1200x600'],
         ],
       },
@@ -239,7 +277,7 @@ module('Unit | Utility | nostr', function () {
         pubkey: 'pubkey-c',
         created_at: 300,
         tags: [
-          ['taken_at', '800'],
+          ['captured_at', '800'],
           ['imeta', 'url https://example.com/c.jpg', 'dim 600x900'],
         ],
       },

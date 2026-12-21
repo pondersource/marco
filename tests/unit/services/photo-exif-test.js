@@ -17,7 +17,7 @@ module('Unit | Service | photo-exif', function (hooks) {
   test('reads the EXIF DateTimeOriginal as a local date string', async function (assert) {
     const service = this.owner.lookup('service:photo-exif');
 
-    const result = await service.readTakenAt(base64ToBlob(EXIF_JPEG_BASE64));
+    const result = await service.readCapturedAt(base64ToBlob(EXIF_JPEG_BASE64));
 
     assert.strictEqual(result, '2024-06-14');
   });
@@ -25,7 +25,9 @@ module('Unit | Service | photo-exif', function (hooks) {
   test('returns null when the photo has no EXIF date', async function (assert) {
     const service = this.owner.lookup('service:photo-exif');
 
-    const result = await service.readTakenAt(base64ToBlob(PLAIN_JPEG_BASE64));
+    const result = await service.readCapturedAt(
+      base64ToBlob(PLAIN_JPEG_BASE64)
+    );
 
     assert.strictEqual(result, null);
   });
@@ -33,7 +35,7 @@ module('Unit | Service | photo-exif', function (hooks) {
   test('returns null for unreadable input', async function (assert) {
     const service = this.owner.lookup('service:photo-exif');
 
-    const result = await service.readTakenAt(new Blob(['not an image']));
+    const result = await service.readCapturedAt(new Blob(['not an image']));
 
     assert.strictEqual(result, null);
   });
@@ -41,6 +43,6 @@ module('Unit | Service | photo-exif', function (hooks) {
   test('returns null without a file', async function (assert) {
     const service = this.owner.lookup('service:photo-exif');
 
-    assert.strictEqual(await service.readTakenAt(null), null);
+    assert.strictEqual(await service.readCapturedAt(null), null);
   });
 });

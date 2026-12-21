@@ -27,9 +27,9 @@ export function formatRelativeDate(timestamp, options = {}) {
   if (diffMin < 60) return `${diffMin} min ago`;
   if (diffHr < 24) return `${diffHr} hr ago`;
   if (diffDay < 7) return `${diffDay} day${diffDay === 1 ? '' : 's'} ago`;
-  // `taken_at` is anchored at midnight UTC for day-precision capture dates, so
-  // render its calendar date in UTC to avoid drifting a day for viewers in
-  // negative-offset timezones.
+  // A day-precision `captured_at` is anchored at midnight UTC, so render its
+  // calendar date in UTC to avoid drifting a day for viewers in negative-offset
+  // timezones.
   const isCurrentYear = utc
     ? date.getUTCFullYear() === now.getUTCFullYear()
     : date.getFullYear() === now.getFullYear();

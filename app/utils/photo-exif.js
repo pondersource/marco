@@ -20,7 +20,7 @@ export function localDateString(date) {
  * Whether an EXIF-derived capture date should prefill the upload form.
  *
  * Only genuinely older photos qualify: today's and future dates are ignored
- * (a same-day capture needs no `taken_at`, and a future date points at a bad
+ * (a same-day capture needs no `captured_at`, and a future date points at a bad
  * camera clock). An existing user-entered value is never overwritten.
  *
  * @param {string|null} exifDate `YYYY-MM-DD` read from EXIF

@@ -98,12 +98,17 @@ export function parsePlacePhotos(events) {
         (t) => t[0] === 'published_at'
       )?.[1];
       const publishedAt = publishedAtRaw ? Number(publishedAtRaw) : null;
-      const takenAtTag = event.tags.find((t) => t[0] === 'taken_at');
-      const takenAtRaw = takenAtTag?.[1];
-      const takenAt = takenAtRaw ? Number(takenAtRaw) : null;
-      const hasTakenAt = Number.isFinite(takenAt);
+      // `taken_at` was the pre-rename name; keep reading it for events already
+      // published with it. `captured_at` wins when both are present.
+      const capturedAtTag =
+        event.tags.find((t) => t[0] === 'captured_at') ??
+        event.tags.find((t) => t[0] === 'taken_at');
+      const capturedAtRaw = capturedAtTag?.[1];
+      const capturedAt = capturedAtRaw ? Number(capturedAtRaw) : null;
+      const hasCapturedAt = Number.isFinite(capturedAt);
       // An omitted precision means an exact instant; only `day` is special.
-      const takenAtPrecision = takenAtTag?.[2] === 'day' ? 'day' : 'second';
+      const capturedAtPrecision =
+        capturedAtTag?.[2] === 'day' ? 'day' : 'second';
 
       for (const tag of imeta.slice(1)) {
         if (tag.startsWith('url ')) {
@@ -135,8 +140,8 @@ export function parsePlacePhotos(events) {
           pubkey: event.pubkey,
           createdAt: event.created_at,
           publishedAt: publishedAt && publishedAt > 0 ? publishedAt : null,
-          takenAt: hasTakenAt ? takenAt : null,
-          takenAtPrecision: hasTakenAt ? takenAtPrecision : null,
+          capturedAt: hasCapturedAt ? capturedAt : null,
+          capturedAtPrecision: hasCapturedAt ? capturedAtPrecision : null,
           url,
           thumbUrl,
           blurhash,
@@ -158,8 +163,8 @@ export function parsePlacePhotos(events) {
   // it was published/created, so backfilled old photos sort into the past and
   // the oldest photos show last.
   allPhotos.sort((a, b) => {
-    const aDate = a.takenAt ?? a.publishedAt ?? a.createdAt;
-    const bDate = b.takenAt ?? b.publishedAt ?? b.createdAt;
+    const aDate = a.capturedAt ?? a.publishedAt ?? a.createdAt;
+    const bDate = b.capturedAt ?? b.publishedAt ?? b.createdAt;
     if (bDate !== aDate) return bDate - aDate;
     return b.createdAt - a.createdAt;
   });

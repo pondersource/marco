@@ -2232,17 +2232,17 @@ button.create-place {
   background: rgb(255 204 51 / 30%);
 }
 
-.photo-taken-at {
+.photo-captured-at {
   margin-bottom: 1.5rem;
 }
 
-.photo-taken-at > summary {
+.photo-captured-at > summary {
   cursor: pointer;
   color: #898989;
   font-size: 0.9rem;
 }
 
-.photo-taken-at-content {
+.photo-captured-at-content {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -2250,13 +2250,13 @@ button.create-place {
   margin-top: 0.75rem;
 }
 
-.photo-taken-at-hint {
+.photo-captured-at-hint {
   color: #898989;
   font-size: 0.85rem;
   margin: 0;
 }
 
-.photo-taken-at-clear {
+.photo-captured-at-clear {
   background: none;
   border: none;
   padding: 0;
@@ -2266,7 +2266,7 @@ button.create-place {
   cursor: pointer;
 }
 
-.photo-taken-at-clear:hover {
+.photo-captured-at-clear:hover {
   text-decoration: underline;
 }
 

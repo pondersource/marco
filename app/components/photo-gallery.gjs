@@ -182,15 +182,16 @@ export default class PhotoGallery extends Component {
 
   get photoDate() {
     const photo = this.currentPhoto;
-    const ts = photo?.takenAt || photo?.publishedAt || photo?.createdAt || null;
+    const ts =
+      photo?.capturedAt || photo?.publishedAt || photo?.createdAt || null;
     return ts || null;
   }
 
-  // A day-precision `taken_at` is anchored at midnight UTC, so its calendar
+  // A day-precision `captured_at` is anchored at midnight UTC, so its calendar
   // date must be rendered in UTC; exact (`second`) values are instants and
   // render in the viewer's local time.
   get photoDateUtc() {
-    return this.currentPhoto?.takenAtPrecision === 'day';
+    return this.currentPhoto?.capturedAtPrecision === 'day';
   }
 
   bindKeyboard = modifier((element, [handler]) => {
