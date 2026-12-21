@@ -59,6 +59,8 @@ An event MUST contain exactly one `imeta` tag representing a single media item. 
 
 Clients SHOULD include `alt` (accessibility description — also the media's description/caption, see below), `dim` (dimensions), `m` (MIME type, image or video), `x` (SHA-256 of the media, see below), `thumb` (URL to a smaller thumbnail image), and `blurhash` where possible. Clients MAY also include `fallback` URLs if the media is mirrored.
 
+Media SHOULD be sized per Recommended Media Dimensions: a 1920 px primary and a 350 px `thumb`. `thumb` is a smaller derived image sharing the primary's aspect ratio ([NIP-94](94.md)), and `dim` describes the primary only.
+
 `alt` serves as the description of the media (not only accessibility text); clients SHOULD prompt authors for it and MAY display it as the media's caption. Since `.content` cannot carry a caption, `alt` is the only description channel for a kind 360 item. A generic or empty `alt` is little better than none.
 
 Authors MAY set `.content` to the primary `url` so that clients which do not parse `imeta` can still render the media (see Content).
@@ -122,6 +124,25 @@ The value is a decimal Unix timestamp in seconds, carried as a string like every
 - The timestamp MAY be negative for media predating the Unix epoch. Clients SHOULD ignore implausible values (e.g. dates in the future) and fall back to `created_at`.
 - `captured_at` is a multi-character tag, so relays are not expected to index it; see Querying.
 
+## Recommended Media Dimensions
+
+NIP-92 and NIP-94 define `dim`, `thumb` and `blurhash` but leave their sizes open, so clients pick arbitrary values for the primary image and its `thumb`. The targets below are what map and gallery UIs actually display, and give clients, indexers and agents a predictable size to produce and expect. They are recommendations, not requirements: a client that cannot produce them does not violate this NIP.
+
+| Field           | Longest edge | Target            |
+| --------------- | ------------ | ----------------- |
+| primary (`url`) | 1920 px      | SHOULD be 1920 px |
+| `thumb`         | 350 px       | SHOULD be 350 px  |
+
+"Longest edge" is the larger of width and height: a 4:3 photo is `1920x1440`, a portrait one `1440x1920`.
+
+- The primary SHOULD be 1920 px on the longest edge. Marco publishes exactly 1920 px at JPEG quality 0.85 (typically ~300-700 KB); much larger files cost upload, storage and relay bandwidth without a visible gain at typical viewing sizes.
+- `thumb` SHOULD be 350 px on the longest edge. Marco publishes exactly 350 px at JPEG quality 0.9 (typically ~30-60 KB), enough for grid and list tiles at high pixel density.
+- `thumb` SHOULD be a distinct, smaller derived image — not the primary file re-served — and SHOULD keep the primary's aspect ratio, per [NIP-94](94.md).
+- `dim` describes the primary media only. Since `thumb` shares its aspect ratio, clients can derive the thumbnail's dimensions from `dim` and reserve layout space before the image loads.
+- Clients SHOULD NOT upscale to reach these sizes. A smaller source SHOULD be published as-is, and `thumb` MAY be omitted when the primary is already thumbnail-sized.
+- `blurhash`, when included, is a placeholder, so encoding it from a downscale (e.g. ≤ 64 px longest edge, `4x3` components) is sufficient; clients need only decode it at a few dozen pixels (Marco renders `32x18`).
+- For video, the NIP-71 `image` preview SHOULD follow the thumbnail target above, and the video SHOULD be 1920 px on the longest edge (1080p).
+
 ## Querying
 
 Single-item tags are filterable per [NIP-01](01.md).
@@ -159,7 +180,7 @@ Relays MAY not index arbitrary tags; clients SHOULD NOT assume all relays serve 
 
 ## Client Behavior
 
-**Publishing.** Clients MUST NOT publish events that violate the required tags, the `x`/`m` tag invariants, or the content rule above.
+**Publishing.** Clients MUST NOT publish events that violate the required tags, the `x`/`m` tag invariants, or the content rule above. When a client generates a thumbnail or resizes media, it SHOULD follow Recommended Media Dimensions.
 
 **Parsing.** Clients SHOULD tolerate missing optional fields and unknown tags, and MAY use the first `imeta` if multiple are present. An event whose `imeta` lacks a `url` has no renderable media. `x` tags are optional; clients MUST NOT require them. The `imeta` `x` value, when present, identifies the primary media's hash. If the `imeta` `x` is present and top-level `x` tags exist but none equals it, clients SHOULD treat the event's hashes as untrusted for verification. With more than one top-level `x`, clients MUST NOT assume which value belongs to the primary media; a fetched file (media, thumbnail, preview) MAY instead be verified by hashing its bytes and testing membership in the `x` values. Clients MAY associate every top-level `x` with the event for blob indexing and lifecycle (e.g. Blossom garbage collection). If the `i` element cannot be resolved (e.g., a deleted OSM element), clients MAY fall back to the `g` geohash for placement, or skip the event. `captured_at` is optional; when present and plausible, clients SHOULD use it in place of `created_at` as the media's capture time.
 
@@ -233,6 +254,12 @@ The payoff is cross-kind and cross-client: `{"#x": ["<hash>"]}` answers "which e
 ### Single Media Item per Event
 
 Restricting events to a single `imeta` attachment (one media item per event) is an intentional design choice. Batching media into a single event forces all engagement (likes, zaps) to apply to the entire batch, rendering granular tagging and sorting impossible. Single-item events enable per-item engagement, fine-grained categorization (e.g., tagging one photo as "food" and another as "menu"), and richer sorting algorithms based on individual item popularity.
+
+### Media Dimensions
+
+NIP-92 and NIP-94 describe the _fields_ for `dim`, `thumb` and `blurhash` but not the _sizes_ to produce. Without a target, clients tend to err in one of two directions: publishing multi-megapixel originals (slow map loads, high relay and storage bandwidth) or 200 px thumbs that look soft wherever they are shown. Map and gallery UIs in particular render many thumbnails at once, so predictable thumbnail sizing matters more here than in a single-photo feed.
+
+350 px is roughly twice a typical grid tile (~175 px), and 1920 px matches common desktop and lightbox widths and common camera export sizes. The numbers are Marco's production values, chosen as round, broadly useful targets rather than requirements — a client using service-side resizing can hit them without any client-side processing, and a client that cannot is still conformant.
 
 ## Security Considerations
 
