@@ -1,10 +1,17 @@
 import { module, test } from 'qunit';
 import { setupRenderingTest } from 'marco/tests/helpers';
-import { render, click, triggerKeyEvent, settled } from '@ember/test-helpers';
+import {
+  render,
+  click,
+  triggerKeyEvent,
+  triggerEvent,
+  settled,
+} from '@ember/test-helpers';
 import Service from '@ember/service';
 import { decodePointer } from 'applesauce-core/helpers/pointers';
 import PhotoGallery from 'marco/components/photo-gallery';
 import { setupNostrMocks } from 'marco/tests/helpers/mock-nostr';
+import { pinchOut, triggerPointer } from 'marco/tests/helpers/photo-zoom';
 import sinon from 'sinon';
 
 const USER_A = 'a'.repeat(64);
@@ -766,6 +773,122 @@ module('Integration | Component | photo-gallery', function (hooks) {
 
     await triggerKeyEvent(document, 'keydown', 'Escape');
     assert.ok(closed, 'gallery was closed on escape key');
+  });
+
+  test('a pinch over the main photo does not close the gallery', async function (assert) {
+    this.selectedPhoto = this.photos[0];
+    let closed = false;
+    this.handleClose = () => {
+      closed = true;
+    };
+
+    await render(
+      <template>
+        <div id="test-container">
+          <div id="modal-portal"></div>
+          <PhotoGallery
+            @photos={{this.photos}}
+            @selectedPhoto={{this.selectedPhoto}}
+            @onClose={{this.handleClose}}
+          />
+        </div>
+      </template>
+    );
+
+    const track = document.querySelector(
+      '.photo-carousel.gallery-main .photo-carousel-track'
+    );
+    const img = document.querySelector(
+      '.photo-carousel.gallery-main .carousel-slide img.place-header-photo'
+    );
+
+    await pinchOut(img);
+
+    assert.dom(track).hasClass('is-zoomed', 'the photo is zoomed');
+
+    // A browser can synthesise a click once the fingers leave the screen; the
+    // modifier has to keep it away from the overlay's close handler.
+    await triggerPointer(img, 'pointerup', { id: 2, x: 250, y: 100 });
+    await triggerPointer(img, 'pointerup', { id: 1, x: 50, y: 100 });
+    await triggerEvent(img, 'click');
+    assert.false(closed, 'the gallery stays open');
+  });
+
+  test('tapping a zoomed photo resets the zoom instead of closing', async function (assert) {
+    this.selectedPhoto = this.photos[0];
+    let closed = false;
+    this.handleClose = () => {
+      closed = true;
+    };
+
+    await render(
+      <template>
+        <div id="test-container">
+          <div id="modal-portal"></div>
+          <PhotoGallery
+            @photos={{this.photos}}
+            @selectedPhoto={{this.selectedPhoto}}
+            @onClose={{this.handleClose}}
+          />
+        </div>
+      </template>
+    );
+
+    const track = document.querySelector(
+      '.photo-carousel.gallery-main .photo-carousel-track'
+    );
+    const img = document.querySelector(
+      '.photo-carousel.gallery-main .carousel-slide img.place-header-photo'
+    );
+
+    await pinchOut(img);
+    await triggerPointer(img, 'pointerup', { id: 2, x: 250, y: 100 });
+    await triggerPointer(img, 'pointerup', { id: 1, x: 50, y: 100 });
+    assert.dom(track).hasClass('is-zoomed');
+
+    // A clean tap (no movement): reset instead of closing.
+    await triggerPointer(img, 'pointerdown', { id: 3, x: 120, y: 120 });
+    await triggerPointer(img, 'pointerup', { id: 3, x: 120, y: 120 });
+
+    assert.dom(track).doesNotHaveClass('is-zoomed', 'the zoom is reset');
+    assert.strictEqual(img.style.transform, '', 'the photo is natural again');
+
+    await triggerEvent(img, 'click');
+    assert.false(
+      closed,
+      'the tap that reset the zoom did not close the gallery'
+    );
+  });
+
+  test('tapping the main photo at natural size still closes the gallery', async function (assert) {
+    this.selectedPhoto = this.photos[0];
+    let closed = false;
+    this.handleClose = () => {
+      closed = true;
+    };
+
+    await render(
+      <template>
+        <div id="test-container">
+          <div id="modal-portal"></div>
+          <PhotoGallery
+            @photos={{this.photos}}
+            @selectedPhoto={{this.selectedPhoto}}
+            @onClose={{this.handleClose}}
+          />
+        </div>
+      </template>
+    );
+
+    const img = document.querySelector(
+      '.photo-carousel.gallery-main .carousel-slide img.place-header-photo'
+    );
+
+    await triggerPointer(img, 'pointerdown', { id: 1, x: 120, y: 120 });
+    await triggerPointer(img, 'pointerup', { id: 1, x: 120, y: 120 });
+    await triggerEvent(img, 'click');
+
+    assert.true(closed, 'the gallery closes as before');
   });
 
   test('it renders uploader name and date when profile is loaded', async function (assert) {

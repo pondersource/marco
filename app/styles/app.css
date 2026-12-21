@@ -2469,6 +2469,33 @@ button.create-place {
   object-fit: contain;
 }
 
+/* Pinch-zoom and panning of the main photo (see app/modifiers/photo-zoom.js).
+   While the photo is zoomed the modifier owns the gesture, so the track stops
+   handing one-finger drags to the browser and they pan the photo instead. At
+   the natural scale the base `touch-action: pan-x` stays, which keeps swiping
+   between photos native — and the app viewport unzoomable. */
+.photo-carousel.gallery-main .photo-carousel-track.is-zoomed {
+  touch-action: none;
+  cursor: grab;
+}
+
+.photo-carousel.gallery-main .photo-carousel-track.is-zoomed:active {
+  cursor: grabbing;
+}
+
+/* The transform is applied by the modifier. It stays anchored to the photo's
+   centre, and the slide's `overflow: hidden` clips the magnified photo to the
+   visible slide so the surrounding chrome never moves with it. */
+.photo-carousel.gallery-main .carousel-slide img {
+  transform-origin: center center;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.photo-carousel.gallery-main .photo-carousel-track.is-zoomed img {
+  will-change: transform;
+}
+
 @media (width <= 768px) {
   .photo-carousel.gallery-main .carousel-nav-btn {
     display: none;
