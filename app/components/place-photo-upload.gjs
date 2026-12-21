@@ -8,7 +8,11 @@ import { task } from 'ember-concurrency';
 import PlacePhotoUploadItem from './place-photo-upload-item';
 import Icon from '#components/icon';
 import { getSuggestedPhotoTags } from '../utils/photo-tag-suggestions';
-import { buildPlacePhotoTags } from '../utils/photo-tags';
+import {
+  buildPlacePhotoTags,
+  dateStringToCapturedAt,
+} from '../utils/photo-tags';
+import { shouldApplyExifDate } from '../utils/photo-exif';
 import { withMarcoClientTag } from '../utils/client-tag';
 import capitalize from '../helpers/capitalize';
 import includes from '../helpers/includes';
@@ -21,6 +25,7 @@ export default class PlacePhotoUpload extends Component {
   @service nostrData;
   @service blossom;
   @service toast;
+  @service photoExif;
 
   @tracked file = null;
   @tracked uploadedPhoto = null;
@@ -29,6 +34,9 @@ export default class PlacePhotoUpload extends Component {
   @tracked isDragging = false;
   @tracked selectedTags = [];
   @tracked altText = '';
+  @tracked capturedAtDate = '';
+  @tracked isCapturedAtOpen = false;
+  @tracked capturedAtFromExif = false;
 
   get place() {
     return this.args.place || {};
@@ -36,6 +44,25 @@ export default class PlacePhotoUpload extends Component {
 
   get title() {
     return this.place.title || 'this place';
+  }
+
+  // Today's date in the viewer's local calendar, as `YYYY-MM-DD`, used as the
+  // native date input's `max`. Using the local date (not UTC) keeps "today"
+  // selectable for viewers ahead of UTC.
+  get todayDateString() {
+    const now = new Date();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${now.getFullYear()}-${month}-${day}`;
+  }
+
+  // Human-readable capture date for the collapsed summary.
+  get capturedAtLabel() {
+    if (!this.capturedAtDate) return '';
+    return new Date(`${this.capturedAtDate}T00:00:00Z`).toLocaleDateString(
+      undefined,
+      { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }
+    );
   }
 
   get allUploaded() {
@@ -87,6 +114,9 @@ export default class PlacePhotoUpload extends Component {
     }
     this.file = file;
     this.uploadedPhoto = null;
+    this.capturedAtDate = '';
+    this.capturedAtFromExif = false;
+    this.detectCapturedAtTask.perform(file);
     if (this.args.onUploadStateChange) {
       this.args.onUploadStateChange(true);
     }
@@ -106,6 +136,8 @@ export default class PlacePhotoUpload extends Component {
     this.uploadedPhoto = null;
     this.selectedTags = [];
     this.altText = '';
+    this.capturedAtDate = '';
+    this.capturedAtFromExif = false;
     if (this.args.onUploadStateChange) {
       this.args.onUploadStateChange(false);
     }
@@ -125,6 +157,40 @@ export default class PlacePhotoUpload extends Component {
   updateAltText(event) {
     this.altText = event.target.value;
   }
+
+  @action
+  updateCapturedAt(event) {
+    this.capturedAtDate = event.target.value;
+    this.capturedAtFromExif = false;
+  }
+
+  @action
+  clearCapturedAt() {
+    this.capturedAtDate = '';
+    this.capturedAtFromExif = false;
+  }
+
+  @action
+  handleCapturedAtToggle(event) {
+    this.isCapturedAtOpen = event.target.open;
+  }
+
+  // Prefill the capture date from the photo's EXIF metadata. Only genuinely
+  // older photos qualify (see `shouldApplyExifDate`), and an existing value is
+  // never overwritten. The prefilled date stays visible and editable in the
+  // form, so the user can change or clear it before publishing.
+  detectCapturedAtTask = task({ restartable: true }, async (file) => {
+    const exifDate = await this.photoExif.readCapturedAt(file);
+    if (this.file !== file) return;
+    if (
+      !shouldApplyExifDate(exifDate, this.todayDateString, this.capturedAtDate)
+    ) {
+      return;
+    }
+    this.capturedAtDate = exifDate;
+    this.capturedAtFromExif = true;
+    this.isCapturedAtOpen = true;
+  });
 
   deletePhotoTask = task(async (photoData) => {
     try {
@@ -158,6 +224,19 @@ export default class PlacePhotoUpload extends Component {
       return;
     }
 
+    // The date input's `min`/`max` cover this in the browser, but validate
+    // again so an out-of-range date can never be published.
+    if (this.capturedAtDate) {
+      if (this.capturedAtDate > this.todayDateString) {
+        this.error = "Date taken can't be in the future.";
+        return;
+      }
+      if (this.capturedAtDate < '1900-01-01') {
+        this.error = 'Date taken must be 1900 or later.';
+        return;
+      }
+    }
+
     this.error = '';
     this.isPublishing = true;
 
@@ -165,6 +244,7 @@ export default class PlacePhotoUpload extends Component {
       const tags = buildPlacePhotoTags(this.uploadedPhoto, this.place, {
         tags: this.selectedTags,
         alt: this.altText,
+        capturedAt: dateStringToCapturedAt(this.capturedAtDate),
       });
 
       // NIP-XX draft Place Photo event
@@ -191,6 +271,8 @@ export default class PlacePhotoUpload extends Component {
       this.file = null;
       this.uploadedPhoto = null;
       this.altText = '';
+      this.capturedAtDate = '';
+      this.capturedAtFromExif = false;
 
       if (this.args.onUploadStateChange) {
         this.args.onUploadStateChange(false);
@@ -207,6 +289,7 @@ export default class PlacePhotoUpload extends Component {
   }
 
   <template>
+    {{! template-lint-disable no-nested-interactive }}
     <div class="place-photo-upload">
       <h2>Add Photo for {{this.title}}</h2>
 
@@ -255,6 +338,54 @@ export default class PlacePhotoUpload extends Component {
             {{on "input" this.updateAltText}}
           />
         </div>
+
+        <details
+          class="photo-captured-at"
+          open={{this.isCapturedAtOpen}}
+          {{on "toggle" this.handleCapturedAtToggle}}
+        >
+          <summary>
+            {{#if this.capturedAtDate}}
+              Date taken:
+              {{this.capturedAtLabel}}
+            {{else}}
+              Date taken (optional)
+            {{/if}}
+          </summary>
+          <div class="photo-captured-at-content">
+            <label for="photo-captured-at-input" class="visually-hidden">
+              When was this photo taken?
+            </label>
+            <input
+              id="photo-captured-at-input"
+              type="date"
+              class="form-control"
+              min="1900-01-01"
+              max={{this.todayDateString}}
+              value={{this.capturedAtDate}}
+              disabled={{this.isPublishing}}
+              {{on "input" this.updateCapturedAt}}
+            />
+            {{#if this.capturedAtFromExif}}
+              <p class="photo-captured-at-hint photo-captured-at-exif-hint">
+                Detected from the photo's metadata, which is removed before
+                upload.
+              </p>
+            {{/if}}
+            <p class="photo-captured-at-hint">
+              This date will be publicly visible.
+              {{#if this.capturedAtDate}}
+                <button
+                  type="button"
+                  class="text-danger photo-captured-at-clear"
+                  {{on "click" this.clearCapturedAt}}
+                >
+                  Clear
+                </button>
+              {{/if}}
+            </p>
+          </div>
+        </details>
 
         <button
           type="button"

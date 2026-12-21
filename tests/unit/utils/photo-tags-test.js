@@ -1,6 +1,7 @@
 import { module, test } from 'qunit';
 import {
   buildPlacePhotoTags,
+  dateStringToCapturedAt,
   extractMediaHashes,
 } from 'marco/utils/photo-tags';
 
@@ -66,6 +67,31 @@ module('Unit | Utility | photo-tags', function () {
       ],
       'primary hash first, then thumbnail hash'
     );
+  });
+
+  test('buildPlacePhotoTags emits a day-precision captured_at when provided', function (assert) {
+    const tags = buildPlacePhotoTags(PHOTO, PLACE, { capturedAt: 1718323200 });
+
+    assert.deepEqual(
+      tags.find((t) => t[0] === 'captured_at'),
+      ['captured_at', '1718323200', 'day'],
+      'captured_at is Unix seconds as a string, marked day-precision'
+    );
+  });
+
+  test('buildPlacePhotoTags omits captured_at when not provided', function (assert) {
+    const tags = buildPlacePhotoTags(PHOTO, PLACE);
+
+    assert.notOk(
+      tags.some((t) => t[0] === 'captured_at'),
+      'no captured_at tag'
+    );
+  });
+
+  test('dateStringToCapturedAt anchors a date at midnight UTC', function (assert) {
+    assert.strictEqual(dateStringToCapturedAt('2024-06-14'), 1718323200);
+    assert.strictEqual(dateStringToCapturedAt(''), null);
+    assert.strictEqual(dateStringToCapturedAt('not-a-date'), null);
   });
 
   test('buildPlacePhotoTags deduplicates x hashes', function (assert) {

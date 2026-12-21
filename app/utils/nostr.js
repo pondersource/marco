@@ -76,12 +76,9 @@ export function relayUrlMatches(relayUrl, trustedRelays = []) {
 export function parsePlacePhotos(events) {
   if (!events || events.length === 0) return [];
 
-  // Sort by created_at ascending (oldest first)
-  const sortedEvents = [...events].sort((a, b) => a.created_at - b.created_at);
-
   const allPhotos = [];
 
-  for (const event of sortedEvents) {
+  for (const event of events) {
     const eventTagValues = event.tags
       .filter((t) => t[0] === 't')
       .map((t) => t[1])
@@ -101,6 +98,17 @@ export function parsePlacePhotos(events) {
         (t) => t[0] === 'published_at'
       )?.[1];
       const publishedAt = publishedAtRaw ? Number(publishedAtRaw) : null;
+      // `taken_at` was the pre-rename name; keep reading it for events already
+      // published with it. `captured_at` wins when both are present.
+      const capturedAtTag =
+        event.tags.find((t) => t[0] === 'captured_at') ??
+        event.tags.find((t) => t[0] === 'taken_at');
+      const capturedAtRaw = capturedAtTag?.[1];
+      const capturedAt = capturedAtRaw ? Number(capturedAtRaw) : null;
+      const hasCapturedAt = Number.isFinite(capturedAt);
+      // An omitted precision means an exact instant; only `day` is special.
+      const capturedAtPrecision =
+        capturedAtTag?.[2] === 'day' ? 'day' : 'second';
 
       for (const tag of imeta.slice(1)) {
         if (tag.startsWith('url ')) {
@@ -132,6 +140,8 @@ export function parsePlacePhotos(events) {
           pubkey: event.pubkey,
           createdAt: event.created_at,
           publishedAt: publishedAt && publishedAt > 0 ? publishedAt : null,
+          capturedAt: hasCapturedAt ? capturedAt : null,
+          capturedAtPrecision: hasCapturedAt ? capturedAtPrecision : null,
           url,
           thumbUrl,
           blurhash,
@@ -149,13 +159,31 @@ export function parsePlacePhotos(events) {
 
   if (allPhotos.length === 0) return [];
 
-  // Find the first landscape photo
-  const firstLandscapeIndex = allPhotos.findIndex((p) => p.isLandscape);
+  // Newest first: order by when the photo was taken when known, otherwise when
+  // it was published/created, so backfilled old photos sort into the past and
+  // the oldest photos show last.
+  allPhotos.sort((a, b) => {
+    const aDate = a.capturedAt ?? a.publishedAt ?? a.createdAt;
+    const bDate = b.capturedAt ?? b.publishedAt ?? b.createdAt;
+    if (bDate !== aDate) return bDate - aDate;
+    return b.createdAt - a.createdAt;
+  });
 
-  if (firstLandscapeIndex > 0) {
-    // Move the first landscape photo to the front
-    const [firstLandscape] = allPhotos.splice(firstLandscapeIndex, 1);
-    allPhotos.unshift(firstLandscape);
+  // Promote the landscape photo that was uploaded first (oldest created_at),
+  // regardless of its capture date, to the front as the default/header image.
+  // This is the one deliberate exception to the chronological order above.
+  let promotedIndex = -1;
+  let oldestCreatedAt = Infinity;
+  allPhotos.forEach((photo, index) => {
+    if (photo.isLandscape && photo.createdAt < oldestCreatedAt) {
+      oldestCreatedAt = photo.createdAt;
+      promotedIndex = index;
+    }
+  });
+
+  if (promotedIndex > 0) {
+    const [promoted] = allPhotos.splice(promotedIndex, 1);
+    allPhotos.unshift(promoted);
   }
 
   return allPhotos;
