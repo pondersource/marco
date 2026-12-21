@@ -1,4 +1,4 @@
-import Service from '@ember/service';
+import Service, { service } from '@ember/service';
 import { tracked } from '@glimmer/tracking';
 import { Promise } from 'rsvp';
 
@@ -33,6 +33,8 @@ export class MockNostrAuthService extends Service {
 }
 
 export class MockNostrDataService extends Service {
+  @service nostrRelay;
+
   @tracked profile = null;
   @tracked mailboxes = null;
   @tracked blossomServers = [];
@@ -66,6 +68,21 @@ export class MockNostrDataService extends Service {
 
   recordPublishResult() {}
 
+  async publishEvent(event) {
+    this.lastPublishedEvent = event;
+    const responses = await this.nostrRelay.publish(
+      this.activeWriteRelays,
+      event
+    );
+    this.recordPublishResult(event.id, responses);
+    return responses;
+  }
+
+  publishFailureMessage(responses = []) {
+    const failed = (responses || []).find((res) => !res?.ok);
+    return failed?.message || 'no relay accepted the event';
+  }
+
   refreshProfiles() {
     return Promise.resolve();
   }
@@ -76,6 +93,10 @@ export class MockNostrDataService extends Service {
 
   get activeWriteRelays() {
     return [];
+  }
+
+  get writableRelays() {
+    return this.activeWriteRelays;
   }
 
   get requiredReadRelays() {
@@ -125,6 +146,50 @@ export class MockNostrRelayService extends Service {
 
   async publish() {
     return [{ ok: true, from: 'wss://relay.test' }];
+  }
+}
+
+export class MockNostrRelayAuthService extends Service {
+  @service nostrAuth;
+  @service nostrRelay;
+
+  // Test hook: map a relay URL to a display state ('required', 'denied', …).
+  authStates = {};
+
+  authOptionsFor() {
+    return {};
+  }
+
+  writableRelaysFor(pubkey, relays = []) {
+    return relays;
+  }
+
+  isWriteDenied(pubkey, url) {
+    return this.authStates[url] === 'denied';
+  }
+
+  stateFor(pubkey, url) {
+    const status = this.authStates[url];
+    return status ? { status } : null;
+  }
+
+  displayStateFor(pubkey, url) {
+    return this.authStates[url] || 'unknown';
+  }
+
+  connectionAuthenticated() {
+    return false;
+  }
+
+  markRequired() {}
+  markAuthorized() {}
+  markDenied() {}
+  markChallenge() {}
+  clearDecision() {}
+  forget() {}
+
+  async authorize() {
+    return { ok: true };
   }
 }
 
@@ -209,6 +274,7 @@ export function setupNostrMocks(hooks) {
     this.owner.register('service:nostrAuth', MockNostrAuthService);
     this.owner.register('service:nostrData', MockNostrDataService);
     this.owner.register('service:nostrRelay', MockNostrRelayService);
+    this.owner.register('service:nostrRelayAuth', MockNostrRelayAuthService);
     this.owner.register('service:nostrZap', MockNostrZapService);
   });
 }

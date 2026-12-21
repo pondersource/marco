@@ -131,7 +131,6 @@ export default class PhotoGallery extends Component {
   @service toast;
   @service nostrAuth;
   @service nostrData;
-  @service nostrRelay;
   @service nostrZap;
   @service blossom;
   @service settings;
@@ -363,13 +362,9 @@ export default class PhotoGallery extends Component {
       )
         .as(this.nostrAuth.signer)
         .sign();
-      const responses = await this.nostrRelay.publish(
-        this.nostrData.activeWriteRelays,
-        event
-      );
-      this.nostrData.recordPublishResult(event.id, responses);
+      const responses = await this.nostrData.publishEvent(event);
       if (!responses?.some((res) => res.ok)) {
-        throw new Error('Failed to publish deletion event.');
+        throw new Error(this.nostrData.publishFailureMessage(responses));
       }
 
       // Remove from local store by adding the kind 5 to it

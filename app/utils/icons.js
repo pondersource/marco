@@ -22,6 +22,7 @@ import heart from 'feather-icons/dist/icons/heart.svg?raw';
 import home from 'feather-icons/dist/icons/home.svg?raw';
 import info from 'feather-icons/dist/icons/info.svg?raw';
 import instagram from 'feather-icons/dist/icons/instagram.svg?raw';
+import key from 'feather-icons/dist/icons/key.svg?raw';
 import link from 'feather-icons/dist/icons/link.svg?raw';
 import logIn from 'feather-icons/dist/icons/log-in.svg?raw';
 import logOut from 'feather-icons/dist/icons/log-out.svg?raw';
@@ -248,6 +249,7 @@ const ICONS = {
   'info-i': infoI,
   instagram,
   jewel,
+  key,
   link,
   'log-in': logIn,
   'log-out': logOut,

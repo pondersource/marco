@@ -21,7 +21,6 @@ import { or, not } from 'ember-truth-helpers';
 
 export default class PlacePhotoUpload extends Component {
   @service nostrAuth;
-  @service nostrRelay;
   @service nostrData;
   @service blossom;
   @service toast;
@@ -255,13 +254,9 @@ export default class PlacePhotoUpload extends Component {
       )
         .as(this.nostrAuth.signer)
         .sign();
-      const responses = await this.nostrRelay.publish(
-        this.nostrData.activeWriteRelays,
-        event
-      );
-      this.nostrData.recordPublishResult(event.id, responses);
+      const responses = await this.nostrData.publishEvent(event);
       if (!responses?.some((res) => res.ok)) {
-        throw new Error('Failed to publish event.');
+        throw new Error(this.nostrData.publishFailureMessage(responses));
       }
       this.nostrData.store.add(event);
 

@@ -79,6 +79,7 @@ function completeWhen(operator) {
 export default class NostrDataService extends Service {
   @service nostrRelay;
   @service nostrAuth;
+  @service nostrRelayAuth;
   @service settings;
   @service localForage;
 
@@ -315,6 +316,20 @@ export default class NostrDataService extends Service {
     );
   }
 
+  // Write relays minus the ones the user declined to authorize (NIP-42). The
+  // denial is account-scoped and overrides even required write relays, so a
+  // relay the user refused to authenticate to is skipped until the decision is
+  // cleared in settings. `activeWriteRelays` stays intact for read/discovery
+  // paths that legitimately still use those relays.
+  get writableRelays() {
+    const pubkey = this.nostrAuth?.pubkey;
+    if (!pubkey) return this.activeWriteRelays;
+    return this.nostrRelayAuth.writableRelaysFor(
+      pubkey,
+      this.activeWriteRelays
+    );
+  }
+
   // Relays treated as "moderated" for content-trust filtering. Always includes
   // the required read relays (e.g. nostr.kosmos.org); `nostrTrustedRelays`
   // adds user-marked custom relays on top. Default (null) = required relays
@@ -444,6 +459,59 @@ export default class NostrDataService extends Service {
         this._recordProvenance(eventId, res.from);
       }
     }
+  }
+
+  /**
+   * Central publish path for user-authored events.
+   *
+   * Publishes a signed event to the writable relays (i.e. the active write
+   * relays minus any the user declined to authorize) and defers any NIP-42
+   * auth decision to the user's signer via `nostrRelayAuth`. The per-relay
+   * results are recorded for provenance and returned so callers can check
+   * whether at least one relay accepted the event.
+   *
+   * @param {object} event A signed Nostr event
+   * @returns {Promise<Array<{ok: boolean, message?: string, from: string}>>}
+   */
+  async publishEvent(event) {
+    const pubkey = this.nostrAuth?.pubkey;
+
+    // The event is signed by the caller; make sure it still belongs to the
+    // active account so an account switch cannot publish under the wrong key.
+    if (pubkey && event?.pubkey && event.pubkey !== pubkey) {
+      throw new Error('The signed event belongs to a different account.');
+    }
+
+    const relays = this.writableRelays;
+    if (!relays || relays.length === 0) {
+      throw new Error(
+        'No write relays are available. Authorize a relay in Settings → Nostr.'
+      );
+    }
+
+    const responses = await this.nostrRelay.publish(
+      relays,
+      event,
+      this.nostrRelayAuth.authOptionsFor(pubkey)
+    );
+    this.recordPublishResult(event.id, responses);
+    return responses;
+  }
+
+  /**
+   * Extracts a human-readable reason from a failed publish so callers can
+   * surface the relay's own verdict (e.g. `auth-required:` or a payment
+   * restriction) instead of a generic failure.
+   *
+   * @param {Array<{ok: boolean, message?: string, error?: unknown}>} responses
+   * @returns {string}
+   */
+  publishFailureMessage(responses = []) {
+    const failed = (responses || []).find((res) => !res?.ok);
+    const detail =
+      failed?.message ||
+      (failed?.error instanceof Error ? failed.error.message : null);
+    return detail || 'no relay accepted the event';
   }
 
   /**
