@@ -2,6 +2,80 @@ import { module, test } from 'qunit';
 import { setupTest } from 'marco/tests/helpers';
 import Service from '@ember/service';
 
+// In-memory stand-in for the RemoteStorage places module. `addPlaceDelay` and
+// the concurrency counters let tests observe how list writes are serialized.
+function buildFakePlaces(initialLists = []) {
+  const state = {
+    lists: initialLists.map((l) => ({
+      id: l.id,
+      title: l.title,
+      color: l.color,
+      placeRefs: (l.placeRefs || []).map((r) => ({ ...r })),
+    })),
+    storeCalls: [],
+    addPlaceCalls: [],
+    removePlaceCalls: [],
+    store: null,
+    addPlaceDelay: 0,
+    concurrent: 0,
+    maxConcurrent: 0,
+  };
+
+  const places = {
+    store: async (data) => {
+      state.storeCalls.push(data);
+      if (state.store) return state.store(data, state);
+      return {
+        ...data,
+        id: `generated-${state.storeCalls.length}`,
+        geohash: 'u33dc0',
+        createdAt: '2024-01-01T00:00:00.000Z',
+      };
+    },
+    remove: async (id, geohash) => {
+      state.removePlaceCalls.push({ id, geohash });
+    },
+    lists: {
+      initDefaults: async () => {},
+      getAll: async () =>
+        state.lists.map((l) => ({
+          ...l,
+          placeRefs: l.placeRefs.map((r) => ({ ...r })),
+        })),
+      getPlaces: async () => [],
+      addPlace: async (listId, placeId, geohash) => {
+        const list = state.lists.find((l) => l.id === listId);
+        if (!list) throw new Error(`List not found: ${listId}`);
+
+        state.concurrent += 1;
+        state.maxConcurrent = Math.max(state.maxConcurrent, state.concurrent);
+        if (state.addPlaceDelay) {
+          await new Promise((resolve) =>
+            setTimeout(resolve, state.addPlaceDelay)
+          );
+        }
+
+        if (!list.placeRefs.some((r) => r.id === placeId)) {
+          list.placeRefs.push({ id: placeId, geohash });
+        }
+
+        state.concurrent -= 1;
+        state.addPlaceCalls.push({ listId, placeId, geohash });
+        return { ...list, placeRefs: list.placeRefs.map((r) => ({ ...r })) };
+      },
+      removePlace: async (listId, placeId) => {
+        const list = state.lists.find((l) => l.id === listId);
+        if (!list) throw new Error(`List not found: ${listId}`);
+        list.placeRefs = list.placeRefs.filter((r) => r.id !== placeId);
+        state.removePlaceCalls.push({ listId, placeId });
+        return { ...list };
+      },
+    },
+  };
+
+  return { places, state };
+}
+
 module('Unit | Service | storage', function (hooks) {
   setupTest(hooks);
 
@@ -203,6 +277,229 @@ module('Unit | Service | storage', function (hooks) {
       result.osmTags.name,
       'New Name',
       'Tags should still update'
+    );
+  });
+
+  test('addPlaceToList saves an unsaved place once, then adds it to the list', async function (assert) {
+    let service = this.owner.lookup('service:storage');
+    const { places, state } = buildFakePlaces([
+      { id: 'to-go', title: 'Want to go', color: '#2e9e4f' },
+    ]);
+    service.rs = { places };
+
+    const result = await service.togglePlaceList(
+      { title: 'Cafe', lat: 52.5, lon: 13.4 },
+      'to-go',
+      true
+    );
+
+    assert.strictEqual(state.storeCalls.length, 1, 'place stored exactly once');
+    assert.strictEqual(
+      state.addPlaceCalls.length,
+      1,
+      'added to the list exactly once'
+    );
+    assert.strictEqual(state.addPlaceCalls[0].listId, 'to-go');
+    assert.strictEqual(
+      state.addPlaceCalls[0].placeId,
+      'generated-1',
+      'list reference uses the generated place id'
+    );
+    assert.strictEqual(
+      state.addPlaceCalls[0].geohash,
+      'u33dc0',
+      'list reference uses the generated geohash'
+    );
+    assert.ok(result, 'returns the saved place');
+    assert.ok(result.id, 'returned place has an id');
+    assert.ok(
+      service.lists
+        .find((l) => l.id === 'to-go')
+        .placeRefs.some((r) => r.id === 'generated-1'),
+      'list state reflects the new membership'
+    );
+  });
+
+  test('addPlaceToList does not re-save an already saved place', async function (assert) {
+    let service = this.owner.lookup('service:storage');
+    service.savedPlaces = [
+      {
+        id: 'p1',
+        osmId: '42',
+        osmType: 'node',
+        geohash: 'u33dc0',
+        title: 'Foo',
+        _listIds: [],
+      },
+    ];
+
+    const { places, state } = buildFakePlaces([
+      { id: 'to-go', title: 'Want to go' },
+    ]);
+    service.rs = { places };
+
+    await service.togglePlaceList(
+      { osmId: '42', osmType: 'node', lat: 1, lon: 2, title: 'Foo' },
+      'to-go',
+      true
+    );
+
+    assert.strictEqual(
+      state.storeCalls.length,
+      0,
+      'existing place is not stored again'
+    );
+    assert.strictEqual(state.addPlaceCalls.length, 1);
+    assert.strictEqual(
+      state.addPlaceCalls[0].placeId,
+      'p1',
+      'uses the existing place id'
+    );
+  });
+
+  test('addPlaceToList keeps the saved place when the list write fails', async function (assert) {
+    let service = this.owner.lookup('service:storage');
+    // No lists available, so addPlace rejects with "List not found".
+    const { places, state } = buildFakePlaces([]);
+    service.rs = { places };
+
+    let error;
+    try {
+      await service.togglePlaceList(
+        { title: 'Cafe', lat: 1, lon: 2 },
+        'missing-list',
+        true
+      );
+    } catch (e) {
+      error = e;
+    }
+
+    assert.ok(error, 'the operation rejects');
+    assert.true(error.placeSaved, 'error is flagged as "place was saved"');
+    assert.strictEqual(state.storeCalls.length, 1, 'place was still saved');
+    assert.strictEqual(
+      service.savedPlaces.length,
+      1,
+      'saved place is kept for the user'
+    );
+  });
+
+  test('addPlaceToList does not touch the list when saving the place fails', async function (assert) {
+    let service = this.owner.lookup('service:storage');
+    const { places, state } = buildFakePlaces([
+      { id: 'to-go', title: 'Want to go' },
+    ]);
+    state.store = () => {
+      throw new Error('storage is full');
+    };
+    service.rs = { places };
+
+    let error;
+    try {
+      await service.togglePlaceList(
+        { title: 'Cafe', lat: 1, lon: 2 },
+        'to-go',
+        true
+      );
+    } catch (e) {
+      error = e;
+    }
+
+    assert.ok(error, 'the operation rejects');
+    assert.notOk(error.placeSaved, 'error is not flagged as "place was saved"');
+    assert.strictEqual(
+      state.addPlaceCalls.length,
+      0,
+      'no list write was attempted'
+    );
+  });
+
+  test('concurrent additions of the same place create it only once', async function (assert) {
+    let service = this.owner.lookup('service:storage');
+    const { places, state } = buildFakePlaces([
+      { id: 'a', title: 'A' },
+      { id: 'b', title: 'B' },
+    ]);
+    service.rs = { places };
+
+    const place = { title: 'Cafe', lat: 1, lon: 2 };
+    await Promise.all([
+      service.togglePlaceList(place, 'a', true),
+      service.togglePlaceList(place, 'b', true),
+    ]);
+
+    assert.strictEqual(state.storeCalls.length, 1, 'place stored exactly once');
+    assert.strictEqual(state.addPlaceCalls.length, 2, 'added to both lists');
+  });
+
+  test('concurrent list writes are serialized so no membership is lost', async function (assert) {
+    let service = this.owner.lookup('service:storage');
+    const { places, state } = buildFakePlaces([
+      { id: 'shared', title: 'Shared' },
+    ]);
+    state.addPlaceDelay = 5;
+    service.rs = { places };
+
+    await Promise.all([
+      service.togglePlaceList(
+        { id: 'p1', geohash: 'g1', title: 'One' },
+        'shared',
+        true
+      ),
+      service.togglePlaceList(
+        { id: 'p2', geohash: 'g2', title: 'Two' },
+        'shared',
+        true
+      ),
+    ]);
+
+    assert.strictEqual(
+      state.maxConcurrent,
+      1,
+      'list writes never run at the same time'
+    );
+    assert.strictEqual(
+      state.lists[0].placeRefs.length,
+      2,
+      'both memberships were preserved'
+    );
+  });
+
+  test('stale list refreshes do not overwrite newer state', async function (assert) {
+    let service = this.owner.lookup('service:storage');
+    const { places } = buildFakePlaces([{ id: 'a', title: 'A' }]);
+    service.rs = { places };
+    // Ignore background refreshes triggered by connection events so only the
+    // two refreshes below hit the fake storage module.
+    service.loadLists = async () => {};
+
+    const deferred = [];
+    places.lists.getAll = () =>
+      new Promise((resolve) => {
+        deferred.push(resolve);
+      });
+
+    const first = service.refreshLists();
+    const second = service.refreshLists();
+
+    // Let both calls reach getAll (after initDefaults resolves).
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.strictEqual(deferred.length, 2, 'both refreshes requested lists');
+
+    // The newer refresh resolves first...
+    deferred[1]([{ id: 'b', title: 'B', placeRefs: [] }]);
+    await second;
+    assert.strictEqual(service.lists[0].id, 'b', 'newer refresh applied');
+
+    // ...then the older one resolves and must be ignored.
+    deferred[0]([{ id: 'a', title: 'A', placeRefs: [] }]);
+    await first;
+
+    assert.strictEqual(service.lists.length, 1, 'one list loaded');
+    assert.strictEqual(
+      service.lists[0].id,
+      'b',
+      'stale refresh did not overwrite newer state'
     );
   });
 });

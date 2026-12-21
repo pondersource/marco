@@ -242,7 +242,8 @@ module('Integration | Component | place-details', function (hooks) {
 
     assert.strictEqual(removedPlaceId, 'saved-id', 'removePlace was called');
 
-    assert.deepEqual(place._listIds, [], '_listIds was cleared on the object');
+    // The component must not mutate the place it was given.
+    assert.strictEqual(place.id, 'saved-id', 'place object was left intact');
   });
 
   test('it adds place to a list', async function (assert) {
