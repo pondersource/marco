@@ -11,15 +11,23 @@ import Icon from './icon';
 export default class PlaceListsManager extends Component {
   @service storage;
   @service router;
+  @service toast;
+
+  // True while a storage operation is in flight. Controls are disabled to keep
+  // rapid clicks from starting conflicting operations.
+  @tracked isBusy = false;
+  // Set right after a successful deletion so the menu stops showing the place
+  // as saved, even if the surrounding view hasn't re-rendered yet.
   @tracked _forceClear = false;
 
   get isSaved() {
+    if (this._forceClear) return false;
     return this.args.isSaved;
   }
 
   get placeListIds() {
     if (this._forceClear) return [];
-    return this.args.place._listIds || [];
+    return this.args.place?._listIds || [];
   }
 
   styleFor(color) {
@@ -28,70 +36,91 @@ export default class PlaceListsManager extends Component {
 
   @action
   isInList(list) {
-    if (!this.placeListIds) return false;
     return this.placeListIds.includes(list.id);
   }
 
   @action
   async toggleSaved() {
+    if (this.isBusy) return;
+
     if (this.isSaved) {
-      const { osmId, osmType } = this.args.place;
+      await this.unsavePlace();
+    } else {
+      await this.savePlace();
+    }
+  }
 
+  async savePlace() {
+    this.isBusy = true;
+    try {
+      await this.storage.storePlace(this.args.place);
+    } catch (e) {
+      console.error('Failed to save place:', e);
+      this.toast.show("Couldn't save this place. Please try again.");
+    } finally {
+      this.isBusy = false;
+    }
+  }
+
+  async unsavePlace() {
+    const { osmId, osmType } = this.args.place || {};
+
+    this.isBusy = true;
+    try {
       await this.storage.removePlace(this.args.place);
+      this._forceClear = true;
 
-      // Clean up the local object reference immediately to prevent UI flicker
-      // or stale state if the transition is delayed/cancelled.
-      if (this.args.place) {
-        this.args.place.id = null;
-        this.args.place.createdAt = null;
-        this.args.place._listIds = [];
-        this._forceClear = true;
-      }
-
-      // Transition immediately to the canonical state
       if (osmId && osmType) {
-        // Create a transient copy that looks like a fresh OSM result
+        // Transition to the canonical "fresh OSM result" state.
         const rawPlace = { ...this.args.place };
         delete rawPlace.id;
         delete rawPlace.createdAt;
+        delete rawPlace.geohash;
         delete rawPlace._listIds;
-
-        // Transition to the place route using the raw object
-        // This updates the URL to 'osm:...' and renders immediately
         this.router.transitionTo('place', rawPlace);
       } else {
-        // Custom place deleted -> go home
+        // Custom place deleted -> go home.
         this.router.transitionTo('index');
       }
 
-      if (this.args.onClose) this.args.onClose();
-    } else {
-      await this.storage.storePlace(this.args.place);
+      this.args.onClose?.();
+    } catch (e) {
+      console.error('Failed to remove place:', e);
+      this.toast.show("Couldn't remove this place. Please try again.");
+    } finally {
+      this.isBusy = false;
     }
   }
 
   @action
   async toggleList(list) {
-    const isMember = this.placeListIds.includes(list.id);
-    const shouldAdd = !isMember;
+    if (this.isBusy) return;
 
-    if (shouldAdd && !this.isSaved) {
-      // Auto-save if adding to list
-      await this.storage.storePlace(this.args.place);
-    }
+    const shouldAdd = !this.placeListIds.includes(list.id);
 
+    this.isBusy = true;
     try {
-      // Toggle membership
-      // We must pass the SAVED place (with ID) to the toggle function
-      // If we just saved it above, the args.place might still be the old object reference unless storage updates it in-place?
-      // StorageService.storePlace returns the new object.
-      // But togglePlaceList handles saving internally if ID is missing.
-
-      // Let's rely on storage.togglePlaceList to handle the "save if needed" part.
+      // The storage service creates the place first when it isn't saved yet,
+      // then adds it to the list.
       await this.storage.togglePlaceList(this.args.place, list.id, shouldAdd);
     } catch (e) {
-      console.error(e);
-      alert('Failed to update list: ' + e.message);
+      console.error('Failed to update list:', e);
+      if (shouldAdd && e?.placeSaved) {
+        // The place was saved, but adding it to the list failed.
+        this.toast.show(
+          `Place saved, but couldn't add it to “${list.title}”. Please try again.`
+        );
+      } else if (shouldAdd) {
+        this.toast.show(
+          `Couldn't add this place to “${list.title}”. Please try again.`
+        );
+      } else {
+        this.toast.show(
+          `Couldn't remove this place from “${list.title}”. Please try again.`
+        );
+      }
+    } finally {
+      this.isBusy = false;
     }
   }
 
@@ -108,6 +137,7 @@ export default class PlaceListsManager extends Component {
           <input
             type="checkbox"
             checked={{this.isSaved}}
+            disabled={{this.isBusy}}
             {{on "change" this.toggleSaved}}
           />
           <span class="list-color-dot"></span>
@@ -124,8 +154,8 @@ export default class PlaceListsManager extends Component {
               <input
                 type="checkbox"
                 checked={{this.isInList list}}
+                disabled={{this.isBusy}}
                 {{on "change" (fn this.toggleList list)}}
-                disabled={{unless this.isSaved true}}
               />
               {{! template-lint-disable no-inline-styles }}
               <span
