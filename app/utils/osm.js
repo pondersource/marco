@@ -55,6 +55,7 @@ const PLACE_TYPE_KEYS = [
   'public_transport',
   'highway',
   'waterway',
+  'water',
   'natural',
   'place',
   'border_type',
