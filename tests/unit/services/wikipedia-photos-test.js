@@ -89,12 +89,26 @@ const IMAGE_INFO_PAGES = {
 function installFetchStub({
   mediaItems = MEDIA_ITEMS,
   imagePages = IMAGE_INFO_PAGES,
+  langlinks = null,
 } = {}) {
-  const calls = { mediaList: 0, imageInfo: 0, imageInfoTitles: [] };
+  const calls = {
+    mediaList: 0,
+    mediaListUrls: [],
+    imageInfo: 0,
+    imageInfoTitles: [],
+    langlinks: [],
+  };
   window.fetch = async (url) => {
     if (url.includes('/api/rest_v1/page/media-list/')) {
       calls.mediaList++;
+      calls.mediaListUrls.push(url);
       return ok({ items: mediaItems });
+    }
+    // Both the language-link lookup and the imageinfo lookup use `/w/api.php`,
+    // so the more specific query is matched first.
+    if (url.includes('prop=langlinks')) {
+      calls.langlinks.push(url);
+      return ok(langlinks || { query: { pages: {} } });
     }
     if (url.includes('/w/api.php')) {
       calls.imageInfo++;
@@ -459,6 +473,157 @@ module('Unit | Service | wikipedia-photos', function (hooks) {
       'an invalid EXIF date with a "No" Date row yields no date'
     );
     assert.strictEqual(byAlt.NoDate.dateYear, null);
+  });
+
+  test('it keeps only lead-section images, dropping inline body images', async function (assert) {
+    const info = (n) => ({
+      url: `u${n}`,
+      thumburl: `t${n}`,
+      width: 800,
+      height: 600,
+      mime: 'image/jpeg',
+      extmetadata: {},
+    });
+    const calls = installFetchStub({
+      mediaItems: [
+        {
+          title: 'File:Lead.jpg',
+          type: 'image',
+          showInGallery: true,
+          section_id: 0,
+        },
+        {
+          title: 'File:Body.jpg',
+          type: 'image',
+          showInGallery: true,
+          section_id: 5,
+        },
+        {
+          title: 'File:Lead2.jpg',
+          type: 'image',
+          showInGallery: true,
+          section_id: 0,
+        },
+      ],
+      imagePages: {
+        query: {
+          pages: {
+            1: { title: 'File:Lead.jpg', imageinfo: [info(1)] },
+            2: { title: 'File:Body.jpg', imageinfo: [info(2)] },
+            3: { title: 'File:Lead2.jpg', imageinfo: [info(3)] },
+          },
+        },
+      },
+    });
+
+    const service = this.owner.lookup('service:wikipedia-photos');
+    const photos = await service.fetchPhotos({
+      lang: 'en',
+      title: 'Test Article',
+    });
+
+    assert.deepEqual(
+      photos.map((p) => p.alt),
+      ['Lead', 'Lead2'],
+      'images outside the lead section are dropped'
+    );
+    assert.notOk(
+      calls.imageInfoTitles[0].includes('Body'),
+      'inline body images are never even looked up'
+    );
+  });
+
+  test('it falls back to every image when the article reports no lead images', async function (assert) {
+    installFetchStub({
+      mediaItems: [
+        {
+          title: 'File:One.jpg',
+          type: 'image',
+          showInGallery: true,
+          section_id: 3,
+        },
+      ],
+      imagePages: {
+        query: {
+          pages: {
+            1: {
+              title: 'File:One.jpg',
+              imageinfo: [
+                {
+                  url: 'u',
+                  thumburl: 't',
+                  width: 800,
+                  height: 600,
+                  mime: 'image/jpeg',
+                  extmetadata: {},
+                },
+              ],
+            },
+          },
+        },
+      },
+    });
+
+    const service = this.owner.lookup('service:wikipedia-photos');
+    const photos = await service.fetchPhotos({
+      lang: 'en',
+      title: 'Test Article',
+    });
+
+    assert.deepEqual(
+      photos.map((p) => p.alt),
+      ['One'],
+      'body images are used when there is nothing in the lead'
+    );
+  });
+
+  test('it prefers the preferred-language article and reports the resolved article', async function (assert) {
+    const calls = installFetchStub({
+      langlinks: {
+        query: {
+          pages: {
+            1: { title: 'Berlin', langlinks: [{ lang: 'en', '*': 'Berlin' }] },
+          },
+        },
+      },
+      mediaItems: [],
+    });
+
+    const service = this.owner.lookup('service:wikipedia-photos');
+    await service.fetchPhotos({ lang: 'de', title: 'Berlin' }, 'en');
+
+    assert.strictEqual(calls.langlinks.length, 1, 'language links are queried');
+    assert.true(
+      calls.mediaListUrls[0].startsWith('https://en.wikipedia.org/'),
+      'the English article is loaded'
+    );
+    assert.deepEqual(
+      service.resolvedArticle({ lang: 'de', title: 'Berlin' }, 'en'),
+      { lang: 'en', title: 'Berlin' },
+      'the resolved article is exposed for the "Wikipedia" link'
+    );
+  });
+
+  test('it falls back to the tagged article without a preferred-language version', async function (assert) {
+    const calls = installFetchStub({
+      langlinks: {
+        query: { pages: { 1: { title: 'Wanne-Eickel', langlinks: [] } } },
+      },
+      mediaItems: [],
+    });
+
+    const service = this.owner.lookup('service:wikipedia-photos');
+    await service.fetchPhotos({ lang: 'de', title: 'Wanne-Eickel' }, 'en');
+
+    assert.true(
+      calls.mediaListUrls[0].startsWith('https://de.wikipedia.org/'),
+      'the tagged article is loaded'
+    );
+    assert.deepEqual(
+      service.resolvedArticle({ lang: 'de', title: 'Wanne-Eickel' }, 'en'),
+      { lang: 'de', title: 'Wanne-Eickel' },
+      'the tagged article is reported back'
+    );
   });
 
   test('it caches successful results', async function (assert) {

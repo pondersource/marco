@@ -1121,6 +1121,10 @@ module('Integration | Component | place-details', function (hooks) {
           },
         ];
       }
+
+      resolvedArticle() {
+        return null;
+      }
     }
 
     this.owner.register('service:nostr-data', NostrDataStub);
@@ -1150,7 +1154,18 @@ module('Integration | Component | place-details', function (hooks) {
     );
   });
 
-  test('it links the Wikipedia metadata entry with the language prefix', async function (assert) {
+  test('it links the tagged Wikipedia article when no app-language version is found', async function (assert) {
+    class WikiPhotosStub extends Service {
+      async fetchPhotos() {
+        return [];
+      }
+
+      resolvedArticle() {
+        return null;
+      }
+    }
+    this.owner.register('service:wikipedia-photos', WikiPhotosStub);
+
     const place = {
       title: 'Test Place',
       lat: 1,
@@ -1159,9 +1174,37 @@ module('Integration | Component | place-details', function (hooks) {
     };
 
     await renderDetails(place);
+    await settled();
 
     assert
       .dom('a[href="https://de.wikipedia.org/wiki/Berlin"]')
-      .exists('the corrected article URL is used');
+      .exists('the tagged article URL is used');
+  });
+
+  test('it links the app-language Wikipedia article once photo discovery resolves one', async function (assert) {
+    class WikiPhotosStub extends Service {
+      async fetchPhotos() {
+        return [];
+      }
+
+      resolvedArticle() {
+        return { lang: 'en', title: 'Berlin' };
+      }
+    }
+    this.owner.register('service:wikipedia-photos', WikiPhotosStub);
+
+    const place = {
+      title: 'Test Place',
+      lat: 1,
+      lon: 1,
+      osmTags: { wikipedia: 'de:Berlin' },
+    };
+
+    await renderDetails(place);
+    await settled();
+
+    assert
+      .dom('a[href="https://en.wikipedia.org/wiki/Berlin"]')
+      .exists('the app-language article URL is used');
   });
 });

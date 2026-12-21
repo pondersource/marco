@@ -1,6 +1,6 @@
 import Service from '@ember/service';
 import {
-  isLocationMap,
+  isMapOrSymbol,
   normalizeFileTitle,
   parseWikipediaDate,
   stripHtml,
@@ -27,6 +27,12 @@ function exifCaptureDate(metadata) {
   if (!Array.isArray(metadata)) return null;
   const field = (name) => metadata.find((entry) => entry?.name === name)?.value;
   return field('DateTimeOriginal') || field('DateTimeDigitized') || null;
+}
+
+// The cache is keyed by the preferred language as well as the tagged article, so
+// a language change never serves stale results.
+function cacheKey({ lang, title }, preferredLang) {
+  return `${preferredLang || ''}:${lang}:${title}`;
 }
 
 function buildPhoto(lang, item, info) {
@@ -88,10 +94,11 @@ function buildPhoto(lang, item, info) {
 }
 
 export default class WikipediaPhotosService extends Service {
-  // `lang:title` -> { photos, timestamp }. Only successful loads are cached,
-  // so a transient error is retried on the next visit.
+  // `preferred:lang:title` -> { photos, article, timestamp }. Only successful
+  // loads are cached, so a transient error is retried on the next visit.
   cache = new Map();
-  // `lang:title` -> in-flight promise, so concurrent callers share one request.
+  // `preferred:lang:title` -> in-flight promise, so concurrent callers share one
+  // request.
   inflight = new Map();
 
   /**
@@ -101,12 +108,15 @@ export default class WikipediaPhotosService extends Service {
    *
    * @param {{lang: string, title: string}|null} parsed Result of
    *   `parseWikipediaTag`.
+   * @param {string} [preferredLang] Wiki language to prefer over the tag (e.g.
+   *   the app's language). Falls back to the tagged language when that wiki has
+   *   no matching article.
    * @returns {Promise<object[]>}
    */
-  async fetchPhotos(parsed) {
+  async fetchPhotos(parsed, preferredLang) {
     if (!parsed || !parsed.lang || !parsed.title) return [];
 
-    const key = `${parsed.lang}:${parsed.title}`;
+    const key = cacheKey(parsed, preferredLang);
 
     const cached = this.cache.get(key);
     if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
@@ -117,8 +127,8 @@ export default class WikipediaPhotosService extends Service {
 
     const promise = (async () => {
       try {
-        const photos = await this._load(parsed);
-        this.cache.set(key, { photos, timestamp: Date.now() });
+        const { photos, article } = await this._load(parsed, preferredLang);
+        this.cache.set(key, { photos, article, timestamp: Date.now() });
         return photos;
       } catch (e) {
         console.debug('[wikipedia] Failed to load article photos', e);
@@ -132,17 +142,43 @@ export default class WikipediaPhotosService extends Service {
     return promise;
   }
 
-  async _load({ lang, title }) {
+  /**
+   * The article actually loaded for a parsed tag — the preferred-language
+   * version when one exists, otherwise the tagged article — or `null` before (or
+   * without) a successful load. `preferredLang` must match `fetchPhotos`.
+   *
+   * @param {{lang: string, title: string}|null} parsed
+   * @param {string} [preferredLang]
+   * @returns {{lang: string, title: string}|null}
+   */
+  resolvedArticle(parsed, preferredLang) {
+    if (!parsed) return null;
+    return this.cache.get(cacheKey(parsed, preferredLang))?.article ?? null;
+  }
+
+  async _load({ lang, title }, preferredLang) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
     try {
-      const items = await this._fetchMediaList(lang, title, controller.signal);
+      // Prefer an article in the app's language; the tagged one is the fallback.
+      const article = await this._resolveArticle(
+        lang,
+        title,
+        preferredLang,
+        controller.signal
+      );
+
+      const items = await this._fetchMediaList(
+        article.lang,
+        article.title,
+        controller.signal
+      );
       const candidates = this._selectCandidates(items);
-      if (candidates.length === 0) return [];
+      if (candidates.length === 0) return { photos: [], article };
 
       const infoByTitle = await this._fetchImageInfo(
-        lang,
+        article.lang,
         candidates.map((item) => item.title),
         controller.signal
       );
@@ -154,39 +190,75 @@ export default class WikipediaPhotosService extends Service {
         if (info.width && info.width < MIN_WIDTH) continue;
         if (info.mime && !RASTER_MIME.test(info.mime)) continue;
         if (
-          isLocationMap(
+          isMapOrSymbol(
             info.title || item.title,
             info.extmetadata?.Categories?.value
           )
         ) {
           continue;
         }
-        photos.push(buildPhoto(lang, item, info));
+        photos.push(buildPhoto(article.lang, item, info));
       }
-      return photos;
+      return { photos, article };
     } finally {
       clearTimeout(timer);
     }
   }
 
+  // Resolves `lang:title` to `preferredLang` through the article's language
+  // links, so e.g. `de:München` becomes `en:Munich`. Falls back to the original
+  // title when the preferred wiki has no matching article, when the languages
+  // match, or when the request fails.
+  async _resolveArticle(lang, title, preferredLang, signal) {
+    if (!preferredLang || preferredLang === lang) return { lang, title };
+
+    try {
+      const url =
+        `https://${lang}.wikipedia.org/w/api.php?action=query&format=json&origin=*` +
+        `&prop=langlinks&lllang=${encodeURIComponent(preferredLang)}&lllimit=1` +
+        `&titles=${encodeURIComponent(title)}`;
+      // eslint-disable-next-line warp-drive/no-external-request-patterns
+      const res = await fetch(url, {
+        signal,
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) return { lang, title };
+      const data = await res.json();
+      for (const page of Object.values(data?.query?.pages || {})) {
+        const link = page?.langlinks?.[0];
+        const linkTitle = link?.['*'] || link?.title;
+        if (typeof linkTitle === 'string' && linkTitle.trim()) {
+          return { lang: preferredLang, title: linkTitle.trim() };
+        }
+      }
+    } catch (e) {
+      console.debug('[wikipedia] Failed to resolve preferred language', e);
+    }
+    return { lang, title };
+  }
+
   _selectCandidates(items) {
     if (!Array.isArray(items)) return [];
-    return (
-      items
-        .filter((item) => item && item.type === 'image')
-        .filter((item) => item.showInGallery !== false)
-        .filter((item) => typeof item.title === 'string' && item.title.trim())
-        // Vector graphics are maps/diagrams rather than photos.
-        .filter(
-          (item) =>
-            !/\.svg$/i.test(item.title) && !/\.svg\.png$/i.test(item.title)
-        )
-        // Skip location-map backgrounds identified by their file name; the
-        // ones that only reveal themselves through Commons categories are
-        // dropped after the imageinfo lookup below.
-        .filter((item) => !isLocationMap(item.title))
-        .slice(0, MAX_PHOTOS)
-    );
+    const images = items
+      .filter((item) => item && item.type === 'image')
+      .filter((item) => item.showInGallery !== false)
+      .filter((item) => typeof item.title === 'string' && item.title.trim())
+      // Vector graphics are maps/diagrams rather than photos.
+      .filter(
+        (item) =>
+          !/\.svg$/i.test(item.title) && !/\.svg\.png$/i.test(item.title)
+      )
+      // Drop maps, flags and other symbols by file name; the ones that only
+      // reveal themselves through Commons categories go after the imageinfo
+      // lookup below.
+      .filter((item) => !isMapOrSymbol(item.title));
+
+    // Prefer images from the lead section (infobox + lead): the inline images
+    // deeper in an article are usually tangential, while Marco wants the place
+    // itself. Fall back to every image when an article has none there — or the
+    // API does not report sections — so a place never ends up empty.
+    const lead = images.filter((item) => item.section_id === 0);
+    return (lead.length ? lead : images).slice(0, MAX_PHOTOS);
   }
 
   async _fetchMediaList(lang, title, signal) {

@@ -119,24 +119,58 @@ export function normalizeFileTitle(title) {
     .toLowerCase();
 }
 
-// Location/relief map backgrounds used by Wikipedia's `Location map` template;
-// the place pin is a separate SVG overlay, so rendering the bare map makes no
-// sense here. The phrase "location map"/"locator map" is what identifies them —
-// a generic "map" match would wrongly drop genuine content (e.g. a NASA photo
-// categorized under "Maps of volcanoes in El Salvador").
-const LOCATION_MAP = /\b(location|locator)\s+maps?\b/i;
+// Commons categories (always in English) that name a file as a map, flag or
+// other symbol rather than a photo of the place. The phrases are deliberately
+// specific — a bare "maps of" is avoided because genuine photos are sometimes
+// categorised under e.g. "Maps of volcanoes in El Salvador".
+const MAP_OR_SYMBOL_CATEGORY =
+  /\b(?:(?:location|locator|topographic|street|road|blank|relief|orientation|thematic|political)\s+maps?|map\s+images?|openstreetmap\s+maps?|coats?\s+of\s+arms|flags?\s+of)\b/i;
+
+// Filename tokens that name a map or symbol. Files come from every wiki, so the
+// names may be in any language; tokens are matched whole (split on
+// non-alphanumerics) so "Maple" or "bas-relief" never match "map"/"relief".
+const MAP_OR_SYMBOL_TOKENS = new Set([
+  'map',
+  'maps',
+  'karte',
+  'karten',
+  'reliefkarte',
+  'infoboxkarte',
+  'übersichtskarte',
+  'flag',
+  'flags',
+  'flagge',
+  'wappen',
+  'coa',
+  'logo',
+  'emblem',
+  'locator',
+  'topographic',
+  'subdivision',
+  'subdivisions',
+  'divisions',
+]);
 
 /**
- * Whether a Wikipedia file is a background location/relief map rather than a
- * real photo, judged by its title and/or its Commons categories.
+ * Whether a Wikipedia file is a map, flag, coat of arms or other symbol rather
+ * than a photo of the place, judged by its title and/or its Commons categories.
  *
  * @param {string} fileTitle The `File:…` title.
  * @param {string} [categories] Pipe-separated Commons categories.
  * @returns {boolean}
  */
-export function isLocationMap(fileTitle, categories) {
-  if (LOCATION_MAP.test(normalizeFileTitle(fileTitle))) return true;
-  return typeof categories === 'string' && LOCATION_MAP.test(categories);
+export function isMapOrSymbol(fileTitle, categories) {
+  if (
+    typeof categories === 'string' &&
+    MAP_OR_SYMBOL_CATEGORY.test(categories)
+  ) {
+    return true;
+  }
+  if (typeof fileTitle !== 'string') return false;
+  const name = normalizeFileTitle(fileTitle).replace(/\.[a-z0-9]+$/i, '');
+  return name
+    .split(/[^0-9a-zäöüß]+/)
+    .some((token) => MAP_OR_SYMBOL_TOKENS.has(token));
 }
 
 // English month names, as Wikimedia renders them. Matching only the first three

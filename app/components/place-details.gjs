@@ -91,6 +91,9 @@ export default class PlaceDetails extends Component {
   // Wikipedia link) changes, the getter below stops using the stale photos
   // immediately, without mutating state during render.
   @tracked wikiPhotosKey = null;
+  // The article the photos were actually loaded from — the app-language version
+  // when one exists — so the "Wikipedia" link matches what is shown.
+  @tracked wikiPhotosArticle = null;
   lastWikiTagKey = null;
 
   get wikipediaTag() {
@@ -102,9 +105,20 @@ export default class PlaceDetails extends Component {
     return tag ? `${tag.lang}:${tag.title}` : null;
   }
 
+  // The app's language, used to prefer a Wikipedia article in that language over
+  // the one named by the OSM tag.
+  get appLanguage() {
+    if (typeof navigator === 'undefined') return 'en';
+    const [language] = navigator.languages || [navigator.language || 'en'];
+    return (language || 'en').split('-')[0].toLowerCase();
+  }
+
   get wikipediaUrl() {
-    const tag = this.wikipediaTag;
-    return tag ? wikipediaPageUrl(tag.lang, tag.title) : null;
+    const article =
+      this.wikiPhotosKey === this.wikipediaTagKey && this.wikiPhotosArticle
+        ? this.wikiPhotosArticle
+        : this.wikipediaTag;
+    return article ? wikipediaPageUrl(article.lang, article.title) : null;
   }
 
   // Loads the article's photos in the background, after the first render, so
@@ -122,13 +136,19 @@ export default class PlaceDetails extends Component {
 
   loadWikiPhotos = task({ restartable: true }, async (parsed) => {
     const key = parsed ? `${parsed.lang}:${parsed.title}` : null;
-    const photos = await this.wikiPhotoService.fetchPhotos(parsed);
+    const preferredLang = this.appLanguage;
+    const photos = await this.wikiPhotoService.fetchPhotos(
+      parsed,
+      preferredLang
+    );
     if (this.isDestroyed || this.isDestroying) return;
 
     this.wikiPhotos = photos.map((photo) => ({
       ...photo,
       style: htmlSafe(`--slide-ratio: ${photo.aspectRatio};`),
     }));
+    this.wikiPhotosArticle =
+      this.wikiPhotoService.resolvedArticle(parsed, preferredLang) || parsed;
     this.wikiPhotosKey = key;
   });
 

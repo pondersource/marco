@@ -5,7 +5,7 @@ import {
   wikipediaPageUrl,
   normalizeFileTitle,
   wikipediaPhotoId,
-  isLocationMap,
+  isMapOrSymbol,
   parseWikipediaDate,
 } from 'marco/utils/wikipedia';
 
@@ -111,26 +111,48 @@ module('Unit | Utils | wikipedia', function () {
     );
   });
 
-  module('isLocationMap', function () {
-    test('detects location-map backgrounds in the file name', function (assert) {
-      assert.true(isLocationMap('File:El_Salvador_relief_location_map.jpg'));
-      assert.true(isLocationMap('File:Germany location map.svg'));
-      assert.true(isLocationMap('File:Locator map of Foo.png'));
+  module('isMapOrSymbol', function () {
+    test('detects maps in the file name', function (assert) {
+      assert.true(isMapOrSymbol('File:El_Salvador_relief_location_map.jpg'));
+      assert.true(isMapOrSymbol('File:Germany location map.svg'));
+      assert.true(isMapOrSymbol('File:Locator map of Foo.png'));
+      // Non-English names, as Commons files are named in any language.
+      assert.true(isMapOrSymbol('File:Infoboxkarte_Berlin.png'));
+      assert.true(isMapOrSymbol('File:Reliefkarte_Berlin.png'));
+      assert.true(isMapOrSymbol('File:Karte_der_Berliner_Wasserstraßen.png'));
+      assert.true(isMapOrSymbol('File:Berlin,_administrative_divisions.png'));
     });
 
-    test('detects location-map backgrounds via Commons categories', function (assert) {
+    test('detects flags and coats of arms', function (assert) {
+      assert.true(isMapOrSymbol('File:Flag_of_Berlin.svg'));
+      assert.true(isMapOrSymbol('File:DEU_Berlin_COA.svg'));
+      assert.true(isMapOrSymbol('File:Wappen_Berlin.png'));
+    });
+
+    test('detects maps and symbols via Commons categories', function (assert) {
       assert.true(
-        isLocationMap(
+        isMapOrSymbol(
           'File:Somewhere.jpg',
           'Relief location maps of El Salvador'
+        )
+      );
+      assert.true(
+        isMapOrSymbol('File:Somewhere.jpg', 'Topographic maps of Berlin')
+      );
+      assert.true(
+        isMapOrSymbol(
+          'File:Somewhere.jpg',
+          'SVG coats of arms of states of Germany'
         )
       );
     });
 
     test('keeps genuine photos, including maps that are real content', function (assert) {
-      assert.false(isLocationMap('File:Sansivar.jpg'));
+      assert.false(isMapOrSymbol('File:Sansivar.jpg'));
+      assert.false(isMapOrSymbol('File:Maple_leaf_in_autumn.jpg'));
+      assert.false(isMapOrSymbol('File:Temple_bas-relief.jpg'));
       assert.false(
-        isLocationMap(
+        isMapOrSymbol(
           'File:San Salvador From Space.jpg',
           'Maps of volcanoes in El Salvador|Satellite pictures of El Salvador'
         )
