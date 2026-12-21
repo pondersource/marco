@@ -86,7 +86,7 @@ Clients MAY additionally include a top-level `["m", "<mime>"]` tag for `#m` filt
 - `t`: Hashtags for categorization (e.g., `["t", "food"]`, `["t", "architecture"]`).
 - `content-warning`: Optional reason as defined in [NIP-36](36.md); clients MAY hide the media until the user acts. Example: `["content-warning", "nudity"]`.
 - `x`: Media hashes. See below.
-- `taken_at`: Capture time. See below.
+- `captured_at`: Capture time. See below.
 
 For kind 360, the warning applies to the media (rendering), not `.content`: clients SHOULD hide or blur the media (e.g., via the `blurhash` placeholder) until the user acts.
 
@@ -105,22 +105,22 @@ The first value above is the primary media's hash; the second is its thumbnail's
 
 Each hash is of the bytes served at the corresponding URL: the primary at `imeta`'s `url` (or a `fallback` URL), derived images at their `imeta` URLs (`thumb`, and NIP-71 `image` previews). If a host serves a transformed file, the hash is of the bytes it serves; the pre-transformation hash MAY be carried as NIP-94's `ox` inside `imeta` (there is no top-level `ox`). `fallback` URLs serve the same bytes as `url` and get no extra `x`; hashes of files the event does not reference MUST NOT be included. See Querying for `#x` filters; [NIP-94](94.md) defines the tag, while the 64-character lowercase-hex format is this NIP's requirement (relay tag matching is exact-string per [NIP-01](01.md)).
 
-#### `taken_at` — Capture Time
+#### `captured_at` — Capture Time
 
 Records when the media was captured, which may be well before the event was published (for example, when backfilling old photos). Events are immutable, so `created_at` is effectively the publication time and cannot carry this.
 
 The value is a decimal Unix timestamp in seconds, carried as a string like every other tag value. An optional second value marks its precision — `day` or `second`; when omitted, the timestamp is an exact instant (`second`):
 
 ```json
-["taken_at", "1655164800", "day"]
+["captured_at", "1655164800", "day"]
 ```
 
-- An event MUST NOT contain more than one `taken_at` tag. If several are present, clients MAY use the first.
-- `taken_at` MUST NOT be required; clients MUST NOT reject events without it.
-- Clients MUST NOT publish `taken_at` without the author's explicit consent, and MUST offer the author the option to change or remove it. A value read from media metadata (e.g. EXIF `DateTimeOriginal`) MUST NOT be published silently.
+- An event MUST NOT contain more than one `captured_at` tag. If several are present, clients MAY use the first.
+- `captured_at` MUST NOT be required; clients MUST NOT reject events without it.
+- Clients MUST NOT publish `captured_at` without the author's explicit consent, and MUST offer the author the option to change or remove it. A value read from media metadata (e.g. EXIF `DateTimeOriginal`) MUST NOT be published silently.
 - A `day` value MUST be 00:00:00 UTC of the capture date; consumers MUST NOT treat it as an exact capture time (see Rendering).
 - The timestamp MAY be negative for media predating the Unix epoch. Clients SHOULD ignore implausible values (e.g. dates in the future) and fall back to `created_at`.
-- `taken_at` is a multi-character tag, so relays are not expected to index it; see Querying.
+- `captured_at` is a multi-character tag, so relays are not expected to index it; see Querying.
 
 ## Querying
 
@@ -155,17 +155,17 @@ Clients SHOULD query a single geohash precision level per request, MAY include m
 
 Relays MAY not index arbitrary tags; clients SHOULD NOT assume all relays serve `#i`/`#g`/`#x` queries for this kind.
 
-`taken_at` is a multi-character tag and is not indexed by default, so `#taken_at` filters are not portable; it is meant for display, not discovery.
+`captured_at` is a multi-character tag and is not indexed by default, so `#captured_at` filters are not portable; it is meant for display, not discovery.
 
 ## Client Behavior
 
 **Publishing.** Clients MUST NOT publish events that violate the required tags, the `x`/`m` tag invariants, or the content rule above.
 
-**Parsing.** Clients SHOULD tolerate missing optional fields and unknown tags, and MAY use the first `imeta` if multiple are present. An event whose `imeta` lacks a `url` has no renderable media. `x` tags are optional; clients MUST NOT require them. The `imeta` `x` value, when present, identifies the primary media's hash. If the `imeta` `x` is present and top-level `x` tags exist but none equals it, clients SHOULD treat the event's hashes as untrusted for verification. With more than one top-level `x`, clients MUST NOT assume which value belongs to the primary media; a fetched file (media, thumbnail, preview) MAY instead be verified by hashing its bytes and testing membership in the `x` values. Clients MAY associate every top-level `x` with the event for blob indexing and lifecycle (e.g. Blossom garbage collection). If the `i` element cannot be resolved (e.g., a deleted OSM element), clients MAY fall back to the `g` geohash for placement, or skip the event. `taken_at` is optional; when present and plausible, clients SHOULD use it in place of `created_at` as the media's capture time.
+**Parsing.** Clients SHOULD tolerate missing optional fields and unknown tags, and MAY use the first `imeta` if multiple are present. An event whose `imeta` lacks a `url` has no renderable media. `x` tags are optional; clients MUST NOT require them. The `imeta` `x` value, when present, identifies the primary media's hash. If the `imeta` `x` is present and top-level `x` tags exist but none equals it, clients SHOULD treat the event's hashes as untrusted for verification. With more than one top-level `x`, clients MUST NOT assume which value belongs to the primary media; a fetched file (media, thumbnail, preview) MAY instead be verified by hashing its bytes and testing membership in the `x` values. Clients MAY associate every top-level `x` with the event for blob indexing and lifecycle (e.g. Blossom garbage collection). If the `i` element cannot be resolved (e.g., a deleted OSM element), clients MAY fall back to the `g` geohash for placement, or skip the event. `captured_at` is optional; when present and plausible, clients SHOULD use it in place of `created_at` as the media's capture time.
 
 **Deletion.** When deleting a kind 360 event, clients MAY delete the blobs it references — every top-level `x` hash (for legacy events without `x`, hashes extracted from URLs) — from the author's blob servers ([NIP-B7](B7.md)). Blobs are content-addressed and may be referenced by other events; clients SHOULD first check that a hash is no longer referenced (e.g. an `#x` query) before deleting it.
 
-**Rendering.** Clients MAY skip media they cannot render, SHOULD honor `content-warning` (media, not `.content` — see above), and SHOULD use `thumb`/`blurhash` placeholders while loading. Relays: see Querying for the `#i`/`#g`/`#x` indexing caveat. When a plausible `taken_at` is present, clients SHOULD show it as when the media was taken; a `day` value SHOULD be rendered as a calendar date in UTC, never as a time of day.
+**Rendering.** Clients MAY skip media they cannot render, SHOULD honor `content-warning` (media, not `.content` — see above), and SHOULD use `thumb`/`blurhash` placeholders while loading. Relays: see Querying for the `#i`/`#g`/`#x` indexing caveat. When a plausible `captured_at` is present, clients SHOULD show it as when the media was taken; a `day` value SHOULD be rendered as a calendar date in UTC, never as a time of day.
 
 ## Example Event
 
@@ -182,6 +182,7 @@ Relays MAY not index arbitrary tags; clients SHOULD NOT assume all relays serve 
     ["g", "xn0m7h"],
     ["g", "xn0m7hw"],
     ["g", "xn0m7hwkq"],
+    ["captured_at", "1655164800", "day"],
     [
       "imeta",
       "url https://blossom.example.com/a9c84e183789a74288b8e05d04cc61230e74f386925a953e6b29f957e8cc3a61.jpg",
@@ -193,7 +194,6 @@ Relays MAY not index arbitrary tags; clients SHOULD NOT assume all relays serve 
       "thumb https://example.com/c5a528e20235e16cc1c18090b8f04179de76288ea4e410b0fcb8d1487e416a2d.jpg",
       "blurhash UHI=0o~q4T-o~q%MozM{x]t7RjRPt7oKkCWB"
     ],
-    ["taken_at", "1655164800", "day"],
     ["x", "a9c84e183789a74288b8e05d04cc61230e74f386925a953e6b29f957e8cc3a61"],
     ["x", "c5a528e20235e16cc1c18090b8f04179de76288ea4e410b0fcb8d1487e416a2d"],
     ["t", "ramen"],
@@ -239,7 +239,7 @@ Restricting events to a single `imeta` attachment (one media item per event) is 
 - **Unauthenticated place association.** Any key can publish kind 360 media for any place; presence does not imply endorsement by, or connection to, the place or its owner. Media may misrepresent a place (e.g., fake or outdated interior/menu photos).
 - **Spam.** Clients SHOULD NOT assume all events are legitimate and SHOULD apply their own moderation/trust mechanisms.
 - **Untrusted media.** `url`, `thumb`, and `fallback` point to arbitrary servers; clients SHOULD treat fetched media as untrusted content. Fetching media reveals the viewer's interest in a place to the hosting server.
-- **Media metadata.** Uploaded media often carries EXIF metadata; clients SHOULD strip it before uploading. A `taken_at` derived from that metadata is still subject to the consent requirement above.
+- **Media metadata.** Uploaded media often carries EXIF metadata; clients SHOULD strip it before uploading. A `captured_at` derived from that metadata is still subject to the consent requirement above.
 - **Identifier decay.** Referenced OSM elements may be deleted or retyped; see Client Behavior for parsing fallbacks.
 - **Author-asserted hash.** `x` is signed but is not proof of content. Clients SHOULD verify downloaded bytes against it before trusting, re-hosting or treating the media as verified; for large media, verification MAY be lazy/streamed. On mismatch, clients MUST NOT silently substitute other media or drop the event, and SHOULD surface the mismatch to the user.
 - **Content fingerprinting.** For files whose URL already embeds the SHA-256 (e.g. Blossom media and thumbnails), `x` discloses nothing new. For other URLs it publishes a content fingerprint that lets relay watchers correlate events referencing identical bytes across hosts or places without fetching the media. This is a verification/convenience trade-off, not a reason to omit `x`.
