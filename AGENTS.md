@@ -21,6 +21,27 @@ All commands must be executed using `pnpm`. Never use `npm`.
 
 - `git add`, `git commit`, or any other commands that modify git history or the staging area. Never run these unprompted; only when the user explicitly asks.
 
+## Releases
+
+Releases are cut from `CHANGELOG.md` and published to **Gitea** (canonical) and
+**Nostr** (NIP-82 mirror) by the shared release toolkit under
+`tools/release` — a pinned submodule of `raucao/release-tools`. The generic flow
+and every hook are documented in `tools/release/doc/adopting.md`.
+
+- **Add changelog entries with the change**, under `## [Unreleased]`, so a
+  release only has to promote them. User-visible changes without an entry will
+  not appear in the release notes.
+- **Cut a release:** `scripts/release.sh prepare <version>` then
+  `scripts/release.sh publish <version>`.
+- `prepare` bumps `package.json` and runs pnpm's `preversion`/`version` hooks
+  (lint, test, build into `release/`), promotes the changelog, commits
+  (`Release <version>`) and creates the annotated tag.
+- `publish` pushes `master` and the tag to `origin` (and the tag to the `nostr`
+  remote), creates/refreshes the Gitea release from the changelog section, and
+  publishes the Nostr release.
+- The publishing identity is fixed and enforced via `pubkey:` in
+  `.ngit/release.yaml`; never change it. Gitea is canonical; Nostr is a mirror.
+
 ## Application Architecture & Frameworks
 
 ### Core Stack

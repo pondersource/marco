@@ -15,3 +15,6 @@ ember-cli-update.json
 
 # local scratch notes
 /gitno/
+
+# the shared release toolkit (a pinned submodule of its own repository)
+/tools/release/

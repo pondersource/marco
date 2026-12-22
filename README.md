@@ -36,6 +36,8 @@ and issues and pull requests are accepted on either:
 - [Development](doc/dev/development.md) — prerequisites, running locally,
   tests, linting, building and deployment
 - [Nostr notes](doc/nostr/) — protocol and feature design documents
+- Release notes live in [CHANGELOG.md](CHANGELOG.md); releases are cut with
+  `scripts/release.sh` (see [the toolkit](tools/release/doc/adopting.md)).
 
 ## License
 
