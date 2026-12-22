@@ -22,12 +22,17 @@ release_notes: CHANGELOG.md
 publication:
   blossom_servers:
     - https://blossom.kosmos.org
+  add_application_platforms: true
 assets:
   # Built by scripts/release.sh from the tagged release/ tree. `{version}`
-  # expands to the release version (for example 1.41.0).
+  # expands to the release version (for example 1.41.0). Marco is a web app, so
+  # the archive is published for the `web` platform and the checksum is
+  # platform-agnostic; explicit MIME types keep the release metadata precise.
   - file: dist/marco-{version}.tar.gz
     filename: marco-{version}.tar.gz
-    platform_agnostic: true
+    platforms: [web]
+    mime: application/gzip
   - file: dist/marco-{version}.tar.gz.sha256
     filename: marco-{version}.tar.gz.sha256
     platform_agnostic: true
+    mime: text/plain
