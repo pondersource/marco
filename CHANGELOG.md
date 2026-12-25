@@ -27,6 +27,8 @@ release. Do not edit release notes in the forge or on Nostr.
 - Show only the photographer's name for Wikipedia photos whose Commons author
   field is a custom template: the prose warnings and boilerplate links that such
   templates embed no longer leak into the photo credit.
+- Removing a saved place no longer leaves its personal notes (or a custom title)
+  on screen: the reverted place now renders like a fresh OpenStreetMap result.
 
 ## [1.41.0] - 2026-12-21
 
