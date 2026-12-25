@@ -42,6 +42,59 @@ const HIDDEN_SPAN =
   /<\w+[^>]*style="[^"]*display:\s*none[^"]*"[^>]*>[\s\S]*?<\/\w+>/gi;
 const NAME_BREAK = /<\/?(?:li|dd|dt|br|p|div|tr|td|h[1-6])\b[^>]*>|[\n\r]+/gi;
 
+// Custom upload templates embed whole sentences in the author field, e.g. a
+// "do not overwrite this image" warning. Anything longer than a handful of
+// words is prose, not a name.
+const MAX_NAME_WORDS = 8;
+
+function attribute(attrs, name) {
+  const match = attrs.match(
+    new RegExp(`(?:^|\\s)${name}\\s*=\\s*"([^"]*)"`, 'i')
+  );
+  return match ? match[1] : '';
+}
+
+// The wiki page an anchor points at (the title after `/wiki/`), or `null` for
+// an external link or an anchor without a wiki target.
+function wikiPage(attrs) {
+  const match = attribute(attrs, 'href').match(/\/wiki\/([^?#]+)/);
+  return match ? decodeURIComponent(match[1]).replace(/_/g, ' ') : null;
+}
+
+// Which role a link plays: a `name` (a `User:` page, a main-namespace article
+// or an off-wiki site), a `label` (a `File:` page, skipped on its own), or
+// `boilerplate` (any other namespace — `Template:`, `Help:`, `Category:`,
+// `Special:`, …). A segment whose links are only boilerplate holds no name.
+function linkKind(attrs) {
+  const page = wikiPage(attrs);
+  if (page !== null) {
+    const namespace =
+      (page.match(/^([A-Za-z][\w ]*):/) || [])[1]?.toLowerCase() || '';
+    if (namespace === '' || namespace === 'user') return 'name';
+    if (namespace === 'file') return 'label';
+    return 'boilerplate';
+  }
+  return /^(?:https?:)?\/\//.test(attribute(attrs, 'href'))
+    ? 'name'
+    : 'boilerplate';
+}
+
+// The identity behind a link, so a person linked from several places — their
+// name, but also a "message." or a translated phrase — is counted once.
+function linkTarget(attrs) {
+  const page = wikiPage(attrs);
+  if (page !== null) return `wiki:${page.toLowerCase()}`;
+  return `ext:${attribute(attrs, 'href')
+    .replace(/^[a-z]+:/i, '')
+    .replace(/^\/\//, '')
+    .replace(/\/$/, '')
+    .toLowerCase()}`;
+}
+
+function looksLikeName(text) {
+  return Boolean(text) && text.split(/\s+/).length <= MAX_NAME_WORDS;
+}
+
 /**
  * Extracts the human names from a Wikimedia `Artist`/`Credit` value.
  *
@@ -52,6 +105,12 @@ const NAME_BREAK = /<\/?(?:li|dd|dt|br|p|div|tr|td|h[1-6])\b[^>]*>|[\n\r]+/gi;
  * keeping only what follows the last colon. Hidden duplicates are dropped and
  * several names are joined with ", ".
  *
+ * Custom upload templates can render the author name together with a prose
+ * warning and boilerplate links, so the extraction is defensive: only links to
+ * a person's page count, a person linked several times is listed once, prose is
+ * rejected by length, and a segment that carries only boilerplate links is
+ * dropped instead of falling back to its text.
+ *
  * @param {string} value
  * @returns {string}
  */
@@ -59,25 +118,42 @@ export function authorNames(value) {
   if (typeof value !== 'string' || !value) return '';
 
   const names = [];
+  const seenTargets = new Set();
   for (const item of value.replace(HIDDEN_SPAN, '').split(NAME_BREAK)) {
     const links = [];
+    let hasNameLink = false;
+    let boilerplate = false;
     for (const [, attrs, inner] of item.matchAll(
       /<a\b([^>]*)>([\s\S]*?)<\/a>/gi
     )) {
-      if (/\/wiki\/[^"']*File:|(^|[\s"'])File:/i.test(attrs)) continue;
+      const kind = linkKind(attrs);
+      if (kind === 'boilerplate') {
+        boilerplate = true;
+        continue;
+      }
+      if (kind !== 'name') continue;
+
+      hasNameLink = true;
       const name = stripHtml(inner);
-      if (name) links.push(name);
+      if (!looksLikeName(name)) continue;
+      const target = linkTarget(attrs);
+      if (seenTargets.has(target)) continue;
+      seenTargets.add(target);
+      links.push(name);
     }
     if (links.length) {
       names.push(...links);
       continue;
     }
+    // A name link that was de-duplicated or too long already identifies the
+    // segment; never read its prose, nor that of a boilerplate-only segment.
+    if (hasNameLink || boilerplate) continue;
 
     const text = stripHtml(item);
     const name = (
       text.includes(':') ? text.slice(text.lastIndexOf(':') + 1) : text
     ).trim();
-    if (name) names.push(name);
+    if (looksLikeName(name)) names.push(name);
   }
 
   return [...new Set(names)].join(', ');
