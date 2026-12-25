@@ -14,6 +14,12 @@ release. Do not edit release notes in the forge or on Nostr.
 
 ## [Unreleased]
 
+### Changed
+
+- Rename the description field in the saved-place form to "Notes", with the
+  placeholder "Personal notes for this place", to make clear it holds your own
+  notes rather than an OpenStreetMap description.
+
 ### Fixed
 
 - When creating a new place on a rotated map, the map no longer slides away
