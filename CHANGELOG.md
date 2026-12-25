@@ -14,6 +14,8 @@ release. Do not edit release notes in the forge or on Nostr.
 
 ## [Unreleased]
 
+## [1.42.0] - 2026-12-25
+
 ### Changed
 
 - Rename the description field in the saved-place form to "Notes", with the
