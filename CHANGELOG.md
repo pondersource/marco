@@ -32,6 +32,9 @@ release. Do not edit release notes in the forge or on Nostr.
 - Show "Unknown" instead of a placeholder name for Wikipedia photos whose
   Commons author is a red-linked single-character account (for example the
   `{{U|X}}` on File:Rosenheim, X, aufgehellt.jpeg).
+- Render a photo's BlurHash placeholder at the photo's own aspect ratio, so a
+  portrait photo no longer shows a stretched, landscape blur while the full
+  image loads in the gallery.
 
 ## [1.41.0] - 2026-12-21
 

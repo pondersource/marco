@@ -62,6 +62,37 @@ module('Integration | Component | photo-carousel', function (hooks) {
       .doesNotExist('it does not render chevrons for a single photo');
   });
 
+  test('it renders the blurhash at the photo aspect ratio', async function (assert) {
+    this.photos = [
+      {
+        url: 'portrait.jpg',
+        blurhash: 'LKO2?U%2Tw=w]~RBVZRi};RPxuwH',
+        aspectRatio: 3 / 4,
+        isLandscape: false,
+      },
+    ];
+
+    await render(
+      <template>
+        <div class="test-container">
+          <PhotoCarousel @photos={{this.photos}} />
+        </div>
+      </template>
+    );
+
+    const canvas = document.querySelector('.blurhash-canvas');
+    assert.strictEqual(
+      canvas.height,
+      32,
+      'a portrait photo decodes the blurhash tall'
+    );
+    assert.strictEqual(
+      canvas.width,
+      24,
+      'a portrait photo decodes the blurhash narrow'
+    );
+  });
+
   test('it renders multiple photos and shows chevrons', async function (assert) {
     this.photos = [
       {

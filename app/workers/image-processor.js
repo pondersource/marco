@@ -2,8 +2,8 @@ import { encode } from 'blurhash';
 
 // BlurHash 4x3 only encodes 12 low-frequency color components, so encoding from
 // a tiny canvas produces a visually identical hash to encoding the full-size
-// image — at a fraction of the cost. Marco renders the hash at 32x18
-// (see app/components/blurhash.gjs), so 64px on the long edge is plenty.
+// image — at a fraction of the cost. Marco renders the hash at up to 32px on
+// the long edge (see app/components/blurhash.gjs), so 64px is plenty.
 const BLURHASH_MAX_DIMENSION = 64;
 
 // Draw a decoded bitmap into a fresh OffscreenCanvas at the exact target size,
