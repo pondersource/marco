@@ -143,6 +143,71 @@ module('Unit | Utils | wikipedia', function () {
       );
     });
 
+    test('keeps a plain name next to a file label', function (assert) {
+      assert.strictEqual(
+        authorNames(
+          '<a href="//commons.wikimedia.org/wiki/File:Source.jpg">File:Source.jpg</a>: Jane Doe'
+        ),
+        'Jane Doe'
+      );
+    });
+
+    test('drops a custom upload template, keeping only the name', function (assert) {
+      // The real `Artist` value of File:Magnolias Waterfront Residences
+      // Iconsiam.jpg: the name is bold, a "feel free to use" note links to the
+      // same user twice more, and a warning box follows with two paragraphs of
+      // prose and two `Template:` links.
+      const artist =
+        '<table><tr class="plainlinks">' +
+        '<td>This Photo was taken by <i><b><a href="//commons.wikimedia.org/wiki/User:Supanut_Arunoprayote" title="User:Supanut Arunoprayote">Supanut Arunoprayote</a></b></i>.</td>' +
+        '<td align="right">Feel free to use any of my images, but please mention me as the author and may send me a <a href="https://commons.wikimedia.org/wiki/User:Supanut_Arunoprayote">message.</a><br> (สามารถใช้ภาพได้อิสระ แต่กรุณาใส่เครดิตผู้ถ่ายและอาจส่ง<a href="https://commons.wikimedia.org/wiki/User:Supanut_Arunoprayote">ข้อความบอกกล่าวด้วย</a>)</td>' +
+        '</tr></table>' +
+        '<div style="clear:both; border:2px solid #00cc00;">' +
+        '<table><tr><td><div>Please do not upload an updated image here without consultation with the Author. The author would like to make corrections only at his own source. This ensures that the changes are preserved.<br>Please if you think that any changes should be required, please inform the author.<br>Otherwise you can upload a new image with a new name. Please use one of the templates <a href="//commons.wikimedia.org/wiki/Template:Derived_from">derivative</a> or <a href="//commons.wikimedia.org/wiki/Template:Extracted_from">extract</a>.</div></td></tr></table></div>';
+      assert.strictEqual(authorNames(artist), 'Supanut Arunoprayote');
+    });
+
+    test('drops links to boilerplate namespaces', function (assert) {
+      assert.strictEqual(
+        authorNames(
+          'Please use the templates ' +
+            '<a href="//commons.wikimedia.org/wiki/Template:Derived_from">derivative</a> or ' +
+            '<a href="//commons.wikimedia.org/wiki/Template:Extracted_from">extract</a>.'
+        ),
+        ''
+      );
+    });
+
+    test('drops plain prose from a name field', function (assert) {
+      assert.strictEqual(
+        authorNames(
+          'The author would like to make corrections only at his own source. ' +
+            'This ensures that the changes are preserved.'
+        ),
+        ''
+      );
+    });
+
+    test('lists a person linked several times only once', function (assert) {
+      assert.strictEqual(
+        authorNames(
+          '<li><a href="//commons.wikimedia.org/wiki/User:Supanut_Arunoprayote">Supanut Arunoprayote</a></li>' +
+            '<li>send me a <a href="https://commons.wikimedia.org/wiki/User:Supanut_Arunoprayote">message.</a></li>'
+        ),
+        'Supanut Arunoprayote'
+      );
+    });
+
+    test('drops an email address link', function (assert) {
+      assert.strictEqual(
+        authorNames(
+          '<a href="//commons.wikimedia.org/wiki/User:JJ_Harrison">JJ Harrison</a> ' +
+            '(<a href="mailto:jjharrison89@facebook.com">jjharrison89@facebook.com</a>)'
+        ),
+        'JJ Harrison'
+      );
+    });
+
     test('returns an empty string for non-strings and empty values', function (assert) {
       assert.strictEqual(authorNames(undefined), '');
       assert.strictEqual(authorNames(null), '');

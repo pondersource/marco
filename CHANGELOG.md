@@ -14,6 +14,12 @@ release. Do not edit release notes in the forge or on Nostr.
 
 ## [Unreleased]
 
+### Fixed
+
+- Show only the photographer's name for Wikipedia photos whose Commons author
+  field is a custom template: the prose warnings and boilerplate links that such
+  templates embed no longer leak into the photo credit.
+
 ## [1.41.0] - 2026-12-21
 
 ### Added
