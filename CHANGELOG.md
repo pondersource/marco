@@ -14,6 +14,12 @@ release. Do not edit release notes in the forge or on Nostr.
 
 ## [Unreleased]
 
+### Changed
+
+- Rename the description field in the saved-place form to "Notes", with the
+  placeholder "Personal notes for this place", to make clear it holds your own
+  notes rather than an OpenStreetMap description.
+
 ### Fixed
 
 - When creating a new place on a rotated map, the map no longer slides away
@@ -21,6 +27,8 @@ release. Do not edit release notes in the forge or on Nostr.
 - Show only the photographer's name for Wikipedia photos whose Commons author
   field is a custom template: the prose warnings and boilerplate links that such
   templates embed no longer leak into the photo credit.
+- Removing a saved place no longer leaves its personal notes (or a custom title)
+  on screen: the reverted place now renders like a fresh OpenStreetMap result.
 - Show "Unknown" instead of a placeholder name for Wikipedia photos whose
   Commons author is a red-linked single-character account (for example the
   `{{U|X}}` on File:Rosenheim, X, aufgehellt.jpeg).
