@@ -73,7 +73,10 @@ const IMAGE_INFO_PAGES = {
             descriptionurl:
               'https://commons.wikimedia.org/wiki/File:Ilopango_Air.jpg',
             extmetadata: {
-              Artist: { value: '<a href="#">JMRAFFi</a>' },
+              Artist: {
+                value:
+                  '<a href="//commons.wikimedia.org/wiki/User:JMRAFFi">JMRAFFi</a>',
+              },
               LicenseShortName: { value: 'CC BY-SA 4.0' },
               LicenseUrl: {
                 value: 'https://creativecommons.org/licenses/by-sa/4.0',
@@ -245,6 +248,54 @@ module('Unit | Service | wikipedia-photos', function (hooks) {
       photos[0].credit,
       'Kasa Fue, Georgfotoart',
       'the names are joined and the labels dropped'
+    );
+  });
+
+  test('it drops a custom upload template from the credit', async function (assert) {
+    // The real `Artist` of File:Magnolias Waterfront Residences Iconsiam.jpg
+    // wraps the name in a user template that also renders a warning.
+    installFetchStub({
+      mediaItems: [
+        { title: 'File:Iconsiam.jpg', type: 'image', showInGallery: true },
+      ],
+      imagePages: {
+        query: {
+          pages: {
+            1: {
+              title: 'File:Iconsiam.jpg',
+              imageinfo: [
+                {
+                  url: 'u',
+                  thumburl: 't',
+                  width: 800,
+                  height: 600,
+                  mime: 'image/jpeg',
+                  extmetadata: {
+                    Artist: {
+                      value:
+                        'This Photo was taken by <a href="//commons.wikimedia.org/wiki/User:Supanut_Arunoprayote">Supanut Arunoprayote</a>.<br>' +
+                        'Please do not upload an updated image here without consultation with the Author.<br>' +
+                        'Please use one of the templates <a href="//commons.wikimedia.org/wiki/Template:Derived_from">derivative</a>.',
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+    });
+
+    const service = this.owner.lookup('service:wikipedia-photos');
+    const photos = await service.fetchPhotos({
+      lang: 'en',
+      title: 'Test Article',
+    });
+
+    assert.strictEqual(
+      photos[0].credit,
+      'Supanut Arunoprayote',
+      'the prose warning and template links are dropped'
     );
   });
 
