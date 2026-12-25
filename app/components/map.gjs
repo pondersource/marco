@@ -1128,44 +1128,37 @@ export default class MapComponent extends Component {
     const crosshairPixelY =
       crosshairRect.top + crosshairRect.height / 2 - mapRect.top;
 
-    // 2. Get the center pixel of the map viewport
-    const size = this.mapInstance.getSize();
-    const mapCenterX = size[0] / 2;
-    const mapCenterY = size[1] / 2;
-
-    // 3. Calculate the offset (how far the crosshair is from the geometric center)
-    const offsetX = crosshairPixelX - mapCenterX;
-    const offsetY = crosshairPixelY - mapCenterY;
-
-    // 4. Calculate the new map center
-    // We want 'targetCoords' to be at [crosshairPixelX, crosshairPixelY].
-    // If we center the map on 'targetCoords', it will be at [mapCenterX, mapCenterY].
-    // So we need to shift the map center by the OPPOSITE of the offset.
+    // 2. Find which map coordinate currently sits under the crosshair. Panning
+    // the map translates every coordinate by the same vector, so moving the
+    // center by (target - coordsUnderCrosshair) puts `targetCoords` exactly
+    // under the crosshair. Doing it through the view (rather than scaling the
+    // pixel offset from the viewport center by the resolution) keeps this
+    // correct when the map is rotated: the old north-up pixel math drifted by
+    // the rotation angle on every `moveend`, so a rotated map kept sliding and
+    // never converged.
     const view = this.mapInstance.getView();
-    const resolution = view.getResolution();
+    const coordsUnderCrosshair = this.mapInstance.getCoordinateFromPixel([
+      crosshairPixelX,
+      crosshairPixelY,
+    ]);
 
-    const offsetMapUnitsX = offsetX * resolution;
-    const offsetMapUnitsY = -offsetY * resolution; // Y is inverted in pixel vs map coords
-
-    const targetX = targetCoords[0];
-    const targetY = targetCoords[1];
-
-    const newCenterX = targetX - offsetMapUnitsX;
-    const newCenterY = targetY - offsetMapUnitsY;
-
-    // Only animate if the difference is significant (avoid micro-jitters/loops)
     const currentCenter = view.getCenter();
-    const dist = Math.sqrt(
-      Math.pow(currentCenter[0] - newCenterX, 2) +
-        Math.pow(currentCenter[1] - newCenterY, 2)
-    );
+    const deltaX = targetCoords[0] - coordsUnderCrosshair[0];
+    const deltaY = targetCoords[1] - coordsUnderCrosshair[1];
+    const newCenter = [currentCenter[0] + deltaX, currentCenter[1] + deltaY];
+
+    // 3. Only animate if the difference is significant (avoid micro-jitters/
+    // loops). The delta is the exact center shift we would apply, so its length
+    // is how far the crosshair is from the target.
+    const resolution = view.getResolution();
+    const dist = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
 
     // 1 meter is approx 1 unit in Mercator near equator, varies by latitude.
     // Resolution at zoom 18 is approx 0.6m/pixel.
     // Let's use a small pixel threshold.
     if (dist > resolution * 5) {
       view.animate({
-        center: [newCenterX, newCenterY],
+        center: newCenter,
         duration: 800,
         easing: (t) => t * (2 - t), // Ease-out
       });

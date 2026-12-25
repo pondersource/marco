@@ -16,6 +16,8 @@ release. Do not edit release notes in the forge or on Nostr.
 
 ### Fixed
 
+- When creating a new place on a rotated map, the map no longer slides away
+  from under the crosshair instead of settling on the chosen spot.
 - Show only the photographer's name for Wikipedia photos whose Commons author
   field is a custom template: the prose warnings and boilerplate links that such
   templates embed no longer leak into the photo credit.
