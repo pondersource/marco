@@ -1,5 +1,6 @@
 import Component from '@glimmer/component';
 import PlacesSidebar from '#components/places-sidebar';
+import { revertToUnsavedPlace } from '../utils/place-mapping';
 import { service } from '@ember/service';
 import { action } from '@ember/object';
 import { tracked } from '@glimmer/tracking';
@@ -37,10 +38,13 @@ export default class PlaceTemplate extends Component {
       return saved;
     }
 
-    // 3. If not saved, check our local "optimistic" state (from handleUpdate)
-    // This handles the "unsaved" state immediately after deletion before any other sync
+    // 3. If not saved, check our local "optimistic" state (from handleUpdate).
+    // Only for a place that isn't itself a bookmark: a saved local place that
+    // storage no longer holds is a deleted bookmark, and must fall through to
+    // the sanitized model below so its user fields go away.
     if (
       this.localPlace &&
+      !this.localPlace.createdAt &&
       (this.localPlace.osmId === id || this.localPlace.id === id)
     ) {
       return this.localPlace;
@@ -48,14 +52,10 @@ export default class PlaceTemplate extends Component {
 
     // 4. Fallback to the route model (which might be the stale "saved" object from when the route loaded)
     // If the model *has* a createdAt but we didn't find it in step 2 (storage),
-    // it means it was deleted. We must return a sanitized version.
+    // it means it was deleted. Return it without the bookmark id and the user's
+    // own fields (title/notes), so it renders like a fresh OSM result.
     if (model.createdAt) {
-      return {
-        ...model,
-        id: undefined,
-        createdAt: undefined,
-        geohash: undefined,
-      };
+      return revertToUnsavedPlace(model);
     }
 
     return model;
