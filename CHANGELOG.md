@@ -14,6 +14,11 @@ release. Do not edit release notes in the forge or on Nostr.
 
 ## [Unreleased]
 
+### Fixed
+
+- When creating a new place on a rotated map, the map no longer slides away
+  from under the crosshair instead of settling on the chosen spot.
+
 ## [1.41.0] - 2026-12-21
 
 ### Added
