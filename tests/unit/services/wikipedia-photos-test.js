@@ -299,6 +299,57 @@ module('Unit | Service | wikipedia-photos', function (hooks) {
     );
   });
 
+  test('it renders a red-linked single-character author as unknown', async function (assert) {
+    // The real `Artist` of File:Rosenheim, X, aufgehellt.jpeg: `{{U|X}}`
+    // renders a red link to a renamed account, so "X" is a placeholder and the
+    // `Credit` (the source file) must not be shown in its place.
+    installFetchStub({
+      mediaItems: [
+        { title: 'File:Rosenheim.jpg', type: 'image', showInGallery: true },
+      ],
+      imagePages: {
+        query: {
+          pages: {
+            1: {
+              title: 'File:Rosenheim.jpg',
+              imageinfo: [
+                {
+                  url: 'u',
+                  thumburl: 't',
+                  width: 800,
+                  height: 600,
+                  mime: 'image/jpeg',
+                  extmetadata: {
+                    Artist: {
+                      value:
+                        '<a href="//commons.wikimedia.org/w/index.php?title=User:X&amp;action=edit&amp;redlink=1" class="new" title="User:X (page does not exist)">X</a>',
+                    },
+                    Credit: {
+                      value:
+                        '<a href="//commons.wikimedia.org/wiki/File:Rosenheim.JPG" title="File:Rosenheim.JPG">File:Rosenheim.JPG</a>',
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+    });
+
+    const service = this.owner.lookup('service:wikipedia-photos');
+    const photos = await service.fetchPhotos({
+      lang: 'en',
+      title: 'Test Article',
+    });
+
+    assert.strictEqual(
+      photos[0].credit,
+      'Unknown',
+      'the placeholder is not shown as the author'
+    );
+  });
+
   test('it falls back to the original URL when no 2x variant exists', async function (assert) {
     installFetchStub();
     const service = this.owner.lookup('service:wikipedia-photos');

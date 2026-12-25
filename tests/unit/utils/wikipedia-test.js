@@ -208,6 +208,43 @@ module('Unit | Utils | wikipedia', function () {
       );
     });
 
+    test('renders a red-linked single-character placeholder as unknown', function (assert) {
+      // The real `Artist` of File:Rosenheim, X, aufgehellt.jpeg: `{{U|X}}`
+      // renders a red link to a renamed account, so "X" is a placeholder.
+      assert.strictEqual(
+        authorNames(
+          '<a href="//commons.wikimedia.org/w/index.php?title=User:X&amp;action=edit&amp;redlink=1" class="new" title="User:X (page does not exist)">X</a>'
+        ),
+        'Unknown'
+      );
+    });
+
+    test('keeps a red-linked multi-character name', function (assert) {
+      assert.strictEqual(
+        authorNames(
+          '<a href="//commons.wikimedia.org/w/index.php?title=User:MF1953&amp;action=edit&amp;redlink=1" class="new" title="User:MF1953 (page does not exist)">MF1953</a>'
+        ),
+        'MF1953'
+      );
+    });
+
+    test('keeps a single-character name that is not a red link', function (assert) {
+      assert.strictEqual(
+        authorNames('<a href="/wiki/User:Q" title="User:Q">Q</a>'),
+        'Q'
+      );
+    });
+
+    test('prefers a real name next to a red-linked placeholder', function (assert) {
+      assert.strictEqual(
+        authorNames(
+          '<a href="//commons.wikimedia.org/w/index.php?title=User:X&amp;action=edit&amp;redlink=1" class="new" title="User:X (page does not exist)">X</a> ' +
+            '<a href="/wiki/User:Jane_Doe" title="User:Jane Doe">Jane Doe</a>'
+        ),
+        'Jane Doe'
+      );
+    });
+
     test('returns an empty string for non-strings and empty values', function (assert) {
       assert.strictEqual(authorNames(undefined), '');
       assert.strictEqual(authorNames(null), '');

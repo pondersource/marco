@@ -21,6 +21,9 @@ release. Do not edit release notes in the forge or on Nostr.
 - Show only the photographer's name for Wikipedia photos whose Commons author
   field is a custom template: the prose warnings and boilerplate links that such
   templates embed no longer leak into the photo credit.
+- Show "Unknown" instead of a placeholder name for Wikipedia photos whose
+  Commons author is a red-linked single-character account (for example the
+  `{{U|X}}` on File:Rosenheim, X, aufgehellt.jpeg).
 
 ## [1.41.0] - 2026-12-21
 

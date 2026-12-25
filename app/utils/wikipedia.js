@@ -79,6 +79,17 @@ function linkKind(attrs) {
     : 'boilerplate';
 }
 
+// A link to a page that does not exist. MediaWiki marks red links with the
+// `new` class and, for `index.php` targets, a `redlink=1` parameter; the
+// `title` attribute's "(page does not exist)" suffix is localized, so it is
+// not used.
+function isRedLink(attrs) {
+  return (
+    attribute(attrs, 'class').split(/\s+/).includes('new') ||
+    /(?:^|[?&;])redlink=1(?:[&;]|$)/.test(attribute(attrs, 'href'))
+  );
+}
+
 // The identity behind a link, so a person linked from several places — their
 // name, but also a "message." or a translated phrase — is counted once.
 function linkTarget(attrs) {
@@ -111,6 +122,11 @@ function looksLikeName(text) {
  * rejected by length, and a segment that carries only boilerplate links is
  * dropped instead of falling back to its text.
  *
+ * A red link (a page that does not exist) whose text is a single character is a
+ * placeholder for an unknown or renamed account — `{{U|X}}` on
+ * File:Rosenheim, X, aufgehellt.jpeg renders the red link "X" — so it names no
+ * author. When a field holds only such a placeholder, the result is "Unknown".
+ *
  * @param {string} value
  * @returns {string}
  */
@@ -119,6 +135,7 @@ export function authorNames(value) {
 
   const names = [];
   const seenTargets = new Set();
+  let placeholder = false;
   for (const item of value.replace(HIDDEN_SPAN, '').split(NAME_BREAK)) {
     const links = [];
     let hasNameLink = false;
@@ -136,6 +153,12 @@ export function authorNames(value) {
       hasNameLink = true;
       const name = stripHtml(inner);
       if (!looksLikeName(name)) continue;
+      // A red-linked single character is a placeholder, not a name. It still
+      // identifies the segment, so the plain-text fallback must not read it.
+      if (isRedLink(attrs) && name.length === 1) {
+        placeholder = true;
+        continue;
+      }
       const target = linkTarget(attrs);
       if (seenTargets.has(target)) continue;
       seenTargets.add(target);
@@ -156,7 +179,8 @@ export function authorNames(value) {
     if (looksLikeName(name)) names.push(name);
   }
 
-  return [...new Set(names)].join(', ');
+  if (names.length) return [...new Set(names)].join(', ');
+  return placeholder ? 'Unknown' : '';
 }
 
 function normalizeTitle(title) {
