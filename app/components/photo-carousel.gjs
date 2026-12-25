@@ -259,8 +259,7 @@ export default class PhotoCarousel extends Component {
               {{#if photo.blurhash}}
                 <Blurhash
                   @hash={{photo.blurhash}}
-                  @width={{32}}
-                  @height={{18}}
+                  @aspectRatio={{photo.aspectRatio}}
                   class="place-header-photo-blur"
                 />
               {{/if}}
