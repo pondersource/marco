@@ -14,6 +14,12 @@ release. Do not edit release notes in the forge or on Nostr.
 
 ## [Unreleased]
 
+### Added
+
+- Prefill the photo upload form's description from a photo's embedded title or
+  caption metadata (EXIF, XMP or IPTC) when available. The prefilled text stays
+  editable and is never replaced over text you already entered.
+
 ## [1.42.0] - 2026-12-25
 
 ### Changed

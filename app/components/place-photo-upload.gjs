@@ -12,7 +12,10 @@ import {
   buildPlacePhotoTags,
   dateStringToCapturedAt,
 } from '../utils/photo-tags';
-import { shouldApplyExifDate } from '../utils/photo-exif';
+import {
+  shouldApplyExifDate,
+  shouldApplyExifDescription,
+} from '../utils/photo-exif';
 import { withMarcoClientTag } from '../utils/client-tag';
 import capitalize from '../helpers/capitalize';
 import includes from '../helpers/includes';
@@ -33,6 +36,7 @@ export default class PlacePhotoUpload extends Component {
   @tracked isDragging = false;
   @tracked selectedTags = [];
   @tracked altText = '';
+  @tracked descriptionFromExif = false;
   @tracked capturedAtDate = '';
   @tracked isCapturedAtOpen = false;
   @tracked capturedAtFromExif = false;
@@ -113,9 +117,11 @@ export default class PlacePhotoUpload extends Component {
     }
     this.file = file;
     this.uploadedPhoto = null;
+    this.altText = '';
+    this.descriptionFromExif = false;
     this.capturedAtDate = '';
     this.capturedAtFromExif = false;
-    this.detectCapturedAtTask.perform(file);
+    this.detectMetadataTask.perform(file);
     if (this.args.onUploadStateChange) {
       this.args.onUploadStateChange(true);
     }
@@ -135,6 +141,7 @@ export default class PlacePhotoUpload extends Component {
     this.uploadedPhoto = null;
     this.selectedTags = [];
     this.altText = '';
+    this.descriptionFromExif = false;
     this.capturedAtDate = '';
     this.capturedAtFromExif = false;
     if (this.args.onUploadStateChange) {
@@ -155,6 +162,7 @@ export default class PlacePhotoUpload extends Component {
   @action
   updateAltText(event) {
     this.altText = event.target.value;
+    this.descriptionFromExif = false;
   }
 
   @action
@@ -174,21 +182,27 @@ export default class PlacePhotoUpload extends Component {
     this.isCapturedAtOpen = event.target.open;
   }
 
-  // Prefill the capture date from the photo's EXIF metadata. Only genuinely
-  // older photos qualify (see `shouldApplyExifDate`), and an existing value is
-  // never overwritten. The prefilled date stays visible and editable in the
-  // form, so the user can change or clear it before publishing.
-  detectCapturedAtTask = task({ restartable: true }, async (file) => {
-    const exifDate = await this.photoExif.readCapturedAt(file);
+  // Prefill the capture date and description from the photo's embedded
+  // metadata. Only genuinely older capture dates qualify (see
+  // `shouldApplyExifDate`), and existing form values are never overwritten.
+  // The prefilled values stay visible and editable in the form, so the user
+  // can change or clear them before publishing.
+  detectMetadataTask = task({ restartable: true }, async (file) => {
+    const { capturedAt, description } = await this.photoExif.readMetadata(file);
     if (this.file !== file) return;
+
     if (
-      !shouldApplyExifDate(exifDate, this.todayDateString, this.capturedAtDate)
+      shouldApplyExifDate(capturedAt, this.todayDateString, this.capturedAtDate)
     ) {
-      return;
+      this.capturedAtDate = capturedAt;
+      this.capturedAtFromExif = true;
+      this.isCapturedAtOpen = true;
     }
-    this.capturedAtDate = exifDate;
-    this.capturedAtFromExif = true;
-    this.isCapturedAtOpen = true;
+
+    if (shouldApplyExifDescription(description, this.altText)) {
+      this.altText = description;
+      this.descriptionFromExif = true;
+    }
   });
 
   deletePhotoTask = task(async (photoData) => {
@@ -266,6 +280,7 @@ export default class PlacePhotoUpload extends Component {
       this.file = null;
       this.uploadedPhoto = null;
       this.altText = '';
+      this.descriptionFromExif = false;
       this.capturedAtDate = '';
       this.capturedAtFromExif = false;
 
@@ -332,6 +347,12 @@ export default class PlacePhotoUpload extends Component {
             disabled={{this.isPublishing}}
             {{on "input" this.updateAltText}}
           />
+          {{#if this.descriptionFromExif}}
+            <p class="photo-description-hint photo-description-exif-hint">
+              Detected from the photo's metadata, which is removed before
+              upload.
+            </p>
+          {{/if}}
         </div>
 
         <details
