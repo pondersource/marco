@@ -36,10 +36,8 @@ export default class PlacePhotoUpload extends Component {
   @tracked isDragging = false;
   @tracked selectedTags = [];
   @tracked altText = '';
-  @tracked descriptionFromExif = false;
   @tracked capturedAtDate = '';
   @tracked isCapturedAtOpen = false;
-  @tracked capturedAtFromExif = false;
 
   get place() {
     return this.args.place || {};
@@ -118,9 +116,7 @@ export default class PlacePhotoUpload extends Component {
     this.file = file;
     this.uploadedPhoto = null;
     this.altText = '';
-    this.descriptionFromExif = false;
     this.capturedAtDate = '';
-    this.capturedAtFromExif = false;
     this.detectMetadataTask.perform(file);
     if (this.args.onUploadStateChange) {
       this.args.onUploadStateChange(true);
@@ -141,9 +137,7 @@ export default class PlacePhotoUpload extends Component {
     this.uploadedPhoto = null;
     this.selectedTags = [];
     this.altText = '';
-    this.descriptionFromExif = false;
     this.capturedAtDate = '';
-    this.capturedAtFromExif = false;
     if (this.args.onUploadStateChange) {
       this.args.onUploadStateChange(false);
     }
@@ -162,19 +156,16 @@ export default class PlacePhotoUpload extends Component {
   @action
   updateAltText(event) {
     this.altText = event.target.value;
-    this.descriptionFromExif = false;
   }
 
   @action
   updateCapturedAt(event) {
     this.capturedAtDate = event.target.value;
-    this.capturedAtFromExif = false;
   }
 
   @action
   clearCapturedAt() {
     this.capturedAtDate = '';
-    this.capturedAtFromExif = false;
   }
 
   @action
@@ -195,13 +186,11 @@ export default class PlacePhotoUpload extends Component {
       shouldApplyExifDate(capturedAt, this.todayDateString, this.capturedAtDate)
     ) {
       this.capturedAtDate = capturedAt;
-      this.capturedAtFromExif = true;
       this.isCapturedAtOpen = true;
     }
 
     if (shouldApplyExifDescription(description, this.altText)) {
       this.altText = description;
-      this.descriptionFromExif = true;
     }
   });
 
@@ -280,9 +269,7 @@ export default class PlacePhotoUpload extends Component {
       this.file = null;
       this.uploadedPhoto = null;
       this.altText = '';
-      this.descriptionFromExif = false;
       this.capturedAtDate = '';
-      this.capturedAtFromExif = false;
 
       if (this.args.onUploadStateChange) {
         this.args.onUploadStateChange(false);
@@ -347,12 +334,6 @@ export default class PlacePhotoUpload extends Component {
             disabled={{this.isPublishing}}
             {{on "input" this.updateAltText}}
           />
-          {{#if this.descriptionFromExif}}
-            <p class="photo-description-hint photo-description-exif-hint">
-              Detected from the photo's metadata, which is removed before
-              upload.
-            </p>
-          {{/if}}
         </div>
 
         <details
@@ -382,12 +363,6 @@ export default class PlacePhotoUpload extends Component {
               disabled={{this.isPublishing}}
               {{on "input" this.updateCapturedAt}}
             />
-            {{#if this.capturedAtFromExif}}
-              <p class="photo-captured-at-hint photo-captured-at-exif-hint">
-                Detected from the photo's metadata, which is removed before
-                upload.
-              </p>
-            {{/if}}
             <p class="photo-captured-at-hint">
               This date will be publicly visible.
               {{#if this.capturedAtDate}}
