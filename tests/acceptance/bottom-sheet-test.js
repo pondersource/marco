@@ -13,6 +13,7 @@ import { computeDetentLayout } from 'marco/utils/sheet-detents';
 import MapComponent from 'marco/components/map';
 import Service from '@ember/service';
 import sinon from 'sinon';
+import { fromLonLat } from 'ol/proj.js';
 
 class MockOsmService extends Service {
   async getNearbyPois() {
@@ -646,6 +647,128 @@ module('Acceptance | bottom sheet', function (hooks) {
     } finally {
       style.remove();
       matchMediaStub.restore();
+    }
+  });
+
+  test('opening a place from an expanded search sheet centers it in the place sheet (mobile)', async function (assert) {
+    const matchMediaStub = installMobileMatchMedia();
+    // The matchMedia stub makes the app think it is a phone; narrow the map so
+    // it actually takes its mobile branch (which reads the sheet inset).
+    const style = document.createElement('style');
+    style.textContent = '.map-container { width: 400px; }';
+    document.head.appendChild(style);
+    // Park the map far from the search result so selecting it must move the
+    // camera: this is what exposes a stale-inset animation.
+    window.localStorage.setItem(
+      'marco:map-view',
+      JSON.stringify({ center: [13.4, 52.5], zoom: 18 })
+    );
+
+    const originalPosition = MapComponent.prototype.positionSelectedPlace;
+    const calls = [];
+    let instance;
+    const positionStub = sinon
+      .stub(MapComponent.prototype, 'positionSelectedPlace')
+      .callsFake(function (...args) {
+        instance = this;
+        calls.push({
+          key: this.mapUi.sheetInsetKey,
+          ready: this.mapUi.sheetInsetReady,
+        });
+        return originalPosition.apply(this, args);
+      });
+
+    try {
+      const mapUi = this.owner.lookup('service:map-ui');
+
+      await visit('/search?lat=1&lon=1');
+      assert.dom('.place-item').exists('search results are rendered');
+
+      // Expand the results sheet to full size, the state the bug needs.
+      const handle = document
+        .querySelector('.sheet-top')
+        .querySelector('[data-test-sheet-handle]');
+      await triggerEvent(handle, 'pointerdown', {
+        pointerId: 1,
+        pointerType: 'touch',
+        isPrimary: true,
+        clientY: 1000,
+        button: 0,
+      });
+      await triggerEvent(handle, 'pointermove', {
+        pointerId: 1,
+        pointerType: 'touch',
+        isPrimary: true,
+        clientY: 990,
+      });
+      await triggerEvent(handle, 'pointermove', {
+        pointerId: 1,
+        pointerType: 'touch',
+        isPrimary: true,
+        clientY: 0,
+      });
+      await triggerEvent(handle, 'pointerup', {
+        pointerId: 1,
+        pointerType: 'touch',
+        isPrimary: true,
+        clientY: 0,
+      });
+      await waitUntil(() => mapUi.sheetDetent === 'expanded');
+      assert.strictEqual(
+        mapUi.sheetDetent,
+        'expanded',
+        'the search sheet is fully expanded'
+      );
+
+      await click('.place-item');
+      await waitUntil(() => mapUi.sheetDetent === 'medium');
+      await waitUntil(() => mapUi.sheetInsetPx > 0);
+
+      assert.ok(instance, 'the deferred camera move ran');
+      assert.ok(calls.length > 0, 'the selected place was positioned');
+      assert.ok(
+        calls.every((call) => call.key === 'place' && call.ready),
+        'the camera only moves once the place sheet has settled'
+      );
+
+      // Let the camera animation settle, then measure where the marker landed.
+      const place = mapUi.selectedPlace;
+      const coords = fromLonLat([place.lon, place.lat]);
+      const size = instance.mapInstance.getSize();
+      const headerHeight = document.querySelector('.app-header').offsetHeight;
+      const visibleBottom = size[1] - mapUi.sheetInsetPx;
+
+      // Wait until the camera animation has settled the marker at the center of
+      // the visible area (a mid-flight position would also be "in view").
+      const expectedCenterY = headerHeight + (visibleBottom - headerHeight) / 2;
+      await waitUntil(
+        () => {
+          const p = instance.mapInstance.getPixelFromCoordinate(coords);
+          return Math.abs(p[1] - expectedCenterY) < 3;
+        },
+        { timeout: 3000 }
+      );
+
+      const pixel = instance.mapInstance.getPixelFromCoordinate(coords);
+      assert.ok(
+        pixel[1] >= headerHeight,
+        `the marker is clear of the header (${pixel[1]} >= ${headerHeight})`
+      );
+      assert.ok(
+        pixel[1] <= visibleBottom,
+        `the marker is clear of the sheet (${pixel[1]} <= ${visibleBottom})`
+      );
+      assert.closeTo(
+        pixel[1],
+        headerHeight + (visibleBottom - headerHeight) / 2,
+        5,
+        'the marker is centered in the visible map area'
+      );
+    } finally {
+      positionStub.restore();
+      style.remove();
+      matchMediaStub.restore();
+      window.localStorage.removeItem('marco:map-view');
     }
   });
 

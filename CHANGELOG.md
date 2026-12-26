@@ -20,6 +20,13 @@ release. Do not edit release notes in the forge or on Nostr.
   caption metadata (EXIF, XMP or IPTC) when available. The prefilled text stays
   editable and is never replaced over text you already entered.
 
+### Fixed
+
+- On mobile, selecting a place from a fully expanded search results sheet (or
+  any open sheet) no longer leaves the marker behind the header: the map waits
+  for the place sheet to settle and centers the marker in the visible area
+  instead of animating to a stale sheet height.
+
 ## [1.42.0] - 2026-12-25
 
 ### Changed

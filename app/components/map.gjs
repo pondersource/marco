@@ -45,6 +45,10 @@ export default class MapComponent extends Component {
   ignoreNextMapClick = false;
   lastSheetSnapSeq;
   lastSnapInsetPx;
+  // A place selected on mobile while its destination bottom sheet was still
+  // settling. The camera move is deferred until the sheet publishes its height
+  // (see syncSheetInset) so a stale animation cannot push the marker off-screen.
+  pendingPlacePosition = null;
 
   setupMap = modifier((element) => {
     if (this.mapInstance) return;
@@ -670,26 +674,78 @@ export default class MapComponent extends Component {
         }
       }
 
-      if (options.preventZoom) {
-        // If we are preventing zoom (e.g. user clicked a bookmark), we rely on visibility check.
-        // This avoids unnecessary panning if the place is already visible.
-        // But if the place has a bbox that doesn't fit in the current view, zoom out to fit it.
-        if (selected.bbox && !this.bboxFitsInView(selected.bbox)) {
-          this.zoomToBbox(selected.bbox);
-        } else {
-          this.handlePinVisibility(coords, { maintainZoom: true });
-        }
-      } else if (selected.bbox) {
-        this.zoomToBbox(selected.bbox);
-      } else {
-        this.handlePinVisibility(coords);
+      // On mobile, the destination bottom sheet may not have settled yet:
+      // selecting a place from a fully expanded search sheet would otherwise
+      // read the *outgoing* sheet's (huge) covered height and aim the marker
+      // behind the header, before a settle-time correction fights that
+      // animation. Defer the camera move until the place sheet is ready.
+      // isSidebarVisible is read untracked: subscribing would re-run this
+      // modifier (restarting the pin animation) whenever the sidebar toggles.
+      const size = this.mapInstance.getSize();
+      const needsReadySheet =
+        size[0] <= 768 &&
+        untrack(() => this.mapUi.isSidebarVisible) &&
+        (this.mapUi.sheetInsetKey !== 'place' || !this.mapUi.sheetInsetReady);
+
+      if (needsReadySheet) {
+        this.pendingPlacePosition = { selected, options };
+        return;
       }
+
+      this.pendingPlacePosition = null;
+      this.positionSelectedPlace(selected, options);
     } else {
+      this.pendingPlacePosition = null;
       this.selectedPinElement.classList.remove('active');
       // Hide it effectively by moving it away or just relying on display:none in CSS
       this.selectedPinOverlay.setPosition(undefined);
     }
   });
+
+  // Move the camera to reveal the selected place. Split out of updateSelectedPin
+  // so mobile can defer it until the destination bottom sheet has settled and
+  // published its height.
+  positionSelectedPlace(selected, options = {}) {
+    if (!selected) return;
+    const coords = fromLonLat([selected.lon, selected.lat]);
+
+    if (options.preventZoom) {
+      // If we are preventing zoom (e.g. user clicked a bookmark), we rely on visibility check.
+      // This avoids unnecessary panning if the place is already visible.
+      // But if the place has a bbox that doesn't fit in the current view, zoom out to fit it.
+      if (selected.bbox && !this.bboxFitsInView(selected.bbox)) {
+        this.zoomToBbox(selected.bbox);
+      } else {
+        this.handlePinVisibility(coords, { maintainZoom: true });
+      }
+    } else if (selected.bbox) {
+      this.zoomToBbox(selected.bbox);
+    } else {
+      this.handlePinVisibility(coords);
+    }
+  }
+
+  // Geometry of the usable map area above the mobile bottom sheet, measured
+  // from the bottom of the header to the top of the sheet. The inset is read
+  // untracked so this can run from the selection/pin modifiers without
+  // tracking the per-drag-frame sheet height (which would restart the pin
+  // animation on every frame).
+  getMobileViewport() {
+    const size = this.mapInstance.getSize();
+    const inset = untrack(() => this.mapUi.sheetInsetPx);
+    const headerEl = document.querySelector('.app-header');
+    const top = headerEl ? headerEl.offsetHeight : 60;
+    const bottom = size[1] - inset;
+    const height = Math.max(0, bottom - top);
+
+    return {
+      top,
+      bottom,
+      height,
+      centerY: top + height / 2,
+      inset,
+    };
+  }
 
   bboxFitsInView(bbox) {
     if (!this.mapInstance || !bbox) return true;
@@ -724,18 +780,20 @@ export default class MapComponent extends Component {
       size[0] * 0.15, // Left
     ];
 
-    // Mobile: the bottom sheet covers `sheetInsetPx` pixels from the bottom.
-    // Read untracked: this runs from updateSelectedPin, and tracking the inset
-    // would re-run that modifier (restarting the pin drop-in and re-targeting
-    // the view) on every drag frame.
+    // Mobile: fit into the area between the header and the top of the bottom
+    // sheet. The inset is read untracked: this runs from updateSelectedPin, and
+    // tracking it would re-run that modifier (restarting the pin drop-in and
+    // re-targeting the view) on every drag frame.
     if (size[0] <= 768) {
-      const inset = untrack(() => this.mapUi.sheetInsetPx);
-      const visibleHeight = Math.max(size[1] - inset, 1);
-      const topPadding = visibleHeight * 0.15;
-      const bottomPadding = inset + visibleHeight * 0.15;
+      const viewport = this.getMobileViewport();
 
-      padding[0] = topPadding;
-      padding[2] = bottomPadding;
+      // No usable area (e.g. a fully expanded sheet): skip the fit so the view
+      // is not pushed somewhere the marker cannot be seen.
+      if (viewport.height <= 0) return;
+
+      const margin = viewport.height * 0.15;
+      padding[0] = viewport.top + margin; // Top
+      padding[2] = viewport.inset + margin; // Bottom
     }
     // Desktop: Sidebar covers left side (approx 400px)
     else if (this.args.isSidebarOpen) {
@@ -753,6 +811,7 @@ export default class MapComponent extends Component {
 
     const currentZoom = view.getZoom();
 
+    view.cancelAnimations();
     view.fit(extent, {
       padding: padding,
       duration: 1000,
@@ -811,29 +870,21 @@ export default class MapComponent extends Component {
 
     // Mobile (width <= 768px matches CSS). The desktop sidebar branch below
     // must never run here: it shifts the map center left to make room for the
-    // sidebar, which pushes the pin to the right edge on a phone. `inset` is 0
-    // until the sheet publishes its height, which is fine — it just centers.
+    // sidebar, which pushes the pin to the right edge on a phone.
     if (size[0] <= 768) {
-      const height = size[1];
-      // Untracked: see zoomToBbox. The caller reads the latest value at call
-      // time, so the settle-time recenter still sees the settled inset.
-      const inset = untrack(() => this.mapUi.sheetInsetPx);
-      const headerEl = document.querySelector('.app-header');
-      const headerHeight = headerEl ? headerEl.offsetHeight : 60;
+      const viewport = this.getMobileViewport();
 
-      // Visible area runs from the header down to the top of the sheet.
-      const visibleHeight = height - inset;
-      const visibleCenterY = headerHeight + (visibleHeight - headerHeight) / 2;
+      // A fully expanded sheet leaves no usable area above it; positioning
+      // would push the marker off-screen, so leave the view alone.
+      if (viewport.height <= 0) return;
 
-      // The map center is at y = height * 0.50.
-      // So the pin is "above" the center by (height/2 - visibleCenterY) pixels.
-      // To put the pin there, the map center needs to be "below" the pin by that amount.
-      const offsetPixels = height / 2 - visibleCenterY; // Distance from desired pin pos to map center
+      // The map center sits at y = size[1] / 2. The marker should land at the
+      // center of the usable area, so shift the camera down by the difference.
+      const offsetPixels = size[1] / 2 - viewport.centerY;
       const offsetMapUnits = offsetPixels * resolution;
 
-      // Shift center SOUTH (decrease Y).
-      // Note: In Web Mercator (EPSG:3857), Y increases North.
-      // To move the camera South (Lower Y), we subtract.
+      // Shift center SOUTH (decrease Y). In Web Mercator (EPSG:3857) Y
+      // increases North, so moving the camera South means subtracting.
       targetCenter = [coords[0], coords[1] - offsetMapUnits];
     }
     // Desktop: Check if sidebar is open
@@ -869,6 +920,10 @@ export default class MapComponent extends Component {
       animationOptions.zoom = zoom;
     }
 
+    // A newer camera move (e.g. a deferred initial position landing after a
+    // resize recenter) must win over any still-running one instead of letting
+    // the fastest animation finish last and leave the marker off-target.
+    view.cancelAnimations();
     view.animate(animationOptions);
   }
 
@@ -895,15 +950,21 @@ export default class MapComponent extends Component {
     // the desktop sidebar branch (which shifts the pin right) can never run
     // there, even before the sheet has published its inset.
     if (size[0] <= 768) {
-      const height = size[1];
-      // Untracked: see zoomToBbox. The caller reads the latest value at call
-      // time, so the settle-time pan still sees the settled inset.
-      const inset = untrack(() => this.mapUi.sheetInsetPx);
-      const visibleHeight = height - inset;
+      const viewport = this.getMobileViewport();
 
-      // If obscured by the bottom sheet
-      if (pixel[1] > visibleHeight) {
-        targetPixelY = headerHeight + (visibleHeight - headerHeight) / 2; // Target: Center of visible area above bottom sheet
+      // No usable area (e.g. fully expanded sheet): leave the view alone.
+      if (viewport.height <= 0) return;
+
+      // The marker is anchored at its bottom tip, so its body extends upward
+      // from the coordinate. Pan if the tip is under the sheet or the body is
+      // clipped by the header.
+      const markerHeight = this.selectedPinElement?.offsetHeight || 40;
+
+      if (
+        pixel[1] > viewport.bottom ||
+        pixel[1] - markerHeight < viewport.top
+      ) {
+        targetPixelY = viewport.centerY;
         needsPan = true;
       }
     }
@@ -1045,6 +1106,26 @@ export default class MapComponent extends Component {
     const place = this.mapUi.selectedPlace;
     if (!place || !place.lat || !place.lon) return;
     const coords = fromLonLat([place.lon, place.lat]);
+
+    // A place selected while its destination sheet was still settling had its
+    // camera move deferred (see updateSelectedPin). Position it once now that
+    // the sheet has published its height, instead of running the resize branch
+    // (which would let a stale animation override the corrected position).
+    if (this.pendingPlacePosition) {
+      if (this.mapUi.sheetInsetKey !== 'place' || !this.mapUi.sheetInsetReady) {
+        return;
+      }
+      // No usable area yet (e.g. the place sheet is remembered as fully
+      // expanded): keep the pending move until it is collapsed enough.
+      if (this.getMobileViewport().height <= 0) return;
+
+      const { selected, options } = this.pendingPlacePosition;
+      this.pendingPlacePosition = null;
+      if (selected === place) {
+        this.positionSelectedPlace(selected, options);
+      }
+      return;
+    }
 
     if (changed) {
       // A resize: re-center the place in the visible area above the sheet,

@@ -41,6 +41,13 @@ export default class MapUiService extends Service {
   // are gated on this owner so a stale modifier can never corrupt the value
   // (see the ownership-token note on the setters below).
   sheetInsetOwner = null;
+  // The sheet identity (route name) the owner was claimed with, and whether it
+  // has settled and published its inset yet. The Map reads these (outside
+  // tracking) to tell the outgoing sheet from the incoming one when deciding
+  // whether it can position a newly selected place. Plain fields for the same
+  // reason as sheetInsetOwner.
+  sheetInsetKey = null;
+  sheetInsetReady = false;
 
   scrollPositions = {};
 
@@ -78,8 +85,12 @@ export default class MapUiService extends Service {
   // result independent of the order in which a stale modifier's release and a
   // live modifier's flush land in the afterRender queue.
 
-  claimSheetInset(owner) {
+  claimSheetInset(owner, key = null) {
     this.sheetInsetOwner = owner;
+    this.sheetInsetKey = key;
+    // A fresh claim has not published a height yet; it becomes ready when it
+    // first settles (snapSheetFor).
+    this.sheetInsetReady = false;
   }
 
   setSheetInsetFor(owner, px) {
@@ -94,12 +105,16 @@ export default class MapUiService extends Service {
 
   snapSheetFor(owner) {
     if (owner !== this.sheetInsetOwner) return;
+    // A settle means this owner has a real, published height.
+    this.sheetInsetReady = true;
     this.sheetSnapSeq++;
   }
 
   releaseSheetInset(owner) {
     if (owner !== this.sheetInsetOwner) return;
     this.sheetInsetOwner = null;
+    this.sheetInsetKey = null;
+    this.sheetInsetReady = false;
     if (this.sheetInsetPx !== 0) {
       this.sheetInsetPx = 0;
     }
@@ -123,6 +138,8 @@ export default class MapUiService extends Service {
 
   resetSheet() {
     this.sheetInsetOwner = null;
+    this.sheetInsetKey = null;
+    this.sheetInsetReady = false;
     this.sheetInsetPx = 0;
     this.sheetDetents = {};
     this.sheetDetent = null;
