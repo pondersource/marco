@@ -14,6 +14,8 @@ release. Do not edit release notes in the forge or on Nostr.
 
 ## [Unreleased]
 
+## [1.43.0] - 2026-12-26
+
 ### Added
 
 - Prefill the photo upload form's description from a photo's embedded title or
