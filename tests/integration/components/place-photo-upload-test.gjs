@@ -23,10 +23,10 @@ module('Integration | Component | place-photo-upload', function (hooks) {
     }
   }
 
-  function registerPhotoExif(owner, result) {
+  function registerPhotoExif(owner, capturedAt, description = null) {
     class MockPhotoExifService extends Service {
-      readCapturedAt() {
-        return Promise.resolve(result);
+      readMetadata() {
+        return Promise.resolve({ capturedAt, description });
       }
     }
     owner.register('service:photo-exif', MockPhotoExifService);
@@ -236,11 +236,10 @@ module('Integration | Component | place-photo-upload', function (hooks) {
       .hasAttribute('open', '', 'section is expanded');
     assert.dom('#photo-captured-at-input').hasValue('2020-06-14');
     assert.dom('.photo-captured-at > summary').includesText('Date taken:');
-    assert
-      .dom('.photo-captured-at-exif-hint')
-      .includesText(
-        "Detected from the photo's metadata, which is removed before upload."
-      );
+    assert.false(
+      this.element.textContent.includes('Detected from the photo'),
+      'no metadata byline is shown'
+    );
   });
 
   test('it does not prefill when the EXIF date is today or later', async function (assert) {
@@ -262,17 +261,16 @@ module('Integration | Component | place-photo-upload', function (hooks) {
 
     assert.dom('.photo-captured-at').doesNotHaveAttribute('open');
     assert.dom('#photo-captured-at-input').hasValue('');
-    assert.dom('.photo-captured-at-exif-hint').doesNotExist();
   });
 
-  test('editing the detected date clears the EXIF hint', async function (assert) {
+  test('it prefills Description from metadata', async function (assert) {
     this.place = {
       title: 'Cafe Alpha',
       osmId: '123',
       osmType: 'node',
       osmTags: { amenity: 'cafe' },
     };
-    registerPhotoExif(this.owner, '2020-06-14');
+    registerPhotoExif(this.owner, null, 'A quiet courtyard');
 
     await render(
       <template><PlacePhotoUpload @place={{this.place}} /></template>
@@ -282,11 +280,106 @@ module('Integration | Component | place-photo-upload', function (hooks) {
     await selectFile(this.element, file);
     await settled();
 
-    assert.dom('.photo-captured-at-exif-hint').exists();
+    assert.dom('#photo-alt-input').hasValue('A quiet courtyard');
+    assert.false(
+      this.element.textContent.includes('Detected from the photo'),
+      'no metadata byline is shown'
+    );
 
-    await fillIn('#photo-captured-at-input', '2020-07-01');
+    await fillIn('#photo-alt-input', 'A changed description');
 
-    assert.dom('.photo-captured-at-exif-hint').doesNotExist();
-    assert.dom('#photo-captured-at-input').hasValue('2020-07-01');
+    assert.dom('#photo-alt-input').hasValue('A changed description');
+  });
+
+  test('it does not prefill Description when metadata has no text', async function (assert) {
+    this.place = {
+      title: 'Cafe Alpha',
+      osmId: '123',
+      osmType: 'node',
+      osmTags: { amenity: 'cafe' },
+    };
+
+    await render(
+      <template><PlacePhotoUpload @place={{this.place}} /></template>
+    );
+
+    const file = new File(['test'], 'photo.jpg', { type: 'image/jpeg' });
+    await selectFile(this.element, file);
+    await settled();
+
+    assert.dom('#photo-alt-input').hasValue('');
+  });
+
+  test('it does not overwrite Description text typed while metadata is read', async function (assert) {
+    this.place = {
+      title: 'Cafe Alpha',
+      osmId: '123',
+      osmType: 'node',
+      osmTags: { amenity: 'cafe' },
+    };
+
+    let resolveMetadata;
+    const pendingMetadata = new Promise((resolve) => {
+      resolveMetadata = resolve;
+    });
+    class DeferredPhotoExifService extends Service {
+      readMetadata() {
+        return pendingMetadata;
+      }
+    }
+    this.owner.register('service:photo-exif', DeferredPhotoExifService);
+
+    await render(
+      <template><PlacePhotoUpload @place={{this.place}} /></template>
+    );
+
+    const file = new File(['test'], 'photo.jpg', { type: 'image/jpeg' });
+    await selectFile(this.element, file);
+
+    const input = this.element.querySelector('#photo-alt-input');
+    input.value = 'Typed for this photo';
+    await triggerEvent(input, 'input');
+
+    resolveMetadata({
+      capturedAt: null,
+      description: 'Metadata caption',
+    });
+    await settled();
+
+    assert
+      .dom('#photo-alt-input')
+      .hasValue(
+        'Typed for this photo',
+        'the pre-existing user value is preserved'
+      );
+  });
+
+  test('it clears a prefilled Description when the file is removed', async function (assert) {
+    this.place = {
+      title: 'Cafe Alpha',
+      osmId: '123',
+      osmType: 'node',
+      osmTags: { amenity: 'cafe' },
+    };
+    registerPhotoExif(this.owner, null, 'A quiet courtyard');
+
+    await render(
+      <template><PlacePhotoUpload @place={{this.place}} /></template>
+    );
+
+    const file = new File(['test'], 'photo.jpg', { type: 'image/jpeg' });
+    await selectFile(this.element, file);
+    await settled();
+    assert.dom('#photo-alt-input').hasValue('A quiet courtyard');
+
+    await click('.btn-remove-photo');
+
+    assert.dom('#photo-alt-input').doesNotExist();
+    await selectFile(
+      this.element,
+      new File(['test'], 'second.jpg', { type: 'image/jpeg' })
+    );
+    await settled();
+    assert.dom('#photo-alt-input').hasValue('A quiet courtyard');
   });
 });

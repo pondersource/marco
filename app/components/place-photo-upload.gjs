@@ -12,7 +12,10 @@ import {
   buildPlacePhotoTags,
   dateStringToCapturedAt,
 } from '../utils/photo-tags';
-import { shouldApplyExifDate } from '../utils/photo-exif';
+import {
+  shouldApplyExifDate,
+  shouldApplyExifDescription,
+} from '../utils/photo-exif';
 import { withMarcoClientTag } from '../utils/client-tag';
 import capitalize from '../helpers/capitalize';
 import includes from '../helpers/includes';
@@ -35,7 +38,6 @@ export default class PlacePhotoUpload extends Component {
   @tracked altText = '';
   @tracked capturedAtDate = '';
   @tracked isCapturedAtOpen = false;
-  @tracked capturedAtFromExif = false;
 
   get place() {
     return this.args.place || {};
@@ -113,9 +115,9 @@ export default class PlacePhotoUpload extends Component {
     }
     this.file = file;
     this.uploadedPhoto = null;
+    this.altText = '';
     this.capturedAtDate = '';
-    this.capturedAtFromExif = false;
-    this.detectCapturedAtTask.perform(file);
+    this.detectMetadataTask.perform(file);
     if (this.args.onUploadStateChange) {
       this.args.onUploadStateChange(true);
     }
@@ -136,7 +138,6 @@ export default class PlacePhotoUpload extends Component {
     this.selectedTags = [];
     this.altText = '';
     this.capturedAtDate = '';
-    this.capturedAtFromExif = false;
     if (this.args.onUploadStateChange) {
       this.args.onUploadStateChange(false);
     }
@@ -160,13 +161,11 @@ export default class PlacePhotoUpload extends Component {
   @action
   updateCapturedAt(event) {
     this.capturedAtDate = event.target.value;
-    this.capturedAtFromExif = false;
   }
 
   @action
   clearCapturedAt() {
     this.capturedAtDate = '';
-    this.capturedAtFromExif = false;
   }
 
   @action
@@ -174,21 +173,25 @@ export default class PlacePhotoUpload extends Component {
     this.isCapturedAtOpen = event.target.open;
   }
 
-  // Prefill the capture date from the photo's EXIF metadata. Only genuinely
-  // older photos qualify (see `shouldApplyExifDate`), and an existing value is
-  // never overwritten. The prefilled date stays visible and editable in the
-  // form, so the user can change or clear it before publishing.
-  detectCapturedAtTask = task({ restartable: true }, async (file) => {
-    const exifDate = await this.photoExif.readCapturedAt(file);
+  // Prefill the capture date and description from the photo's embedded
+  // metadata. Only genuinely older capture dates qualify (see
+  // `shouldApplyExifDate`), and existing form values are never overwritten.
+  // The prefilled values stay visible and editable in the form, so the user
+  // can change or clear them before publishing.
+  detectMetadataTask = task({ restartable: true }, async (file) => {
+    const { capturedAt, description } = await this.photoExif.readMetadata(file);
     if (this.file !== file) return;
+
     if (
-      !shouldApplyExifDate(exifDate, this.todayDateString, this.capturedAtDate)
+      shouldApplyExifDate(capturedAt, this.todayDateString, this.capturedAtDate)
     ) {
-      return;
+      this.capturedAtDate = capturedAt;
+      this.isCapturedAtOpen = true;
     }
-    this.capturedAtDate = exifDate;
-    this.capturedAtFromExif = true;
-    this.isCapturedAtOpen = true;
+
+    if (shouldApplyExifDescription(description, this.altText)) {
+      this.altText = description;
+    }
   });
 
   deletePhotoTask = task(async (photoData) => {
@@ -267,7 +270,6 @@ export default class PlacePhotoUpload extends Component {
       this.uploadedPhoto = null;
       this.altText = '';
       this.capturedAtDate = '';
-      this.capturedAtFromExif = false;
 
       if (this.args.onUploadStateChange) {
         this.args.onUploadStateChange(false);
@@ -361,12 +363,6 @@ export default class PlacePhotoUpload extends Component {
               disabled={{this.isPublishing}}
               {{on "input" this.updateCapturedAt}}
             />
-            {{#if this.capturedAtFromExif}}
-              <p class="photo-captured-at-hint photo-captured-at-exif-hint">
-                Detected from the photo's metadata, which is removed before
-                upload.
-              </p>
-            {{/if}}
             <p class="photo-captured-at-hint">
               This date will be publicly visible.
               {{#if this.capturedAtDate}}
