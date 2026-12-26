@@ -132,7 +132,7 @@ export default class BottomSheetModifier extends Modifier {
     // inset ownership, take gestures, or inject a handle. It is pinned to the
     // minimum detent (see initialDetentName) so it stays hidden.
     if (!this.named.background) {
-      this.mapUi.claimSheetInset(this);
+      this.mapUi.claimSheetInset(this, this.sheetKey());
       this.injectHandle();
       this.element.addEventListener('pointerdown', this.onPointerDown);
       // Non-passive so an overscroll pull can stop the browser from claiming
