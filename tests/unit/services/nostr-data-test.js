@@ -82,6 +82,17 @@ function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// Poll an async predicate until it is truthy. Condition-based, so tests wait
+// only as long as the operation actually takes.
+async function waitUntil(check, { timeout = 2000, interval = 10 } = {}) {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    if (await check()) return;
+    if (Date.now() > deadline) throw new Error('waitUntil timed out');
+    await wait(interval);
+  }
+}
+
 function setupNostrDataService(hooks) {
   setupTest(hooks);
 
@@ -1833,3 +1844,291 @@ module('Unit | Service | nostr-data | profiles', function (hooks) {
     );
   });
 });
+
+module(
+  'Unit | Service | nostr-data | kind 5 deletion persistence',
+  function (hooks) {
+    setupNostrDataService(hooks);
+
+    test('persists a deletion and replays it on restart to evict a stale cached photo', async function (assert) {
+      const service = this.owner.lookup('service:nostr-data');
+      await service._cachePromise;
+
+      const author = makePubkey(100);
+      const photo = makePhotoEvent(author, 'osm:node:1', {
+        id: makeEventId(700),
+        created_at: 100,
+      });
+      const deletion = makeDeletionEvent(author, [photo.id], {
+        id: makeEventId(701),
+        created_at: 200,
+      });
+
+      // Seed a stale photo into IDB while no deletion is known yet.
+      await service.cache.add(photo);
+      await service.cache.writeQueue.flush();
+      assert.strictEqual(
+        (await service.cache.query([{ ids: [photo.id] }])).length,
+        1,
+        'stale photo seeded in IDB'
+      );
+
+      // The deletion was seen (and persisted) in a previous session. Suppress
+      // the live reconcile so the seeded photo stays stale for the restart.
+      service._scheduleCacheReconcile = () => {};
+      service.store.add(deletion);
+      await Promise.allSettled([...service._pendingDeletionWrites]);
+      assert.ok(
+        await service.localForage.get('event-deletions', deletion.id),
+        'deletion persisted to localForage'
+      );
+
+      // Restart: forget in-memory state and replay from localForage.
+      service.store.deletes.clear();
+      service._deletedReferencedIds.clear();
+      await service._hydrateDeletions();
+
+      assert.true(
+        service.store.deletes.check(photo),
+        'deletion replayed into the delete manager'
+      );
+      assert.false(
+        service.store.hasEvent(photo.id),
+        'deleted photo is never re-inserted'
+      );
+      assert.strictEqual(
+        (await service.cache.query([{ ids: [photo.id] }])).length,
+        0,
+        'replay evicted the stale cached photo'
+      );
+    });
+
+    test('does not re-persist a replayed deletion event', async function (assert) {
+      const service = this.owner.lookup('service:nostr-data');
+      const author = makePubkey(101);
+      const deletion = makeDeletionEvent(author, [makeEventId(702)], {
+        id: makeEventId(703),
+      });
+
+      let setCalls = 0;
+      const realSet = service.localForage.set.bind(service.localForage);
+      service.localForage.set = (storeName, key, value) => {
+        if (storeName === 'event-deletions') setCalls++;
+        return realSet(storeName, key, value);
+      };
+
+      service.store.add(deletion);
+      await Promise.allSettled([...service._pendingDeletionWrites]);
+      service.store.add(deletion); // replay (e.g. cache + relay)
+      await Promise.allSettled([...service._pendingDeletionWrites]);
+
+      assert.strictEqual(setCalls, 1, 'replayed deletion was written once');
+    });
+
+    test('evicts a deleted photo from the cache even when it only exists on disk', async function (assert) {
+      const service = this.owner.lookup('service:nostr-data');
+      await service._cachePromise;
+
+      const author = makePubkey(102);
+      const photo = makePhotoEvent(author, 'osm:node:1', {
+        id: makeEventId(704),
+        created_at: 100,
+      });
+      await service.cache.add(photo);
+      await service.cache.writeQueue.flush();
+
+      // Author is known (the photo was inserted at some point), but the event is
+      // not in the store anymore — only in IDB.
+      service._trackEventAuthor(photo.id, author);
+
+      service.store.add(
+        makeDeletionEvent(author, [photo.id], { id: makeEventId(705) })
+      );
+
+      await waitUntil(
+        async () =>
+          (await service.cache.query([{ ids: [photo.id] }])).length === 0
+      );
+      assert.strictEqual(
+        (await service.cache.query([{ ids: [photo.id] }])).length,
+        0,
+        'disk-only photo evicted from IDB'
+      );
+    });
+
+    test('a cross-author deletion never evicts a cached photo', async function (assert) {
+      const service = this.owner.lookup('service:nostr-data');
+      await service._cachePromise;
+
+      const author = makePubkey(103);
+      const attacker = makePubkey(104);
+      const photo = makePhotoEvent(author, 'osm:node:1', {
+        id: makeEventId(706),
+        created_at: 100,
+      });
+      await service.cache.add(photo);
+      await service.cache.writeQueue.flush();
+      service._trackEventAuthor(photo.id, author);
+      service._recordProvenance(photo.id, 'wss://one.example');
+
+      service.store.add(
+        makeDeletionEvent(attacker, [photo.id], { id: makeEventId(707) })
+      );
+
+      assert.strictEqual(
+        (await service.cache.query([{ ids: [photo.id] }])).length,
+        1,
+        'cross-author deletion did not evict'
+      );
+      assert.true(
+        service._eventRelays.has(photo.id),
+        'cross-author deletion did not drop provenance'
+      );
+    });
+
+    test('does not write a photo to the cache if its deletion arrives before the batch flush', async function (assert) {
+      const service = this.owner.lookup('service:nostr-data');
+      await service._cachePromise;
+
+      const author = makePubkey(105);
+      const photo = makePhotoEvent(author, 'osm:node:1', {
+        id: makeEventId(708),
+        created_at: 100,
+      });
+      // A live control event in the same batch proves the batch has flushed.
+      const control = makePhotoEvent(author, 'osm:node:2', {
+        id: makeEventId(709),
+        created_at: 101,
+      });
+
+      service.store.add(photo);
+      service.store.add(control);
+      service.store.add(
+        makeDeletionEvent(author, [photo.id], { id: makeEventId(710) })
+      );
+
+      await waitUntil(
+        async () =>
+          (await service.cache.query([{ ids: [control.id] }])).length === 1
+      );
+
+      assert.strictEqual(
+        (await service.cache.query([{ ids: [photo.id] }])).length,
+        0,
+        'deleted photo never written'
+      );
+    });
+
+    test('cache writeQueue.processEvents drops a queued event deleted before it is written', async function (assert) {
+      const service = this.owner.lookup('service:nostr-data');
+      await service._cachePromise;
+      assert.ok(service.cache.writeQueue, 'writeQueue is available');
+
+      const author = makePubkey(107);
+      const photo = makePhotoEvent(author, 'osm:node:1', {
+        id: makeEventId(712),
+        created_at: 100,
+      });
+
+      // Register the deletion without triggering the live eviction, then queue
+      // the photo: only `processEvents` can drop it.
+      service._scheduleCacheReconcile = () => {};
+      service.store.add(
+        makeDeletionEvent(author, [photo.id], { id: makeEventId(713) })
+      );
+      await service.cache.add(photo);
+      await service.cache.writeQueue.flush();
+
+      assert.strictEqual(
+        await service.cache.event(photo.id),
+        undefined,
+        'queued deleted event was not written to the DB'
+      );
+    });
+
+    test('_fetchDeletionsForEventIds issues bounded kind 5 #e requests without time limits', function (assert) {
+      const service = this.owner.lookup('service:nostr-data');
+      const ids = Array.from({ length: 150 }, (_, i) => makeEventId(800 + i));
+
+      service._fetchDeletionsForEventIds(ids);
+
+      const filters = this.requestedFilters.filter((f) => f.kinds?.includes(5));
+      assert.strictEqual(filters.length, 2, '150 ids → 2 filters');
+      assert.strictEqual(filters[0]['#e'].length, 100);
+      assert.strictEqual(filters[1]['#e'].length, 50);
+      for (const filter of filters) {
+        assert.notOk('since' in filter, 'no since');
+        assert.notOk('until' in filter, 'no until');
+      }
+    });
+
+    test('fetchActivityPhotos filters deleted photos from cache and network arrays', async function (assert) {
+      const service = this.owner.lookup('service:nostr-data');
+
+      const userPubkey = makePubkey(1);
+      const contactPubkey = makePubkey(2);
+      const photo = makePhotoEvent(contactPubkey, 'osm:node:100', {
+        id: makeEventId(100),
+      });
+      const deletion = makeDeletionEvent(contactPubkey, [photo.id], {
+        id: makeEventId(101),
+      });
+
+      service.store.add(makeContactsEvent(userPubkey, [contactPubkey]));
+      await service.loadProfile(userPubkey);
+
+      await service.cache.add(photo);
+      await service.cache.writeQueue.flush();
+
+      // Keep the deletion known without letting the bulk reconcile evict the
+      // cached copy, so this exercises the fetch-time filter.
+      service._scheduleCacheReconcile = () => {};
+      service.store.add(deletion);
+
+      service.nostrRelay.pool.req = (_relays, filters) => {
+        this.requestedFilters.push(...filters);
+        return of({
+          type: 'EVENT',
+          event: photo,
+          from: 'wss://relay.example',
+        });
+      };
+
+      const result = await service.fetchActivityPhotos(1000, undefined, 'home');
+      const networkEvents = await result.networkEvents;
+
+      assert.deepEqual(result.cacheEvents, [], 'cached deleted photo excluded');
+      assert.strictEqual(
+        networkEvents.length,
+        0,
+        'network deleted photo excluded'
+      );
+    });
+
+    test('loadMyContributions omits a cached photo that has been deleted', async function (assert) {
+      const service = this.owner.lookup('service:nostr-data');
+      await service._cachePromise;
+
+      const myPk = makePubkey(106);
+      const photo = makePhotoEvent(myPk, 'osm:node:1', {
+        id: makeEventId(710),
+        created_at: 100,
+      });
+      await service.cache.add(photo);
+      await service.cache.writeQueue.flush();
+
+      service._scheduleCacheReconcile = () => {};
+      service.store.add(
+        makeDeletionEvent(myPk, [photo.id], { id: makeEventId(711) })
+      );
+
+      await service.loadMyContributions(myPk);
+
+      assert.deepEqual(
+        service.myContributionEvents,
+        [],
+        'deleted own photo is not in contributions'
+      );
+    });
+  }
+);

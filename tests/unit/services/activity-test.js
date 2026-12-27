@@ -2,6 +2,7 @@ import { module, test } from 'qunit';
 import { setupTest } from 'marco/tests/helpers';
 import Service from '@ember/service';
 import { tracked } from '@glimmer/tracking';
+import { Subject } from 'rxjs';
 import { parseZapReceipt } from 'marco/utils/activity';
 import {
   setVerifyWrappedEventMethod,
@@ -100,6 +101,11 @@ class MockNostrDataService extends Service {
 
   store = {
     events: new Map(),
+    deletes: {
+      deleted$: new Subject(),
+      check: () => false,
+      filter: (events) => events,
+    },
     add(event) {
       this.events.set(event.id, event);
     },
@@ -1191,5 +1197,146 @@ module('Unit | Service | activity', function (hooks) {
     assert.false(service.isLoadingMore, 'isLoadingMore reset');
     assert.false(service._isLoadingMore, '_isLoadingMore reset');
     assert.false(service.isLoading, 'isLoading reset');
+  });
+});
+
+module('Unit | Service | activity | deleted photos', function (hooks) {
+  setupTest(hooks);
+
+  hooks.beforeEach(function () {
+    this.owner.register('service:nostrData', MockNostrDataService);
+    this.owner.register('service:placeNameResolver', MockPlaceNameResolver);
+  });
+
+  test('_processPhotoEvents filters out photos deleted in flight', function (assert) {
+    const service = this.owner.lookup('service:activity');
+    service._userPubkey = USER_PUBKEY;
+    service._sourceMode = 'home';
+    service.nostrData._contactPubkeys = new Set([SENDER_PUBKEY]);
+    service.nostrData.store.deletes.check = (event) =>
+      event.id === 'deleted-photo';
+
+    const deleted = makePhotoEvent({
+      id: 'deleted-photo',
+      author: SENDER_PUBKEY,
+      placeIdentifier: 'osm:node:1',
+      created_at: 1000,
+    });
+    const alive = makePhotoEvent({
+      id: 'alive-photo',
+      author: SENDER_PUBKEY,
+      placeIdentifier: 'osm:node:1',
+      created_at: 2000,
+    });
+
+    service._processPhotoEvents([deleted, alive]);
+
+    assert.strictEqual(service.items.length, 1, 'one grouped entry');
+    assert.deepEqual(
+      service.items[0].photos.map((p) => p.eventId),
+      ['alive-photo'],
+      'deleted photo was filtered out'
+    );
+    assert.false(
+      service._lastSocialEvents.some((e) => e.id === 'deleted-photo'),
+      'deleted photo not accumulated'
+    );
+  });
+
+  test('_handleDeletion removes a same-author photo and regroups', function (assert) {
+    const service = this.owner.lookup('service:activity');
+    service._userPubkey = USER_PUBKEY;
+    service._sourceMode = 'home';
+    service.nostrData._contactPubkeys = new Set([SENDER_PUBKEY]);
+
+    const photo1 = makePhotoEvent({
+      id: 'g1'.padEnd(64, '0'),
+      author: SENDER_PUBKEY,
+      placeIdentifier: 'osm:node:100',
+      created_at: 1000,
+    });
+    const photo2 = makePhotoEvent({
+      id: 'g2'.padEnd(64, '0'),
+      author: SENDER_PUBKEY,
+      placeIdentifier: 'osm:node:100',
+      created_at: 2000,
+    });
+
+    service._processPhotoEvents([photo1, photo2]);
+
+    assert.strictEqual(service.items.length, 1, 'one grouped entry');
+    assert.strictEqual(service.items[0].photos.length, 2, 'two photos');
+
+    service._handleDeletion({
+      pointer: { id: photo1.id, author: SENDER_PUBKEY },
+    });
+
+    assert.strictEqual(service.items.length, 1, 'entry remains');
+    assert.strictEqual(service.items[0].photos.length, 1, 'one photo removed');
+    assert.false(
+      service._lastSocialEvents.some((e) => e.id === photo1.id),
+      'removed from accumulated social events'
+    );
+  });
+
+  test('_handleDeletion ignores a cross-author deletion', function (assert) {
+    const service = this.owner.lookup('service:activity');
+    service._userPubkey = USER_PUBKEY;
+    service._sourceMode = 'home';
+    service.nostrData._contactPubkeys = new Set([SENDER_PUBKEY]);
+
+    const photo = makePhotoEvent({
+      id: 'ca'.padEnd(64, '0'),
+      author: SENDER_PUBKEY,
+      placeIdentifier: 'osm:node:1',
+      created_at: 1000,
+    });
+    service._processPhotoEvents([photo]);
+    assert.strictEqual(service.items.length, 1);
+
+    service._handleDeletion({
+      pointer: { id: photo.id, author: 'c'.repeat(64) },
+    });
+
+    assert.strictEqual(
+      service.items.length,
+      1,
+      'cross-author deletion did not remove the photo'
+    );
+  });
+
+  test('subscribes to deletes.deleted$ during load and unsubscribes on stop', async function (assert) {
+    const service = this.owner.lookup('service:activity');
+    service.nostrData.whenContactsLoaded = () => Promise.resolve(true);
+    service._fetchWithBackoff = async () => {};
+
+    await service.load(null);
+    assert.ok(service._deletesSub, 'subscribed to deletions during load');
+
+    service._userPubkey = USER_PUBKEY;
+    service._sourceMode = 'home';
+    service.nostrData._contactPubkeys = new Set([SENDER_PUBKEY]);
+
+    const photo = makePhotoEvent({
+      id: 'lv'.padEnd(64, '0'),
+      author: SENDER_PUBKEY,
+      placeIdentifier: 'osm:node:1',
+      created_at: 1000,
+    });
+    service._processPhotoEvents([photo]);
+    assert.strictEqual(
+      service.items.length,
+      1,
+      'photo present before deletion'
+    );
+
+    service.nostrData.store.deletes.deleted$.next({
+      pointer: { id: photo.id, author: SENDER_PUBKEY },
+    });
+
+    assert.strictEqual(service.items.length, 0, 'photo removed live');
+
+    service.stop();
+    assert.strictEqual(service._deletesSub, null, 'unsubscribed on stop');
   });
 });

@@ -13,7 +13,7 @@ import {
   of,
   firstValueFrom,
 } from 'rxjs';
-import { EventStore } from 'applesauce-core/event-store';
+import { EventStore, DeleteManager } from 'applesauce-core/event-store';
 import { ProfileModel } from 'applesauce-core/models/profile';
 import { MailboxesModel } from 'applesauce-core/models/mailboxes';
 import { ContactsModel } from 'applesauce-core/models/contacts';
@@ -61,6 +61,12 @@ const TRUSTED_CONTENT_KINDS = [360];
 // localforage store name for persisted relay provenance.
 const PROVENANCE_STORE = 'event-relay-provenance';
 
+// localforage store name for persisted kind-5 deletion events. The event store
+// never writes kind 5 events to the nostr-idb cache (they are routed to its
+// DeleteManager instead), so without this the in-memory deletion state would be
+// lost on reload and previously-deleted photos would reappear from the cache.
+const DELETIONS_STORE = 'event-deletions';
+
 // Upper bound for the in-memory eventId -> author map used by the kind-5
 // author check. Evicting an entry just means a later deletion's authorship is
 // unverifiable, which is treated as "no match" (the fail-safe default).
@@ -76,6 +82,47 @@ function completeWhen(operator) {
   });
 }
 
+/**
+ * A {@link DeleteManager} that persists kind-5 events so deletion state survives
+ * a reload. Kind 5 never reaches the generic event cache (the store routes it
+ * here instead), so it is stored separately by event id and replayed through
+ * `store.add` at startup. `persist` handles its own de-duplication and errors.
+ */
+export class PersistedDeleteManager extends DeleteManager {
+  constructor(persist) {
+    super();
+    this._persist = typeof persist === 'function' ? persist : null;
+  }
+
+  /**
+   * Persists the signed event when it referenced at least one event; otherwise
+   * just delegates to the base manager.
+   *
+   * @param {object} deleteEvent
+   * @returns {object[]}
+   */
+  add(deleteEvent) {
+    const notifications = super.add(deleteEvent);
+    if (notifications.length > 0 && this._persist) {
+      try {
+        this._persist(deleteEvent);
+      } catch (e) {
+        console.debug('[nostr-data] Failed to persist deletion', e);
+      }
+    }
+    return notifications;
+  }
+
+  /**
+   * Forget all in-memory deletion state. Used by the "clear cache" action so a
+   * cleared cache does not keep suppressing events that are re-fetched.
+   */
+  clear() {
+    this.deletedIds.clear();
+    this.deletedIdentifiers.clear();
+  }
+}
+
 export default class NostrDataService extends Service {
   @service nostrRelay;
   @service nostrAuth;
@@ -83,7 +130,23 @@ export default class NostrDataService extends Service {
   @service settings;
   @service localForage;
 
-  store = new EventStore();
+  store = new EventStore({
+    deleteManager: new PersistedDeleteManager((event) => {
+      void this._persistDeletion(event);
+    }),
+  });
+
+  // Deletion ids already written to localForage, so replays are not rewritten.
+  _persistedDeletionIds = new Set();
+  // In-flight localForage writes, awaited before the cache is cleared.
+  _pendingDeletionWrites = new Set();
+  // Event ids referenced by a kind-5 event whose author is not (yet) known.
+  // Drained by `_reconcileDeletedFromCache` so each deletion is queried once.
+  _deletedReferencedIds = new Set();
+  // True while hydrating persisted deletions. Per-pointer cache eviction is
+  // skipped during restore; a bulk reconcile runs afterwards instead.
+  _restoringDeletions = false;
+  _reconcileTimer = null;
 
   @tracked profile = null;
   @tracked mailboxes = null;
@@ -172,12 +235,17 @@ export default class NostrDataService extends Service {
     // Set up the event loader synchronously so that any subscription
     // (e.g. loadProfiles from a route's afterModel) can auto-fetch even
     // before the IndexedDB cache has finished opening. The cacheRequest
-    // is lazy — it returns EMPTY until `this.cache` is available, so the
-    // loader falls through to relay hints → lookup relays in the meantime.
+    // waits for `_cachePromise` so the cache is not queried before persisted
+    // deletions have been hydrated; until then the loader falls through to
+    // relay hints → lookup relays.
     createEventLoaderForStore(this.store, this.nostrRelay.pool, {
       cacheRequest: (filters) => {
-        if (!this.cache) return EMPTY;
-        return from(this.cache.query(filters));
+        if (!this._cachePromise) return EMPTY;
+        return from(
+          this._cachePromise
+            .then(() => this.cache.query(filters))
+            .catch(() => [])
+        );
       },
       // Ask the user's own relays for missing metadata (profiles, relay lists,
       // etc.) before falling back to the public directory relays. Without this,
@@ -196,21 +264,36 @@ export default class NostrDataService extends Service {
 
       await this.cache.start();
 
+      // Never write a deleted event to the IDB cache, even if it was queued
+      // before its kind-5 deletion arrived.
+      if (this.cache.writeQueue) {
+        this.cache.writeQueue.processEvents = (events) =>
+          this.store.deletes.filter(events);
+      }
+
+      // Rebuild deletion state before any reader touches the cache, so a
+      // deleted photo from IDB is never inserted (or briefly rendered).
+      await this._hydrateDeletions();
+
       // Automatically persist new events to the cache
       this._stopPersisting = persistEventsToCache(
         this.store,
         async (events) => {
-          // Only cache profiles, mailboxes, contacts, blossom servers, place photos, and deletions
-          const toCache = events.filter(
+          // Only cache profiles, mailboxes, contacts, blossom servers, place
+          // photos and zap receipts. (Kind 5 is never emitted on insert$.)
+          const kindFiltered = events.filter(
             (e) =>
               e.kind === 0 ||
               e.kind === 3 ||
-              e.kind === 5 ||
               e.kind === 10002 ||
               e.kind === 10063 ||
               e.kind === 360 ||
               e.kind === 9735
           );
+
+          // An event can be buffered for up to `batchTime`; drop anything the
+          // delete manager now considers deleted before writing it.
+          const toCache = this.store.deletes.filter(kindFiltered);
 
           if (toCache.length > 0) {
             await Promise.all(toCache.map((event) => this.cache.add(event)));
@@ -233,20 +316,27 @@ export default class NostrDataService extends Service {
       this._trackEventAuthor(event?.id, event?.pubkey);
     });
 
-    // Centralized kind-5 deletion handling: the store routes kind-5 events to
-    // its DeleteManager (never into the event database), so listen to the
-    // deletion stream rather than a timeline. Drop provenance entries for
-    // deleted events so the trust map and IDB don't accumulate dead entries.
+    // Kind-5 events never enter the event database (the store routes them to
+    // its DeleteManager), so listen to the deletion stream. Same-author
+    // deletions drop provenance and evict the event from IDB; deletions with
+    // an unknown referenced author are queued for a bulk reconcile.
     this._deletionsSub = this.store.deletes.deleted$.subscribe(
       ({ pointer }) => {
         if (!isEventPointer(pointer)) return;
-        // NIP-09: a deletion only applies to events by the same author.
-        // `pointer.author` is the deleting (kind-5) event's pubkey. Unknown
-        // referenced authors are never treated as a match, so a forged
-        // cross-author deletion cannot drop provenance.
+
         const referencedAuthor = this._eventAuthors.get(pointer.id);
-        if (!referencedAuthor || referencedAuthor !== pointer.author) return;
+        if (!referencedAuthor) {
+          this._deletedReferencedIds.add(pointer.id);
+          if (!this._restoringDeletions) this._scheduleCacheReconcile();
+          return;
+        }
+
+        // NIP-09: only the author may delete their own event. Unknown or
+        // mismatched authors never drop provenance or evict a cached event.
+        if (referencedAuthor !== pointer.author) return;
+
         this._removeProvenance(pointer.id);
+        this._evictFromCache(pointer.id);
       }
     );
 
@@ -432,6 +522,111 @@ export default class NostrDataService extends Service {
     this.localForage.remove(PROVENANCE_STORE, eventId).catch((e) => {
       console.debug('[nostr-data] Failed to remove relay provenance', e);
     });
+  }
+
+  // Persist a kind-5 deletion event to localForage, keyed by its id. Replays are
+  // skipped; a failure is logged and left for a later sighting to retry.
+  _persistDeletion(event) {
+    if (!event?.id || event.kind !== 5) return Promise.resolve();
+    if (this._persistedDeletionIds.has(event.id)) return Promise.resolve();
+    this._persistedDeletionIds.add(event.id);
+
+    const write = this.localForage
+      .set(DELETIONS_STORE, event.id, event)
+      .catch((e) => {
+        this._persistedDeletionIds.delete(event.id);
+        console.debug('[nostr-data] Failed to persist deletion event', e);
+      });
+
+    this._pendingDeletionWrites.add(write);
+    void write.finally(() => this._pendingDeletionWrites.delete(write));
+    return write;
+  }
+
+  // Forget a persisted deletion record that is corrupt or fails verification.
+  async _forgetPersistedDeletion(eventId) {
+    if (!eventId) return;
+    this._persistedDeletionIds.delete(eventId);
+    try {
+      await this.localForage.remove(DELETIONS_STORE, eventId);
+    } catch (e) {
+      console.debug('[nostr-data] Failed to remove persisted deletion', e);
+    }
+  }
+
+  // Replay every persisted kind-5 deletion through `store.add` to rebuild the
+  // delete manager before readers touch the cache. Corrupt entries are dropped.
+  async _hydrateDeletions() {
+    this._restoringDeletions = true;
+    try {
+      await this.localForage.iterate(DELETIONS_STORE, (event, key) => {
+        try {
+          if (!event || event.kind !== 5 || !event.id) {
+            void this._forgetPersistedDeletion(key);
+            return;
+          }
+          this._persistedDeletionIds.add(event.id);
+          if (!this.store.add(event)) {
+            // Invalid signature: drop the corrupt record.
+            void this._forgetPersistedDeletion(event.id);
+          }
+        } catch (e) {
+          console.debug('[nostr-data] Failed to restore persisted deletion', e);
+          void this._forgetPersistedDeletion(key);
+        }
+      });
+    } catch (e) {
+      console.debug('[nostr-data] Failed to hydrate persisted deletions', e);
+    } finally {
+      this._restoringDeletions = false;
+    }
+    await this._reconcileDeletedFromCache();
+  }
+
+  // Evict a deleted event from IDB. The caller has verified the deletion is
+  // same-author, so this never removes a cross-author event, and it works even
+  // when the event only exists on disk.
+  _evictFromCache(eventId) {
+    if (!this.cache || !eventId) return;
+    this.cache.deleteEvent(eventId).catch((e) => {
+      console.debug('[nostr-data] Failed to evict deleted event from cache', e);
+    });
+  }
+
+  // Coalesce bursts of deletions into a single bulk reconcile on the next task.
+  _scheduleCacheReconcile() {
+    if (this._reconcileTimer) return;
+    this._reconcileTimer = setTimeout(() => {
+      this._reconcileTimer = null;
+      void this._reconcileDeletedFromCache();
+    }, 0);
+  }
+
+  // Evict stale entries from IDB: query the pending referenced ids in one bulk
+  // call, let the delete manager's author check decide, and drop the matches.
+  // The ids are drained so later deletions do not re-query earlier history.
+  async _reconcileDeletedFromCache() {
+    if (!this.cache) return;
+    if (this._deletedReferencedIds.size === 0) return;
+    const ids = [...this._deletedReferencedIds];
+    this._deletedReferencedIds.clear();
+    try {
+      const events = await this.cache.query([{ ids }]);
+      for (const event of events || []) {
+        if (!this.store.deletes.check(event)) continue;
+        this._removeProvenance(event.id);
+        await this.cache.deleteEvent(event.id).catch((e) => {
+          console.debug(
+            '[nostr-data] Failed to evict deleted event from cache',
+            e
+          );
+        });
+      }
+    } catch (e) {
+      // Re-queue so a later reconcile can retry.
+      for (const id of ids) this._deletedReferencedIds.add(id);
+      console.debug('[nostr-data] Failed to reconcile deleted events', e);
+    }
   }
 
   // Public getter for the normalized relays an event is known to have been
@@ -1028,6 +1223,33 @@ export default class NostrDataService extends Service {
   }
 
   /**
+   * Requests kind-5 deletions referencing the given photo ids, batched by `#e`
+   * and without time limits so a deletion is found regardless of when it was
+   * published. Fire-and-forget; results flow into the store's delete manager.
+   *
+   * @param {string[]} eventIds Photo event ids to look up deletions for
+   */
+  _fetchDeletionsForEventIds(eventIds) {
+    const unique = [...new Set((eventIds || []).filter(Boolean))];
+    if (unique.length === 0) return;
+
+    const BATCH_SIZE = 100;
+    const filters = [];
+    for (let i = 0; i < unique.length; i += BATCH_SIZE) {
+      filters.push({
+        kinds: [5],
+        '#e': unique.slice(i, i + BATCH_SIZE),
+      });
+    }
+
+    this._requestContentWithProvenance(
+      this.activeReadRelays,
+      filters,
+      '[nostr-data] Error fetching deletions for activity photos:'
+    );
+  }
+
+  /**
    * Fetches kind 360 (Place Photo) events for the activity feed.
    *
    * Returns `{ cacheEvents, networkEvents }` so the caller can show cached
@@ -1070,13 +1292,17 @@ export default class NostrDataService extends Service {
 
     if (cacheEvents) {
       for (const event of cacheEvents) {
-        if (!seen.has(event.id)) {
-          seen.add(event.id);
-          cacheResult.push(event);
-          this.store.add(event);
-        }
+        if (seen.has(event.id)) continue;
+        // store.add ignores deleted photos, so filter the raw array too.
+        if (this.store.deletes.check(event)) continue;
+        seen.add(event.id);
+        cacheResult.push(event);
+        this.store.add(event);
       }
     }
+
+    // Kind 5 usually carries no `#i` tag, so deletions are looked up by `#e`.
+    void this._fetchDeletionsForEventIds(cacheResult.map((e) => e.id));
 
     // 2. Request fresh events from the network (resolves on EOSE)
     const networkEvents = this._fetchEventsWithProvenance(
@@ -1085,11 +1311,14 @@ export default class NostrDataService extends Service {
     ).then((events) => {
       const result = [];
       for (const event of events) {
-        if (!seen.has(event.id)) {
-          seen.add(event.id);
-          result.push(event);
-        }
+        if (seen.has(event.id)) continue;
+        if (this.store.deletes.check(event)) continue;
+        seen.add(event.id);
+        result.push(event);
       }
+      // The deletion may have been published since the photo request, or only
+      // be discoverable via a targeted `#e` request.
+      void this._fetchDeletionsForEventIds(result.map((e) => e.id));
       return result;
     });
 
@@ -1493,6 +1722,17 @@ export default class NostrDataService extends Service {
     if (this.cache) {
       await this.cache.deleteAllEvents();
     }
+    // Clear persisted deletion state too, after letting any in-flight writes
+    // land so they cannot resurrect a deletion we are about to remove.
+    await Promise.allSettled([...this._pendingDeletionWrites]);
+    this._persistedDeletionIds.clear();
+    this._deletedReferencedIds.clear();
+    this.store.deletes.clear?.();
+    try {
+      await this.localForage.clear(DELETIONS_STORE);
+    } catch (e) {
+      console.debug('[nostr-data] Failed to clear persisted deletions', e);
+    }
   }
 
   _scheduleZapReceiptRefresh(events) {
@@ -1659,6 +1899,11 @@ export default class NostrDataService extends Service {
     if (this._deletionsSub) {
       this._deletionsSub.unsubscribe();
       this._deletionsSub = null;
+    }
+
+    if (this._reconcileTimer) {
+      clearTimeout(this._reconcileTimer);
+      this._reconcileTimer = null;
     }
 
     if (this._insertSub) {
