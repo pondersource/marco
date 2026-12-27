@@ -2,6 +2,8 @@ import Component from '@glimmer/component';
 import { service } from '@ember/service';
 import { untrack } from '@glimmer/validator';
 import { modifier } from 'ember-modifier';
+import photoDropTarget from '../modifiers/photo-drop-target';
+import CameraIcon from './icon';
 import 'ol/ol.css';
 import OlMap from 'ol/Map.js';
 import { defaults as defaultControls, Control } from 'ol/control.js';
@@ -24,6 +26,14 @@ import { getIcon } from '../utils/icons';
 import { getIconNameForTags } from '../utils/osm-icons';
 import { NEARBY_CATEGORY } from '../utils/poi-categories';
 
+// A place coordinate is usable when it is an actual number, including 0
+// (equator / prime meridian). Accepts numeric strings like the rest of the app.
+function hasCoordinates(lat, lon) {
+  if (lat === null || lat === undefined || lat === '') return false;
+  if (lon === null || lon === undefined || lon === '') return false;
+  return Number.isFinite(Number(lat)) && Number.isFinite(Number(lon));
+}
+
 export default class MapComponent extends Component {
   @service osm;
   @service storage;
@@ -31,6 +41,17 @@ export default class MapComponent extends Component {
   @service router;
   @service settings;
   @service nostrData;
+  @service('photo-contribution') photoContribution;
+  @service viewport;
+  @service toast;
+
+  dropPhoto = (files) => {
+    if (files.length > 1) {
+      this.toast.show('Please drop one photo at a time.');
+    } else if (files.length === 1) {
+      this.photoContribution.choose(files[0]);
+    }
+  };
 
   mapInstance;
   bookmarkSource;
@@ -49,6 +70,9 @@ export default class MapComponent extends Component {
   // settling. The camera move is deferred until the sheet publishes its height
   // (see syncSheetInset) so a stale animation cannot push the marker off-screen.
   pendingPlacePosition = null;
+  // Photo-first: the pending photo's coordinates, deferred on mobile until the
+  // results sheet settles (same reasoning as pendingPlacePosition).
+  pendingPhotoCoords = null;
 
   setupMap = modifier((element) => {
     if (this.mapInstance) return;
@@ -334,6 +358,20 @@ export default class MapComponent extends Component {
     });
     this.mapInstance.addOverlay(this.selectedPinOverlay);
 
+    // Temporary camera marker for the photo-first flow. It marks where a photo
+    // was taken until the user confirms a place; it is not a place marker.
+    this.photoMarkerElement = document.createElement('div');
+    this.photoMarkerElement.className = 'photo-marker';
+    this.photoMarkerElement.innerHTML = `
+      <span class="photo-marker-icon">${getIcon('camera')}</span>
+    `;
+    this.photoMarkerOverlay = new Overlay({
+      element: this.photoMarkerElement,
+      positioning: 'center-center',
+      stopEvent: false,
+    });
+    this.mapInstance.addOverlay(this.photoMarkerOverlay);
+
     // Crosshair Overlay (for Creating New Place)
     this.crosshairElement = document.createElement('div');
     this.crosshairElement.className = 'map-crosshair';
@@ -618,7 +656,7 @@ export default class MapComponent extends Component {
 
     const features = [];
     results.forEach((place) => {
-      if (place.lat && place.lon) {
+      if (hasCoordinates(place.lat, place.lon)) {
         const feature = new Feature({
           geometry: new Point(fromLonLat([place.lon, place.lat])),
           name: place.title,
@@ -652,7 +690,7 @@ export default class MapComponent extends Component {
       this.selectedShapeSource.clear();
     }
 
-    if (selected && selected.lat && selected.lon) {
+    if (selected && hasCoordinates(selected.lat, selected.lon)) {
       const coords = fromLonLat([selected.lon, selected.lat]);
       this.selectedPinOverlay.setPosition(coords);
 
@@ -1036,7 +1074,7 @@ export default class MapComponent extends Component {
 
       if (places && Array.isArray(places)) {
         places.forEach((place) => {
-          if (place.lat && place.lon) {
+          if (hasCoordinates(place.lat, place.lon)) {
             const feature = new Feature({
               geometry: new Point(fromLonLat([place.lon, place.lat])),
               name: place.title,
@@ -1084,6 +1122,52 @@ export default class MapComponent extends Component {
     }
   });
 
+  // Photo-first: show a temporary camera marker at the pending photo's
+  // coordinates and move the camera there once. Reading `location` here means
+  // the marker also disappears the moment the contribution is cancelled.
+  syncPhotoMarker = modifier(() => {
+    if (!this.mapInstance) return;
+
+    const location = this.photoContribution.location;
+    const hasLocation =
+      location &&
+      Number.isFinite(location.lat) &&
+      Number.isFinite(location.lon);
+
+    if (!hasLocation) {
+      this.pendingPhotoCoords = null;
+      this.photoMarkerOverlay?.setPosition(undefined);
+      this.photoMarkerElement?.classList.remove('active');
+      return;
+    }
+
+    const coords = fromLonLat([location.lon, location.lat]);
+    if (this.photoMarkerOverlay && this.photoMarkerElement) {
+      this.photoMarkerOverlay.setPosition(coords);
+      // Reset the drop-in animation.
+      this.photoMarkerElement.classList.remove('active');
+      void this.photoMarkerElement.offsetWidth;
+      this.photoMarkerElement.classList.add('active');
+    }
+
+    // On mobile, the results sheet opens right after the photo is picked. Defer
+    // the camera move until it has published its height so the marker does not
+    // end up behind the sheet (mirrors the selected-place handling).
+    const size = this.mapInstance.getSize();
+    const needsReadySheet =
+      size[0] <= 768 &&
+      untrack(() => this.mapUi.isSidebarVisible) &&
+      (this.mapUi.sheetInsetKey !== 'search' || !this.mapUi.sheetInsetReady);
+
+    if (needsReadySheet) {
+      this.pendingPhotoCoords = coords;
+      return;
+    }
+
+    this.pendingPhotoCoords = null;
+    this.animateToSmartCenter(coords, 17);
+  });
+
   // Keep the CSS `--sheet-inset` custom property on the map container in sync
   // with the mobile bottom sheet. The crosshair (a child of the map container)
   // reads it via CSS. When a drag settles (snapSeq changes) we re-center the
@@ -1103,8 +1187,25 @@ export default class MapComponent extends Component {
       Math.abs(currentInset - this.lastSnapInsetPx) > 1;
     this.lastSnapInsetPx = currentInset;
 
+    // Photo-first: a pending photo's camera move is deferred until the results
+    // sheet settles (see syncPhotoMarker).
+    if (this.pendingPhotoCoords) {
+      if (
+        this.mapUi.sheetInsetKey !== 'search' ||
+        !this.mapUi.sheetInsetReady
+      ) {
+        return;
+      }
+      if (this.getMobileViewport().height <= 0) return;
+
+      const photoCoords = this.pendingPhotoCoords;
+      this.pendingPhotoCoords = null;
+      this.animateToSmartCenter(photoCoords, 17);
+      return;
+    }
+
     const place = this.mapUi.selectedPlace;
-    if (!place || !place.lat || !place.lon) return;
+    if (!place || !hasCoordinates(place.lat, place.lon)) return;
     const coords = fromLonLat([place.lon, place.lat]);
 
     // A place selected while its destination sheet was still settling had its
@@ -1509,13 +1610,23 @@ export default class MapComponent extends Component {
     <div
       class="map-container {{if @isSidebarOpen 'sidebar-open'}}"
       {{this.setupMap}}
+      {{photoDropTarget
+        this.dropPhoto
+        this.viewport.isMobile
+        this.mapUi.isCreating
+      }}
       {{this.updateInteractions}}
       {{this.updateBookmarks}}
       {{this.updateSearchResults}}
       {{this.updateSelectedPin}}
       {{this.syncPulse}}
       {{this.syncCreationMode}}
+      {{this.syncPhotoMarker}}
       {{this.syncSheetInset this.mapUi.sheetInsetPx this.mapUi.sheetSnapSeq}}
-    ></div>
+    >
+      <div class="photo-drop-overlay" aria-hidden="true">
+        <span><CameraIcon @name="camera" @size={{24}} />Drop photo to add it</span>
+      </div>
+    </div>
   </template>
 }

@@ -229,7 +229,9 @@ self.onmessage = async (e) => {
     const mainDim = `${mainCanvas.width}x${mainCanvas.height}`;
     const thumbDim = `${thumbCanvas.width}x${thumbCanvas.height}`;
 
-    // 4. Compress both images to JPEG concurrently.
+    // 4. Compress both images to JPEG concurrently. Re-encoding through a
+    // canvas produces a fresh JPEG with no metadata segments, so any EXIF/GPS
+    // from the original camera file is dropped before it is ever uploaded.
     const [mainBlob, thumbBlob] = await Promise.all([
       mainCanvas.convertToBlob({ type: 'image/jpeg', quality }),
       thumbCanvas.convertToBlob({ type: 'image/jpeg', quality: thumbQuality }),

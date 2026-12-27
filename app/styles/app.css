@@ -68,6 +68,38 @@ body {
   inset: 0;
 }
 
+.photo-drop-overlay {
+  display: none;
+  pointer-events: none;
+  position: absolute;
+  inset: 72px 16px 16px;
+  z-index: 1000;
+  place-items: center;
+  border: 2px dashed #2a3743;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 45%);
+}
+
+.map-container.photo-dragging .photo-drop-overlay {
+  display: grid;
+}
+
+.map-container.sidebar-open .photo-drop-overlay {
+  left: calc(var(--sidebar-width) + 16px);
+}
+
+.photo-drop-overlay > span {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  background: white;
+  color: #2a3743;
+  padding: 1rem 1.5rem;
+  border-radius: 12px;
+  font-weight: 600;
+  box-shadow: 0 2px 12px rgb(0 0 0 / 15%);
+}
+
 /* Ensure RS widget is above the map but potentially hidden initially if needed */
 #rs-widget-container {
   position: absolute;
@@ -153,6 +185,9 @@ body {
 .header-right {
   grid-area: user;
   justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .header-center {
@@ -3487,5 +3522,193 @@ button.create-place {
 
   to {
     opacity: 1;
+  }
+}
+
+/* Photo-first contribution: header entry point */
+.add-photo-action {
+  display: flex;
+  align-items: center;
+}
+
+.add-photo-btn {
+  width: 40px;
+  height: 40px;
+  border: none;
+  border-radius: 50%;
+  background: #2a3743;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.add-photo-btn:hover {
+  background: #34434f;
+}
+
+.add-photo-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Temporary camera marker at the pending photo's location */
+.photo-marker {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  display: none;
+}
+
+.photo-marker.active {
+  display: block;
+  animation: photo-marker-in 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)
+    forwards;
+}
+
+.photo-marker-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50% 50% 50% 0;
+  background: var(--marker-color-primary);
+  border: 2px solid #fff;
+  box-shadow: 0 3px 8px rgb(0 0 0 / 35%);
+  transform: rotate(-45deg);
+}
+
+.photo-marker-icon svg {
+  width: 22px;
+  height: 22px;
+  fill: #fff;
+  transform: rotate(45deg);
+}
+
+@keyframes photo-marker-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+/* Pending-photo panel shown above the search results */
+.pending-photo {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #e5e5e5;
+  background: #fff8f7;
+}
+
+.pending-photo-preview {
+  width: 56px;
+  height: 56px;
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #eee;
+}
+
+.pending-photo-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pending-photo-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pending-photo-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pending-photo-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 2px;
+  font-weight: 600;
+}
+
+.pending-photo-hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #5f6368;
+  line-height: 1.3;
+}
+
+.pending-photo-unsupported {
+  color: #5f6368;
+}
+
+.pending-photo-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-end;
+  flex-shrink: 0;
+  font-size: 0.8rem;
+}
+
+/* "Use this place" confirmation for a pending photo, shown in place details. */
+.use-pending-photo-btn {
+  font-weight: 600;
+}
+
+.search-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 1rem;
+}
+
+.search-error .empty-state {
+  margin: 0;
+}
+
+/* Narrow phones: keep the pending panel and header actions from overflowing. */
+@media (width <= 480px) {
+  .app-header {
+    gap: 0.5rem;
+  }
+
+  .header-right {
+    gap: 4px;
+  }
+
+  .add-photo-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .pending-photo {
+    flex-wrap: wrap;
+  }
+
+  .pending-photo-actions {
+    flex-direction: row;
+    align-items: center;
+    width: 100%;
+    justify-content: flex-end;
   }
 }

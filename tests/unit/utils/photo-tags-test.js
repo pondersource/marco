@@ -88,6 +88,17 @@ module('Unit | Utility | photo-tags', function () {
     );
   });
 
+  test('buildPlacePhotoTags emits geohashes for coordinates at zero', function (assert) {
+    const tags = buildPlacePhotoTags(PHOTO, { osmId: '1', lat: 0, lon: 0 });
+
+    const geohashes = tags.filter((t) => t[0] === 'g').map((t) => t[1]);
+    assert.deepEqual(
+      geohashes.map((g) => g.length),
+      [4, 6, 7, 9],
+      'zero coordinates are not treated as missing'
+    );
+  });
+
   test('dateStringToCapturedAt anchors a date at midnight UTC', function (assert) {
     assert.strictEqual(dateStringToCapturedAt('2024-06-14'), 1718323200);
     assert.strictEqual(dateStringToCapturedAt(''), null);

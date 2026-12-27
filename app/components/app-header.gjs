@@ -7,6 +7,7 @@ import Icon from '#components/icon';
 import UserMenu from '#components/user-menu';
 import SearchBox from '#components/search-box';
 import CategoryChips from '#components/category-chips';
+import AddPhotoButton from '#components/add-photo-button';
 import { and } from 'ember-truth-helpers';
 import cachedImage from '../modifiers/cached-image';
 import { getCategoryById } from '../utils/poi-categories';
@@ -116,6 +117,8 @@ export default class AppHeaderComponent extends Component {
       {{/if}}
 
       <div class="header-right">
+        <AddPhotoButton />
+
         <div class="user-menu-container">
           <button
             class="user-btn btn-press"
