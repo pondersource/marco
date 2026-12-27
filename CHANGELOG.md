@@ -14,6 +14,20 @@ release. Do not edit release notes in the forge or on Nostr.
 
 ## [Unreleased]
 
+### Added
+
+- The known-place photo upload dialog now accepts several photos at once
+  (picker or drag & drop) and publishes each one independently. Photos are
+  prepared and uploaded in the background as they are added, and a scrollable
+  thumbnail filmstrip shows each one's progress, failure and published state,
+  with keyboard navigation and the selected photo's position shown over the
+  preview. Description, category and capture date are edited per photo.
+  Publishing runs one kind 360 event at a time and auto-advances to the next
+  photo, with per-photo inline errors, targeted "Retry Upload"/"Retry
+  Publishing"/"Skip for now" recovery and a count-aware discard confirmation
+  that cleans up unpublished uploads without deleting media a published or
+  unconfirmed event still references.
+
 ## [1.44.0] - 2026-12-27
 
 ### Added

@@ -343,12 +343,15 @@ body {
 }
 
 .photo-upload-item .error-overlay {
-  background: rgb(224 108 117 / 80%);
+  inset: auto auto 8px 8px;
+  background: var(--danger-color);
+  border-radius: 50%;
   cursor: pointer;
   border: none;
   padding: 0;
   margin: 0;
-  width: 100%;
+  width: 36px;
+  height: 36px;
 }
 
 .photo-upload-item .btn-remove-photo {
@@ -1398,6 +1401,16 @@ abbr[title] {
   background: rgb(255 204 51 / 40%);
 }
 
+.btn-danger {
+  background: var(--danger-color);
+  color: white;
+  border: none;
+}
+
+.btn-danger:hover {
+  background: var(--danger-color-dark);
+}
+
 .btn-blue {
   background: var(--link-color);
   color: white;
@@ -2340,7 +2353,17 @@ button.create-place {
   cursor: not-allowed;
 }
 
+.modal-content:has(.place-photo-upload) {
+  box-sizing: border-box;
+  max-height: 94vh;
+  max-height: 94dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .place-photo-upload h2 {
+  padding-right: 2rem;
+  overflow-wrap: anywhere;
   margin-top: 0;
   font-size: 1.2rem;
 }
@@ -2421,6 +2444,262 @@ button.create-place {
 
 .photo-captured-at-clear:hover {
   text-decoration: underline;
+}
+
+/* Multi-photo upload: filmstrip, per-photo errors and discard prompt */
+
+/* Position of the multi-photo selection, shown over the preview and lined up
+   with the remove button in the opposite corner. */
+.photo-upload-item .photo-upload-position {
+  position: absolute;
+  z-index: 3;
+  top: 4px;
+  left: 8px;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  color: white;
+  font-size: 0.85rem;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 80%);
+  pointer-events: none;
+}
+
+.photo-filmstrip {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  overflow-x: auto;
+
+  /* No side padding: the first thumbnail lines up with the rest of the form.
+     The bottom room holds the selection underline, which sits below the photo. */
+  padding: 0 0 0.5rem;
+  margin-bottom: 0.75rem;
+  scrollbar-width: thin;
+}
+
+.filmstrip-thumb {
+  position: relative;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 60px;
+  height: 60px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: #1e262e;
+  cursor: pointer;
+}
+
+.filmstrip-thumb img {
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  object-fit: cover;
+  display: block;
+}
+
+/* Selection reads as a tab: a link-coloured underline below the photo, so the
+   image itself stays unobstructed and only upload status sits on top of it.
+   The bar always exists and only fades in and out, so switching photos never
+   moves anything and the old and new underlines cross-fade. */
+.filmstrip-thumb::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -5px;
+  left: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--link-color);
+  opacity: 0;
+}
+
+.filmstrip-thumb.is-selected::after {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .filmstrip-thumb::after {
+    transition: opacity 150ms ease-in-out;
+  }
+}
+
+.filmstrip-thumb:focus-visible {
+  outline: 2px solid var(--link-color);
+  outline-offset: 2px;
+}
+
+/* Published photos wash out toward white rather than fading to black, so the
+   green badge reads clearly against the tile. */
+.filmstrip-thumb.is-published {
+  cursor: not-allowed;
+  background: white;
+}
+
+.filmstrip-thumb.is-published img {
+  opacity: 0.45;
+  filter: grayscale(75%);
+}
+
+.filmstrip-badge {
+  position: absolute;
+  bottom: 2px;
+  right: 2px;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+}
+
+/* Progress is just a faint spinner — no filled circle or ring, so it does not
+   cover the photo while processing and uploading. */
+.filmstrip-busy {
+  box-shadow: none;
+  background: none;
+  filter: drop-shadow(0 0 2px rgb(0 0 0 / 55%));
+}
+
+/* Terminal state: a success-green circle with a white tick. No ring around it. */
+.filmstrip-published {
+  box-shadow: none;
+  background: var(--success-color);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .filmstrip-published {
+    animation: photo-published 180ms ease-out;
+  }
+}
+
+@keyframes photo-published {
+  from {
+    transform: scale(0.5);
+  }
+
+  to {
+    transform: scale(1);
+  }
+}
+
+.filmstrip-error {
+  background: var(--danger-color);
+}
+
+.filmstrip-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed #ccc;
+  background: transparent;
+}
+
+.filmstrip-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: #1e262e;
+}
+
+.photo-upload-validation-error {
+  color: var(--danger-color, #c00);
+  font-size: 0.9rem;
+  margin: 0 0 1rem;
+}
+
+.photo-upload-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+
+.photo-upload-status {
+  color: #898989;
+  font-size: 0.85rem;
+  margin: 0;
+  text-align: center;
+}
+
+.btn-link.photo-upload-add-more {
+  margin-top: 0.75rem;
+  font-size: 0.85rem;
+}
+
+.btn-link.photo-upload-add-more:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.photo-upload-error {
+  border: 1px solid rgb(224 108 117 / 50%);
+  border-radius: 8px;
+  background: rgb(224 108 117 / 8%);
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.photo-upload-error-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.25rem;
+  font-weight: 600;
+  color: var(--danger-color, #c00);
+}
+
+.photo-upload-error-message {
+  margin: 0 0 0.5rem;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.photo-upload-error-details {
+  font-size: 0.8rem;
+  margin-bottom: 0.75rem;
+}
+
+.photo-upload-error-details pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: rgb(0 0 0 / 5%);
+  padding: 0.5rem;
+  border-radius: 4px;
+  margin: 0.5rem 0 0;
+}
+
+.photo-upload-error-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+
+.photo-upload-discard {
+  border: 1px solid var(--divider-color);
+  border-radius: 8px;
+  padding: 1rem;
+  margin-top: 1rem;
+}
+
+.photo-upload-discard p {
+  margin: 0 0 0.75rem;
+}
+
+.photo-upload-discard-actions {
+  display: flex;
+  gap: 0.75rem;
+}
+
+/* Both choices take half the row, so neither reads as the default. */
+.photo-upload-discard-actions .btn {
+  flex: 1 1 0;
 }
 
 .visually-hidden {

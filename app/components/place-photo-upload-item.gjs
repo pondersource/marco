@@ -1,147 +1,59 @@
 import Component from '@glimmer/component';
-import { tracked } from '@glimmer/tracking';
 import { service } from '@ember/service';
 import { action } from '@ember/object';
-import { task } from 'ember-concurrency';
-import Icon from '#components/icon';
 import { on } from '@ember/modifier';
-import { fn } from '@ember/helper';
-import { isMobile } from '../utils/device';
+import Icon from '#components/icon';
 import Blurhash from './blurhash';
 
-const MAX_IMAGE_DIMENSION = 1920;
-const IMAGE_QUALITY = 0.85;
-const MAX_THUMBNAIL_DIMENSION = 350;
-const THUMBNAIL_QUALITY = 0.9;
-
+/**
+ * The large preview of the selected photo.
+ *
+ * Presentational only: the upload dialog owns processing/uploading/publishing,
+ * and this component renders the current entry's preview with its progress
+ * overlay, warning marker and remove button.
+ */
 export default class PlacePhotoUploadItem extends Component {
-  @service blossom;
-  @service imageProcessor;
   @service toast;
 
-  @tracked thumbnailUrl = '';
-  @tracked blurhash = '';
-  @tracked error = '';
-  @tracked statusText = '';
-
-  constructor() {
-    super(...arguments);
-    if (this.args.file) {
-      this.thumbnailUrl = URL.createObjectURL(this.args.file);
-      this.uploadTask.perform(this.args.file);
-    }
+  get entry() {
+    return this.args.entry;
   }
 
-  willDestroy() {
-    super.willDestroy(...arguments);
-    if (this.thumbnailUrl) {
-      URL.revokeObjectURL(this.thumbnailUrl);
-    }
+  get locked() {
+    return Boolean(this.args.locked);
   }
 
   @action
   showErrorToast() {
-    if (this.error) {
-      this.toast.show(this.error);
+    if (this.entry?.error) {
+      this.toast.show(this.entry.error.message);
     }
   }
 
-  // Swap the preview from the raw (multi-megapixel) file URL to the small
-  // processed thumbnail, so the browser can release the decoded original.
-  updateThumbnailPreview(blob) {
-    if (this.thumbnailUrl) {
-      URL.revokeObjectURL(this.thumbnailUrl);
-    }
-    this.thumbnailUrl = URL.createObjectURL(blob);
+  @action
+  remove() {
+    if (this.locked) return;
+    this.args.onRemove?.(this.entry);
   }
-
-  uploadTask = task(async (file) => {
-    this.error = '';
-    this.statusText = 'Processing';
-    try {
-      // 1. Process main image, thumbnail and blurhash in a single worker pass.
-      const { mainBlob, mainDim, thumbBlob, blurhash } =
-        await this.imageProcessor.processPhoto(file, {
-          maxDimension: MAX_IMAGE_DIMENSION,
-          quality: IMAGE_QUALITY,
-          thumbMaxDimension: MAX_THUMBNAIL_DIMENSION,
-          thumbQuality: THUMBNAIL_QUALITY,
-          computeBlurhash: true,
-        });
-
-      this.blurhash = blurhash;
-      this.updateThumbnailPreview(thumbBlob);
-
-      // 2. Upload main image
-      // 3. Upload thumbnail
-      let mainResult, thumbResult;
-      const isMobileDevice = isMobile();
-
-      const mainProgress = (status) => {
-        if (status === 'signing') this.statusText = 'Signing photo upload';
-        if (status === 'uploading') this.statusText = 'Uploading photo';
-      };
-
-      const thumbProgress = (status) => {
-        if (status === 'signing') this.statusText = 'Signing thumbnail upload';
-        if (status === 'uploading') this.statusText = 'Uploading thumbnail';
-      };
-
-      if (isMobileDevice) {
-        // Mobile: sequential uploads to preserve bandwidth and memory
-        mainResult = await this.blossom.upload(mainBlob, {
-          sequential: true,
-          onProgress: mainProgress,
-        });
-        thumbResult = await this.blossom.upload(thumbBlob, {
-          sequential: true,
-          onProgress: thumbProgress,
-        });
-      } else {
-        // Desktop: concurrent uploads
-        const mainUploadPromise = this.blossom.upload(mainBlob, {
-          onProgress: mainProgress,
-        });
-        const thumbUploadPromise = this.blossom.upload(thumbBlob, {
-          onProgress: thumbProgress,
-        });
-
-        [mainResult, thumbResult] = await Promise.all([
-          mainUploadPromise,
-          thumbUploadPromise,
-        ]);
-      }
-
-      if (this.args.onSuccess) {
-        this.args.onSuccess({
-          file,
-          url: mainResult.url,
-          fallbackUrls: mainResult.fallbackUrls,
-          thumbUrl: thumbResult.url,
-          blurhash,
-          type: 'image/jpeg',
-          dim: mainDim,
-          hash: mainResult.hash,
-          thumbHash: thumbResult.hash,
-        });
-      }
-    } catch (e) {
-      this.error = e.message;
-    }
-  });
 
   <template>
     <div
       class="photo-upload-item
-        {{if this.uploadTask.isRunning 'is-uploading'}}
-        {{if this.error 'has-error'}}"
+        {{if this.entry.isBusy 'is-uploading'}}
+        {{if this.entry.error 'has-error'}}
+        {{if this.entry.published 'is-published'}}"
     >
-      {{#if this.blurhash}}
-        <Blurhash @hash={{this.blurhash}} class="place-header-photo-blur" />
+      {{#if this.entry.blurhash}}
+        <Blurhash
+          @hash={{this.entry.blurhash}}
+          class="place-header-photo-blur"
+        />
       {{/if}}
-      <img src={{this.thumbnailUrl}} alt="thumbnail" decoding="async" />
+      {{#if this.entry.previewUrl}}
+        <img src={{this.entry.previewUrl}} alt="" decoding="async" />
+      {{/if}}
 
-      {{#if this.uploadTask.isRunning}}
+      {{#if this.entry.isBusy}}
         <div class="overlay">
           <Icon
             @name="loading-ring"
@@ -149,28 +61,35 @@ export default class PlacePhotoUploadItem extends Component {
             @color="white"
             class="spin-animation"
           />
-          {{#if this.statusText}}
-            <span class="upload-status-text">{{this.statusText}}</span>
+          {{#if this.entry.statusText}}
+            <span class="upload-status-text">{{this.entry.statusText}}</span>
           {{/if}}
         </div>
       {{/if}}
 
-      {{#if this.error}}
+      {{#if this.entry.error}}
         <button
           type="button"
           class="overlay error-overlay"
-          title={{this.error}}
+          title={{this.entry.error.message}}
+          aria-label={{this.entry.error.message}}
           {{on "click" this.showErrorToast}}
         >
           <Icon @name="alert-circle" @size={{24}} @color="white" />
         </button>
       {{/if}}
 
+      {{#if @positionLabel}}
+        <span class="photo-upload-position">{{@positionLabel}}</span>
+      {{/if}}
+
       <button
         type="button"
         class="btn-remove-photo"
+        aria-label="Remove photo"
         title="Remove photo"
-        {{on "click" (fn @onRemove @file)}}
+        disabled={{this.locked}}
+        {{on "click" this.remove}}
       >
         <Icon @name="x" @size={{16}} @color="white" />
       </button>

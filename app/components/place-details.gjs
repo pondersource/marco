@@ -55,7 +55,13 @@ export default class PlaceDetails extends Component {
   @tracked isEditing = false;
   @tracked showLists = false;
   @tracked showShareMenu = false;
+  // True only while a publish is in flight: the modal refuses to close then.
+  // Background uploads do not block closing — the uploader asks for a
+  // count-aware discard confirmation instead.
   @tracked isPhotoUploadActive = false;
+  // Close guard registered by the upload dialog so the owner can ask it whether
+  // closing is safe (i.e. whether unpublished photos would be discarded).
+  @tracked uploadCloseGuard = null;
   @tracked isConnectingNostr = false;
   @tracked isGalleryOpen = false;
   @tracked selectedGalleryPhoto = null;
@@ -170,6 +176,13 @@ export default class PlaceDetails extends Component {
     this.isPhotoUploadActive = isActive;
   }
 
+  // The upload dialog registers a guard so closing can be deferred until a
+  // discard confirmation is answered.
+  @action
+  registerPhotoUploadCloseGuard(guard) {
+    this.uploadCloseGuard = guard;
+  }
+
   // Whether a photo is waiting to be attached to a place.
   get hasPendingPhoto() {
     return this.photoContribution.hasPendingPhoto;
@@ -209,11 +222,11 @@ export default class PlaceDetails extends Component {
   }
 
   @action
-  closePhotoUploadModal(eventId) {
-    if (this.isPhotoUploadActive) return;
-    this.isPhotoUploadModalOpen = false;
+  async closePhotoUploadModal(eventId) {
     if (typeof eventId === 'string') {
-      // The pending photo was published: the contribution is complete.
+      // The pending photo(s) were published: the contribution is complete.
+      this.isPhotoUploadModalOpen = false;
+      this.uploadCloseGuard = null;
       this.photoContribution.complete();
       this.initialUploadFile = null;
       this.newlyUploadedPhotoId = eventId;
@@ -225,7 +238,20 @@ export default class PlaceDetails extends Component {
           sidebar.scrollTop = 0;
         }
       }, 50);
+      return;
     }
+
+    if (this.isPhotoUploadActive) return;
+
+    // Ask the uploader whether closing is safe; it confirms discarding any
+    // unpublished photos.
+    if (this.uploadCloseGuard) {
+      const allowed = await this.uploadCloseGuard();
+      if (!allowed) return;
+    }
+
+    this.isPhotoUploadModalOpen = false;
+    this.uploadCloseGuard = null;
   }
 
   @action
@@ -1061,6 +1087,7 @@ export default class PlaceDetails extends Component {
           @onClose={{this.closePhotoUploadModal}}
           @onUploadStateChange={{this.handleUploadStateChange}}
           @onFileRemoved={{this.handleUploadFileRemoved}}
+          @registerCloseGuard={{this.registerPhotoUploadCloseGuard}}
         />
       </Modal>
     {{/if}}
