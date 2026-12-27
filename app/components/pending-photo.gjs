@@ -63,7 +63,7 @@ export default class PendingPhoto extends Component {
           />
         {{else}}
           <div class="pending-photo-placeholder">
-            <Icon @name="camera" @size={{24}} @color="#898989" />
+            <Icon @name="feather-camera" @size={{24}} @color="#898989" />
           </div>
         {{/if}}
       </div>

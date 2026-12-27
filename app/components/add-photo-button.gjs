@@ -45,7 +45,7 @@ export default class AddPhotoButton extends Component {
         disabled={{this.photoContribution.isReadingLocation}}
         {{on "click" this.openPicker}}
       >
-        <Icon @name="camera" @size={{20}} @color="white" />
+        <Icon @name="feather-camera" @size={{20}} @color="white" />
       </button>
       <input
         type="file"

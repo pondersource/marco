@@ -1625,7 +1625,13 @@ export default class MapComponent extends Component {
       {{this.syncSheetInset this.mapUi.sheetInsetPx this.mapUi.sheetSnapSeq}}
     >
       <div class="photo-drop-overlay" aria-hidden="true">
-        <span><CameraIcon @name="camera" @size={{24}} />Drop photo to add it</span>
+        <span>
+          <CameraIcon
+            @name="feather-camera"
+            @size={{24}}
+            @color="#2a3743"
+          />Drop photo to add it
+        </span>
       </div>
     </div>
   </template>
