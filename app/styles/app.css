@@ -1401,6 +1401,16 @@ abbr[title] {
   background: rgb(255 204 51 / 40%);
 }
 
+.btn-danger {
+  background: var(--danger-color);
+  color: white;
+  border: none;
+}
+
+.btn-danger:hover {
+  background: var(--danger-color-dark);
+}
+
 .btn-blue {
   background: var(--link-color);
   color: white;
@@ -2685,7 +2695,11 @@ button.create-place {
 .photo-upload-discard-actions {
   display: flex;
   gap: 0.75rem;
-  align-items: center;
+}
+
+/* Both choices take half the row, so neither reads as the default. */
+.photo-upload-discard-actions .btn {
+  flex: 1 1 0;
 }
 
 .visually-hidden {

@@ -1252,17 +1252,17 @@ export default class PlacePhotoUpload extends Component {
           <div class="photo-upload-discard-actions">
             <button
               type="button"
+              class="btn btn-outline"
+              {{on "click" this.cancelDiscard}}
+            >
+              Keep editing
+            </button>
+            <button
+              type="button"
               class="btn btn-danger"
               {{on "click" this.confirmDiscard}}
             >
               Discard
-            </button>
-            <button
-              type="button"
-              class="btn-link"
-              {{on "click" this.cancelDiscard}}
-            >
-              Keep editing
             </button>
           </div>
         </div>

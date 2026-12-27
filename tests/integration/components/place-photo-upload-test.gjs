@@ -1081,7 +1081,7 @@ module('Integration | Component | place-photo-upload', function (hooks) {
 
     const allowed = this.guard();
     await waitFor('.photo-upload-discard');
-    await click('.photo-upload-discard-actions .btn-link');
+    await click('.photo-upload-discard-actions .btn-outline');
 
     assert.false(await allowed, 'closing is refused');
     assert.true(deleteStub.notCalled, 'nothing was cleaned up');
