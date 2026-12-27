@@ -28,6 +28,11 @@ release. Do not edit release notes in the forge or on Nostr.
   that cleans up unpublished uploads without deleting media a published or
   unconfirmed event still references.
 
+### Fixed
+
+- Selecting a search result while adding a photo now keeps the selected place
+  in view instead of moving the map back to the photo marker.
+
 ## [1.44.0] - 2026-12-27
 
 ### Added

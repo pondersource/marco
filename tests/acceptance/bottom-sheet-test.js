@@ -656,6 +656,34 @@ module('Acceptance | bottom sheet', function (hooks) {
     }
   });
 
+  test('selecting a place supersedes a deferred photo move (mobile)', async function (assert) {
+    const matchMediaStub = installMobileMatchMedia();
+    const style = document.createElement('style');
+    style.textContent = '.map-container { width: 400px; }';
+    document.head.appendChild(style);
+    const position = sinon.spy(MapComponent.prototype, 'positionSelectedPlace');
+    try {
+      await visit('/search?lat=1&lon=1');
+      const mapUi = this.owner.lookup('service:map-ui');
+      // Simulate the photo arriving before the search sheet has settled.
+      mapUi.claimSheetInset(mapUi.sheetInsetOwner, 'search');
+      this.owner.lookup('service:photo-contribution').location = {
+        lat: 52,
+        lon: 13,
+      };
+      await waitFor('.photo-marker.active');
+      await click('.place-item');
+      await waitUntil(
+        () => mapUi.sheetInsetKey === 'place' && mapUi.sheetInsetReady
+      );
+      assert.true(position.calledWith(mapUi.selectedPlace));
+    } finally {
+      position.restore();
+      style.remove();
+      matchMediaStub.restore();
+    }
+  });
+
   test('opening a place from an expanded search sheet centers it in the place sheet (mobile)', async function (assert) {
     const matchMediaStub = installMobileMatchMedia();
     // The matchMedia stub makes the app think it is a phone; narrow the map so

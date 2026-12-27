@@ -698,6 +698,8 @@ export default class MapComponent extends Component {
     }
 
     if (selected && hasCoordinates(selected.lat, selected.lon)) {
+      // A selection supersedes any photo move still waiting for the search sheet.
+      this.pendingPhotoCoords = null;
       const coords = fromLonLat([selected.lon, selected.lat]);
       this.selectedPinOverlay.setPosition(coords);
 
@@ -900,7 +902,12 @@ export default class MapComponent extends Component {
     }
   }
 
-  animateToSmartCenter(coords, zoom = null, duration = 1000) {
+  animateToSmartCenter(
+    coords,
+    zoom = null,
+    duration = 1000,
+    reserveSidebar = false
+  ) {
     if (!this.mapInstance) return;
 
     const size = this.mapInstance.getSize();
@@ -933,7 +940,7 @@ export default class MapComponent extends Component {
       targetCenter = [coords[0], coords[1] - offsetMapUnits];
     }
     // Desktop: Check if sidebar is open
-    else if (this.args.isSidebarOpen) {
+    else if (reserveSidebar || this.args.isSidebarOpen) {
       const sidebarWidthVar = getComputedStyle(document.documentElement)
         .getPropertyValue('--sidebar-width')
         .trim();
@@ -1172,7 +1179,9 @@ export default class MapComponent extends Component {
     }
 
     this.pendingPhotoCoords = null;
-    this.animateToSmartCenter(coords, 17);
+    // The results sidebar may still be opening. Reserve its space without
+    // tracking @isSidebarOpen, which would refocus the photo on route changes.
+    this.animateToSmartCenter(coords, 17, 1000, true);
   });
 
   // Keep the CSS `--sheet-inset` custom property on the map container in sync
