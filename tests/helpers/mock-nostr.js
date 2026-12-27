@@ -1,5 +1,6 @@
 import Service, { service } from '@ember/service';
 import { tracked } from '@glimmer/tracking';
+import { EMPTY } from 'rxjs';
 import { Promise } from 'rsvp';
 
 export class MockNostrAuthService extends Service {
@@ -44,6 +45,11 @@ export class MockNostrDataService extends Service {
 
   store = {
     add: () => {},
+    deletes: {
+      deleted$: EMPTY,
+      check: () => false,
+      filter: (events) => events,
+    },
     timeline: () => ({
       subscribe: () => ({
         unsubscribe: () => {},

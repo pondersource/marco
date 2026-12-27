@@ -290,7 +290,13 @@ module('Acceptance | bottom sheet', function (hooks) {
       // Open the menu at its largest detent.
       mapUi.setSheetDetent('menu', 'expanded');
       await visit('/menu');
-      await waitUntil(() => mapUi.sheetDetent === 'expanded');
+      // The `sheet-at-max` class is applied in `settleAt`, which runs on the
+      // next animation frame for an animated entrance. Wait for the class
+      // itself rather than the service property set just above, which is
+      // already true and therefore does not prove the DOM has caught up.
+      await waitUntil(() =>
+        document.querySelector('.sheet-top')?.classList.contains('sheet-at-max')
+      );
 
       const sheet = document.querySelector('.sheet-top');
       assert

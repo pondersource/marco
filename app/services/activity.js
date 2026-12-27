@@ -61,6 +61,9 @@ export default class ActivityService extends Service {
   _isLoadingMore = false;
   _cacheReadyCallback = null;
   _contactsUnsub = null;
+  // Live kind-5 deletion notifications from the event store. Lets photos that
+  // are deleted while the feed is open disappear without a reload.
+  _deletesSub = null;
   // Serializes window fetches so a late-contacts refetch can't interleave with
   // `loadMore` and corrupt the `_since` bookkeeping.
   _fetchLock = Promise.resolve();
@@ -112,6 +115,7 @@ export default class ActivityService extends Service {
       this._zapItems = [];
       this._lastSocialEvents = [];
       this._mergeItems();
+      this._subscribeToDeletions();
 
       const now = Math.floor(Date.now() / 1000);
       await this._withFetchLock(() => this._fetchWithBackoff(this._since, now));
@@ -203,6 +207,7 @@ export default class ActivityService extends Service {
     this._zapItems = [];
     this._lastSocialEvents = [];
     this._mergeItems();
+    this._subscribeToDeletions();
 
     this.isLoading = true;
     this._cacheReadyCallback = () => {
@@ -328,6 +333,7 @@ export default class ActivityService extends Service {
    */
   stop() {
     this._cleanupProfileSubs();
+    this._unsubscribeDeletions();
     this._contactsUnsub?.();
     this._contactsUnsub = null;
     this._zapItems = [];
@@ -360,9 +366,16 @@ export default class ActivityService extends Service {
   _processPhotoEvents(events) {
     if (events.length === 0) return false;
 
-    this._lastSocialEvents = [...this._lastSocialEvents, ...events];
+    // A photo may have been deleted between the fetch and this processing
+    // step (e.g. a targeted deletion lookup resolved in the meantime).
+    const alive = events.filter(
+      (e) => !this.nostrData.store.deletes?.check?.(e)
+    );
+    if (alive.length === 0) return false;
 
-    const filtered = events.filter((e) => this._matchesSourceMode(e));
+    this._lastSocialEvents = [...this._lastSocialEvents, ...alive];
+
+    const filtered = alive.filter((e) => this._matchesSourceMode(e));
     if (filtered.length === 0) return false;
 
     const newEntries = groupSocialPhotos(filtered);
@@ -720,6 +733,40 @@ export default class ActivityService extends Service {
     if (changed) {
       this.items = [...this.items];
     }
+  }
+
+  // Subscribe to the event store's kind-5 deletion stream, replacing any
+  // previous subscription so repeated loads/mode switches don't stack.
+  _subscribeToDeletions() {
+    this._unsubscribeDeletions();
+    const deleted$ = this.nostrData.store?.deletes?.deleted$;
+    if (!deleted$) return;
+    this._deletesSub = deleted$.subscribe((notification) => {
+      this._handleDeletion(notification);
+    });
+  }
+
+  _unsubscribeDeletions() {
+    if (this._deletesSub) {
+      this._deletesSub.unsubscribe();
+      this._deletesSub = null;
+    }
+  }
+
+  // Remove a deleted photo from the accumulated social events and regroup.
+  // Per NIP-09 only a same-author match is removed: the deleting event's
+  // pubkey (`pointer.author`) must equal the photo's author.
+  _handleDeletion(notification) {
+    const pointer = notification?.pointer;
+    if (!pointer || !pointer.id) return;
+
+    const before = this._lastSocialEvents.length;
+    this._lastSocialEvents = this._lastSocialEvents.filter(
+      (event) => !(event.id === pointer.id && event.pubkey === pointer.author)
+    );
+
+    if (this._lastSocialEvents.length === before) return;
+    this._updateSocialItems(this._lastSocialEvents);
   }
 
   _cleanupProfileSubs() {
