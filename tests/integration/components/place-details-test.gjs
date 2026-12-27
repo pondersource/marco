@@ -1233,8 +1233,8 @@ module('Integration | Component | place-details', function (hooks) {
 
   function registerPendingPhoto(owner, file, onCancel) {
     class MockContribution extends Service {
-      file = file;
-      hasPendingPhoto = true;
+      @tracked file = file;
+      @tracked hasPendingPhoto = true;
       hasLocation = true;
       previewUrl = 'blob:preview';
       cancel() {
@@ -1247,7 +1247,7 @@ module('Integration | Component | place-details', function (hooks) {
     return owner.lookup('service:photo-contribution');
   }
 
-  test('it attaches a pending photo only through the explicit "Use this place" action', async function (assert) {
+  test('it attaches a pending photo only through the explicit "Add photo here" action', async function (assert) {
     registerConnectedAuth(this.owner);
     const file = new File(['test'], 'photo.jpg', { type: 'image/jpeg' });
     registerPendingPhoto(this.owner, file);
@@ -1263,16 +1263,53 @@ module('Integration | Component | place-details', function (hooks) {
     await renderDetails(place);
 
     assert
-      .dom('.use-pending-photo-btn')
-      .exists('the explicit action is offered');
+      .dom('.pending-photo')
+      .exists('the pending photo panel replaces the link');
+    assert
+      .dom('.pending-photo-confirm')
+      .hasText('Add photo here', 'the explicit action is offered')
+      .hasClass('btn-primary', 'it is a primary button');
+    assert
+      .dom('.pending-photo-title')
+      .doesNotExist('no heading is rendered on the place page');
+    assert
+      .dom('.meta-info')
+      .doesNotIncludeText(
+        'Add a photo',
+        'the plain link is hidden while a photo is pending'
+      );
     assert
       .dom('.place-photo-upload')
       .doesNotExist('rendering alone never opens the uploader');
 
-    await click('.use-pending-photo-btn');
+    await click('.pending-photo-confirm');
 
     assert.dom('.place-photo-upload').exists('the upload form opens');
     assert.dom('#photo-alt-input').exists('the pending photo is selected');
+  });
+
+  test('cancelling the pending photo brings the "Add a photo" link back', async function (assert) {
+    registerConnectedAuth(this.owner);
+    registerPendingPhoto(
+      this.owner,
+      new File(['test'], 'photo.jpg', { type: 'image/jpeg' })
+    );
+
+    const place = {
+      title: 'OSM Place',
+      osmId: '123',
+      osmType: 'node',
+      lat: 1,
+      lon: 1,
+    };
+
+    await renderDetails(place);
+    assert.dom('.pending-photo').exists('the panel is shown');
+
+    await click('.pending-photo-cancel');
+
+    assert.dom('.pending-photo').doesNotExist('the preview is hidden');
+    assert.dom('button.btn-link').hasText('Add a photo', 'the link is back');
   });
 
   test('it explains that a pending photo cannot be attached to a private place', async function (assert) {
@@ -1285,7 +1322,8 @@ module('Integration | Component | place-details', function (hooks) {
     const place = { id: 'private-1', title: 'My Spot', lat: 1, lon: 1 };
     await renderDetails(place);
 
-    assert.dom('.use-pending-photo-btn').doesNotExist();
+    assert.dom('.pending-photo').doesNotExist();
+    assert.dom('.pending-photo-confirm').doesNotExist();
     assert.dom('.pending-photo-unsupported').exists();
   });
 
@@ -1307,7 +1345,7 @@ module('Integration | Component | place-details', function (hooks) {
     };
     await renderDetails(place);
 
-    await click('.use-pending-photo-btn');
+    await click('.pending-photo-confirm');
     await click('.btn-remove-photo');
 
     assert.strictEqual(cancelCalls, 1, 'the pending photo is cleared');

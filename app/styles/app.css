@@ -3669,9 +3669,29 @@ button.create-place {
   font-size: 0.8rem;
 }
 
-/* "Use this place" confirmation for a pending photo, shown in place details. */
-.use-pending-photo-btn {
-  font-weight: 600;
+/* "Add photo here" confirmation for a pending photo, shown in place details. */
+.pending-photo-row {
+  margin-top: 1.2rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--divider-color);
+}
+
+.pending-photo-row .pending-photo {
+  border-bottom: none;
+  border-radius: 6px;
+}
+
+/* Place-page variant: preview, one primary action and Cancel, vertically
+   centered with the spare width distributed evenly into the gaps. */
+.pending-photo-place {
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Drop the actions box so its buttons become siblings of the preview and
+   space out with it. The panel's own gap stays as the minimum. */
+.pending-photo-place .pending-photo-actions {
+  display: contents;
 }
 
 .search-error {

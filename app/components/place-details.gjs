@@ -15,6 +15,7 @@ import Icon from '../components/icon';
 import PlaceEditForm from './place-edit-form';
 import PlaceListsManager from './place-lists-manager';
 import PlacePhotoUpload from './place-photo-upload';
+import PendingPhoto from './pending-photo';
 import NostrConnect from './nostr-connect';
 import Modal from './modal';
 import PhotoCarousel from './photo-carousel';
@@ -175,7 +176,7 @@ export default class PlaceDetails extends Component {
   }
 
   // Explicit confirmation for the photo-first flow. Attaching a pending photo
-  // only ever happens through this action (or an equivalent explicit click), so
+  // only ever happens through this action (the panel's "Add photo here"), so
   // merely rendering these details while a photo is pending can never start an
   // upload.
   @action
@@ -1000,18 +1001,14 @@ export default class PlaceDetails extends Component {
 
       {{#if this.place.osmId}}
         <div class="meta-info">
-          <p class="content-with-icon">
-            <Icon @name="feather-camera" />
-            <span>
-              {{#if this.hasPendingPhoto}}
-                <button
-                  type="button"
-                  class="btn-link use-pending-photo-btn"
-                  {{on "click" this.usePlaceForPendingPhoto}}
-                >
-                  Use this place
-                </button>
-              {{else}}
+          {{#if this.hasPendingPhoto}}
+            <div class="pending-photo-row">
+              <PendingPhoto @onConfirm={{this.usePlaceForPendingPhoto}} />
+            </div>
+          {{else}}
+            <p class="content-with-icon">
+              <Icon @name="feather-camera" />
+              <span>
                 <button
                   type="button"
                   class="btn-link"
@@ -1019,9 +1016,9 @@ export default class PlaceDetails extends Component {
                 >
                   Add a photo
                 </button>
-              {{/if}}
-            </span>
-          </p>
+              </span>
+            </p>
+          {{/if}}
           {{#if this.hasUntrustedContent}}
             <p class="content-with-icon">
               <Icon @name="shield" />

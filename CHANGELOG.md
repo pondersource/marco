@@ -19,10 +19,10 @@ release. Do not edit release notes in the forge or on Nostr.
 - Pick a photo from the header (camera icon) or drop one directly onto the
   desktop map. Marco reads its GPS location on-device, moves the map to
   it, drops a temporary camera marker and runs a nearby search. The photo is
-  kept in a compact panel above the results until you open a place and choose
-  "Use this place", which opens the existing upload form with the photo,
-  capture date, description and suggested tags already filled in. Photos
-  without GPS keep the normal manual search flow.
+  kept in a compact panel above the results; opening a place swaps the "Add a
+  photo" link for that panel, and "Add photo here" opens the existing upload
+  form with the photo, capture date, description and suggested tags already
+  filled in. Photos without GPS keep the normal manual search flow.
 
 ### Fixed
 

@@ -23,17 +23,43 @@ module('Integration | Component | pending-photo', function (hooks) {
     return owner.lookup('service:photo-contribution');
   }
 
-  test('shows a "Choose a place" prompt pointing at the explicit action', async function (assert) {
+  test('shows a "Choose a place" prompt while searching', async function (assert) {
     registerService(this.owner);
 
     await render(<template><PendingPhoto /></template>);
 
     assert.dom('.pending-photo-title').hasText('Choose a place');
-    assert.dom('.pending-photo-hint').includesText('Use this place');
+    assert
+      .dom('.pending-photo-hint')
+      .includesText('Open a nearby place to add your photo.');
     assert
       .dom('.pending-photo-preview img')
       .hasAttribute('src', 'blob:preview');
-    assert.dom('.pending-photo-privacy').doesNotExist();
+    assert.dom('.pending-photo-confirm').doesNotExist();
+  });
+
+  test('offers a single primary action on a place page', async function (assert) {
+    registerService(this.owner);
+    let confirmed = 0;
+    this.onConfirm = () => confirmed++;
+
+    await render(
+      <template><PendingPhoto @onConfirm={{this.onConfirm}} /></template>
+    );
+
+    assert
+      .dom('.pending-photo-title')
+      .doesNotExist('no heading on the place page');
+    assert.dom('.pending-photo-body').doesNotExist('no status text');
+    assert
+      .dom('.pending-photo-confirm')
+      .hasText('Add photo here')
+      .hasClass('btn-primary');
+    assert.dom('.pending-photo-cancel').hasText('Cancel');
+
+    await click('.pending-photo-confirm');
+
+    assert.strictEqual(confirmed, 1, 'the confirm action is invoked');
   });
 
   test('shows a reading-location state', async function (assert) {
