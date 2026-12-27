@@ -100,8 +100,8 @@ export default class PhotoContributionService extends Service {
   }
 
   /**
-   * Shared by the header button and the pending panel's Replace action: select a
-   * photo, report invalid choices distinctly, and (re)run the search for it.
+   * Used by the header button and the map drop handler: select a photo, report
+   * invalid choices distinctly, and (re)run the search for it.
    *
    * @param {File|Blob} file
    * @returns {Promise<'located'|'no-location'|'invalid'|'superseded'>}

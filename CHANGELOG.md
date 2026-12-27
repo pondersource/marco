@@ -36,9 +36,8 @@ release. Do not edit release notes in the forge or on Nostr.
   instead of silently rejecting them (the `0` latitude/longitude checks used
   truthiness). The same fix covers photo search results, the selected pin, map
   bookmarks and the geo/OSM links in place details.
-- Replacing a photo from the header or the pending panel re-runs the nearby
-  search even on the same route, and a stale `selected` place can no longer
-  hijack it.
+- Picking another photo from the header re-runs the nearby search even on the
+  same route, and a stale `selected` place can no longer hijack it.
 - Removing a photo in the upload form now also clears the pending contribution
   and its initial file, so the photo cannot reappear when the form is reopened.
   Publishing clears it too.

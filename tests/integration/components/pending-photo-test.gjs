@@ -18,9 +18,6 @@ module('Integration | Component | pending-photo', function (hooks) {
       cancel() {
         this.cancelCalls++;
       }
-      choose() {
-        return Promise.resolve('located');
-      }
     }
     owner.register('service:photo-contribution', MockContributionService);
     return owner.lookup('service:photo-contribution');
