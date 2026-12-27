@@ -14,6 +14,8 @@ release. Do not edit release notes in the forge or on Nostr.
 
 ## [Unreleased]
 
+## [1.44.0] - 2026-12-27
+
 ### Added
 
 - Pick a photo from the header (camera icon) or drop one directly onto the
