@@ -1,8 +1,6 @@
 import { modifier } from 'ember-modifier';
 
-export default modifier((element, [choose, mobile, creating]) => {
-  if (mobile) return;
-
+export default modifier((element, [choose, enabled, creating]) => {
   const reset = () => element.classList.remove('photo-dragging');
 
   function dragOver(event) {
@@ -13,6 +11,7 @@ export default modifier((element, [choose, mobile, creating]) => {
     // types during the drag, so leave final validation to the photo picker.
     event.preventDefault();
     const canDrop =
+      enabled &&
       !creating &&
       !Array.from(transfer.items).some(
         (item) =>
@@ -30,9 +29,10 @@ export default modifier((element, [choose, mobile, creating]) => {
   function drop(event) {
     reset();
     if (!event.dataTransfer?.types.includes('Files')) return;
-    // Prevent the browser from navigating away, including during creation.
+    // Always prevent the browser from navigating to the dropped file, even when
+    // the drop is not accepted (creation mode, or no identity connected).
     event.preventDefault();
-    if (!creating) choose(event.dataTransfer.files);
+    if (enabled && !creating) choose(event.dataTransfer.files);
   }
 
   element.addEventListener('dragenter', dragOver);

@@ -84,6 +84,10 @@ module('Acceptance | photo-first contribution', function (hooks) {
   hooks.beforeEach(function () {
     registerStorage(this.owner);
 
+    // The header entry point only renders for a connected identity, so the
+    // tests that use it need one.
+    this.owner.lookup('service:nostrAuth').pubkey = 'a'.repeat(64);
+
     class MockPhotonService extends Service {
       async search() {
         return [];
@@ -151,6 +155,28 @@ module('Acceptance | photo-first contribution', function (hooks) {
     assert.false(
       this.owner.lookup('service:photo-contribution').hasPendingPhoto
     );
+  });
+
+  test('the map drop is disabled while no identity is connected', async function (assert) {
+    this.owner.lookup('service:viewport').isMobile = false;
+    this.owner.lookup('service:nostrAuth').pubkey = null;
+    await visit('/');
+
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(['one'], 'one.jpg', { type: 'image/jpeg' }));
+
+    mapDrag('dragover', transfer);
+    assert.dom('.photo-drop-overlay').isNotVisible('no drop hint is offered');
+
+    assert.true(
+      mapDrag('drop', transfer),
+      'the browser default is still prevented, so the file does not open'
+    );
+    assert.false(
+      this.owner.lookup('service:photo-contribution').hasPendingPhoto,
+      'no contribution is started'
+    );
+    assert.strictEqual(currentURL(), '/');
   });
 
   test('a photo with GPS starts a nearby search without putting its coordinates in the URL', async function (assert) {

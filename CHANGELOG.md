@@ -22,7 +22,8 @@ release. Do not edit release notes in the forge or on Nostr.
   kept in a compact panel above the results; opening a place swaps the "Add a
   photo" link for that panel, and "Add photo here" opens the existing upload
   form with the photo, capture date, description and suggested tags already
-  filled in. Photos without GPS keep the normal manual search flow.
+  filled in. Photos without GPS keep the normal manual search flow. Both entry
+  points only appear while a Nostr identity is connected.
 
 ### Fixed
 

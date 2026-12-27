@@ -41,9 +41,16 @@ export default class MapComponent extends Component {
   @service router;
   @service settings;
   @service nostrData;
+  @service nostrAuth;
   @service('photo-contribution') photoContribution;
   @service viewport;
   @service toast;
+
+  // Dragging a photo onto the map is a desktop-only shortcut, and (like the
+  // header button) only makes sense once an identity can publish it.
+  get canDropPhoto() {
+    return !this.viewport.isMobile && this.nostrAuth.isConnected;
+  }
 
   dropPhoto = (files) => {
     if (files.length > 1) {
@@ -1610,11 +1617,7 @@ export default class MapComponent extends Component {
     <div
       class="map-container {{if @isSidebarOpen 'sidebar-open'}}"
       {{this.setupMap}}
-      {{photoDropTarget
-        this.dropPhoto
-        this.viewport.isMobile
-        this.mapUi.isCreating
-      }}
+      {{photoDropTarget this.dropPhoto this.canDropPhoto this.mapUi.isCreating}}
       {{this.updateInteractions}}
       {{this.updateBookmarks}}
       {{this.updateSearchResults}}

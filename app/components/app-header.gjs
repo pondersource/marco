@@ -117,7 +117,9 @@ export default class AppHeaderComponent extends Component {
       {{/if}}
 
       <div class="header-right">
-        <AddPhotoButton />
+        {{#if this.nostrAuth.isConnected}}
+          <AddPhotoButton />
+        {{/if}}
 
         <div class="user-menu-container">
           <button
