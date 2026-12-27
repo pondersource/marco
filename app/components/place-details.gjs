@@ -15,6 +15,7 @@ import Icon from '../components/icon';
 import PlaceEditForm from './place-edit-form';
 import PlaceListsManager from './place-lists-manager';
 import PlacePhotoUpload from './place-photo-upload';
+import PendingPhoto from './pending-photo';
 import NostrConnect from './nostr-connect';
 import Modal from './modal';
 import PhotoCarousel from './photo-carousel';
@@ -33,6 +34,14 @@ import {
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 
+// A coordinate is usable when it is an actual number, including 0 (equator /
+// prime meridian). Accepts numeric strings the same way the rest of the app
+// coerces coordinates.
+function isCoordinate(value) {
+  if (value === null || value === undefined || value === '') return false;
+  return Number.isFinite(Number(value));
+}
+
 export default class PlaceDetails extends Component {
   @service storage;
   @service nostrAuth;
@@ -42,6 +51,7 @@ export default class PlaceDetails extends Component {
   @service router;
   @service viewport;
   @service('wikipedia-photos') wikiPhotoService;
+  @service('photo-contribution') photoContribution;
   @tracked isEditing = false;
   @tracked showLists = false;
   @tracked showShareMenu = false;
@@ -52,6 +62,9 @@ export default class PlaceDetails extends Component {
   @tracked isPhotoUploadModalOpen = false;
   @tracked isNostrConnectModalOpen = false;
   @tracked newlyUploadedPhotoId = null;
+  // A pending photo handed to the upload form by the photo-first flow. Passed
+  // as `@initialFile` so the uploader starts with it already selected.
+  @tracked initialUploadFile = null;
   // Event id of the deep-linked photo we already auto-opened the gallery for,
   // so late-arriving photos or extra renders never reopen it. A plain field
   // (not rendered) so the render-time modifier can read and write it freely.
@@ -157,6 +170,32 @@ export default class PlaceDetails extends Component {
     this.isPhotoUploadActive = isActive;
   }
 
+  // Whether a photo is waiting to be attached to a place.
+  get hasPendingPhoto() {
+    return this.photoContribution.hasPendingPhoto;
+  }
+
+  // Explicit confirmation for the photo-first flow. Attaching a pending photo
+  // only ever happens through this action (the panel's "Add photo here"), so
+  // merely rendering these details while a photo is pending can never start an
+  // upload.
+  @action
+  usePlaceForPendingPhoto() {
+    if (!this.photoContribution.hasPendingPhoto) return;
+    if (!this.place.osmId) return;
+
+    this.initialUploadFile = this.photoContribution.file;
+    this.openPhotoUploadModal();
+  }
+
+  // The uploader removed its file: drop the pending photo and the initial file
+  // so it cannot be resurrected when the modal is reopened.
+  @action
+  handleUploadFileRemoved() {
+    this.initialUploadFile = null;
+    this.photoContribution.cancel();
+  }
+
   @action
   openPhotoUploadModal(e) {
     if (e) {
@@ -174,6 +213,9 @@ export default class PlaceDetails extends Component {
     if (this.isPhotoUploadActive) return;
     this.isPhotoUploadModalOpen = false;
     if (typeof eventId === 'string') {
+      // The pending photo was published: the contribution is complete.
+      this.photoContribution.complete();
+      this.initialUploadFile = null;
       this.newlyUploadedPhotoId = eventId;
 
       // Allow DOM to update first, then scroll to the top to show the new photo in the carousel
@@ -599,7 +641,7 @@ export default class PlaceDetails extends Component {
   get geoLink() {
     const lat = this.place.lat;
     const lon = this.place.lon;
-    if (!lat || !lon) return '#';
+    if (!isCoordinate(lat) || !isCoordinate(lon)) return '#';
     const label = encodeURIComponent(this.name);
     return `geo:${lat},${lon}?q=${lat},${lon}(${label})`;
   }
@@ -607,7 +649,7 @@ export default class PlaceDetails extends Component {
   get visibleGeoLink() {
     const lat = this.place.lat;
     const lon = this.place.lon;
-    if (!lat || !lon) return '';
+    if (!isCoordinate(lat) || !isCoordinate(lon)) return '';
     return `${Number(lat).toFixed(6)}, ${Number(lon).toFixed(6)}`;
   }
 
@@ -620,7 +662,7 @@ export default class PlaceDetails extends Component {
 
     const lat = this.place.lat;
     const lon = this.place.lon;
-    if (!lat || !lon) return null;
+    if (!isCoordinate(lat) || !isCoordinate(lon)) return null;
 
     const viewLat = this.mapUi.currentCenter?.lat ?? lat;
     const viewLon = this.mapUi.currentCenter?.lon ?? lon;
@@ -959,18 +1001,24 @@ export default class PlaceDetails extends Component {
 
       {{#if this.place.osmId}}
         <div class="meta-info">
-          <p class="content-with-icon">
-            <Icon @name="feather-camera" />
-            <span>
-              <button
-                type="button"
-                class="btn-link"
-                {{on "click" this.openPhotoUploadModal}}
-              >
-                Add a photo
-              </button>
-            </span>
-          </p>
+          {{#if this.hasPendingPhoto}}
+            <div class="pending-photo-row">
+              <PendingPhoto @onConfirm={{this.usePlaceForPendingPhoto}} />
+            </div>
+          {{else}}
+            <p class="content-with-icon">
+              <Icon @name="feather-camera" />
+              <span>
+                <button
+                  type="button"
+                  class="btn-link"
+                  {{on "click" this.openPhotoUploadModal}}
+                >
+                  Add a photo
+                </button>
+              </span>
+            </p>
+          {{/if}}
           {{#if this.hasUntrustedContent}}
             <p class="content-with-icon">
               <Icon @name="shield" />
@@ -989,6 +1037,16 @@ export default class PlaceDetails extends Component {
             </p>
           {{/if}}
         </div>
+      {{else if this.hasPendingPhoto}}
+        <div class="meta-info">
+          <p class="content-with-icon">
+            <Icon @name="feather-camera" />
+            <span class="pending-photo-unsupported">
+              Photos can only be added to OpenStreetMap places, so your selected
+              photo can’t be attached to this private place.
+            </span>
+          </p>
+        </div>
       {{/if}}
     </div>
 
@@ -999,8 +1057,10 @@ export default class PlaceDetails extends Component {
       >
         <PlacePhotoUpload
           @place={{this.saveablePlace}}
+          @initialFile={{this.initialUploadFile}}
           @onClose={{this.closePhotoUploadModal}}
           @onUploadStateChange={{this.handleUploadStateChange}}
+          @onFileRemoved={{this.handleUploadFileRemoved}}
         />
       </Modal>
     {{/if}}

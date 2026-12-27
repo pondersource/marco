@@ -6,6 +6,7 @@ import { fn } from '@ember/helper';
 import or from 'ember-truth-helpers/helpers/or';
 import eq from 'ember-truth-helpers/helpers/eq';
 import PlaceDetails from './place-details';
+import PendingPhoto from './pending-photo';
 import DrawerHeader from './drawer-header';
 import Icon from './icon';
 import humanizeOsmTag from '../helpers/humanize-osm-tag';
@@ -20,6 +21,7 @@ export default class PlacesSidebar extends Component {
   @service mapUi;
   @service nostrData;
   @service viewport;
+  @service('photo-contribution') photoContribution;
 
   @action
   createNewPlace() {
@@ -49,6 +51,13 @@ export default class PlacesSidebar extends Component {
     // Going "back" clears the specific selection but keeps the sidebar open (showing list)
     if (this.args.onSelect) {
       this.args.onSelect(null);
+    }
+  }
+
+  @action
+  retrySearch() {
+    if (this.router) {
+      this.router.refresh();
     }
   }
 
@@ -163,6 +172,12 @@ export default class PlacesSidebar extends Component {
     return this.viewport.isMobile;
   }
 
+  // The pending-photo indicator belongs above the search results, not on a
+  // selected place's details.
+  get showPendingPhoto() {
+    return !this.args.selectedPlace && this.photoContribution.hasPendingPhoto;
+  }
+
   // The place-details drawer header shows the place name as its title on
   // mobile; on desktop the name stays in the body above the photo carousel.
   get placeName() {
@@ -214,6 +229,10 @@ export default class PlacesSidebar extends Component {
         />
       {{/if}}
 
+      {{#if this.showPendingPhoto}}
+        <PendingPhoto />
+      {{/if}}
+
       <div
         class="sidebar-content {{if @selectedPlace 'sidebar-content-place'}}"
         {{restoreScroll @scrollTop}}
@@ -230,6 +249,18 @@ export default class PlacesSidebar extends Component {
               <Icon @name="loading-ring" @size={{24}} @color="#898989" />
             </div>
           {{else}}
+            {{#if this.mapUi.searchFailed}}
+              <div class="search-error" role="alert">
+                <p class="empty-state">Search failed.</p>
+                <button
+                  type="button"
+                  class="btn btn-outline retry-search"
+                  {{on "click" this.retrySearch}}
+                >
+                  Retry
+                </button>
+              </div>
+            {{/if}}
             {{#if @places}}
               <ul class="places-list">
                 {{#each @places as |place|}}

@@ -1,5 +1,9 @@
 import Service from '@ember/service';
-import { descriptionFromMetadata, localDateString } from '../utils/photo-exif';
+import {
+  descriptionFromMetadata,
+  localDateString,
+  normalizeLocation,
+} from '../utils/photo-exif';
 
 // One option object so exifr can reuse its cached Options instance.
 const METADATA_PARSE_OPTIONS = {
@@ -55,6 +59,29 @@ export default class PhotoExifService extends Service {
       return { capturedAt, description };
     } catch {
       return empty;
+    }
+  }
+
+  /**
+   * Reads the GPS location embedded in an image's metadata.
+   *
+   * exifr's dedicated `gps()` helper parses only the GPS IFD, so this stays
+   * cheap and (like exifr itself) runs entirely in the browser — the file is
+   * never sent anywhere. Missing, unreadable or out-of-range coordinates all
+   * yield `null`, which callers treat as "no location".
+   *
+   * @param {File|Blob} file
+   * @returns {Promise<{lat: number, lon: number}|null>}
+   */
+  async readLocation(file) {
+    if (!file) return null;
+
+    try {
+      const { gps } = await import('exifr/dist/full.esm.mjs');
+      const location = await gps(file);
+      return normalizeLocation(location?.latitude, location?.longitude);
+    } catch {
+      return null;
     }
   }
 }

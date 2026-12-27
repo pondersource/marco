@@ -3,6 +3,7 @@ import { setupTest } from 'marco/tests/helpers';
 import {
   EXIF_DESCRIPTION_JPEG_BASE64,
   EXIF_JPEG_BASE64,
+  GPS_JPEG_BASE64,
   IPTC_JPEG_BASE64,
   PLAIN_JPEG_BASE64,
   XMP_JPEG_BASE64,
@@ -89,5 +90,41 @@ module('Unit | Service | photo-exif', function (hooks) {
       capturedAt: null,
       description: null,
     });
+  });
+
+  test('reads GPS coordinates from the photo metadata', async function (assert) {
+    const service = this.owner.lookup('service:photo-exif');
+
+    const result = await service.readLocation(base64ToBlob(GPS_JPEG_BASE64));
+
+    assert.deepEqual(result, { lat: 52.52, lon: 13.405 });
+  });
+
+  test('returns null when the photo has no GPS metadata', async function (assert) {
+    const service = this.owner.lookup('service:photo-exif');
+
+    assert.strictEqual(
+      await service.readLocation(base64ToBlob(EXIF_JPEG_BASE64)),
+      null
+    );
+    assert.strictEqual(
+      await service.readLocation(base64ToBlob(PLAIN_JPEG_BASE64)),
+      null
+    );
+  });
+
+  test('returns null for unreadable input', async function (assert) {
+    const service = this.owner.lookup('service:photo-exif');
+
+    assert.strictEqual(
+      await service.readLocation(new Blob(['not an image'])),
+      null
+    );
+  });
+
+  test('returns null without a file', async function (assert) {
+    const service = this.owner.lookup('service:photo-exif');
+
+    assert.strictEqual(await service.readLocation(null), null);
   });
 });

@@ -382,4 +382,87 @@ module('Integration | Component | place-photo-upload', function (hooks) {
     await settled();
     assert.dom('#photo-alt-input').hasValue('A quiet courtyard');
   });
+
+  test('it starts with the initial file from the photo-first flow', async function (assert) {
+    this.place = {
+      title: 'Cafe Alpha',
+      osmId: '123',
+      osmType: 'node',
+      osmTags: { amenity: 'cafe' },
+    };
+    registerPhotoExif(this.owner, '2020-06-14', 'A quiet courtyard');
+    this.initialFile = new File(['test'], 'photo.jpg', {
+      type: 'image/jpeg',
+    });
+
+    await render(
+      <template>
+        <PlacePhotoUpload
+          @place={{this.place}}
+          @initialFile={{this.initialFile}}
+        />
+      </template>
+    );
+
+    assert.dom('.dropzone').doesNotExist('the dropzone is skipped');
+    assert.dom('.photo-upload-item').exists('the upload starts automatically');
+    assert.dom('#photo-alt-input').hasValue('A quiet courtyard');
+    assert.dom('#photo-captured-at-input').hasValue('2020-06-14');
+  });
+
+  test('it does not start an upload twice with the same initial file', async function (assert) {
+    this.place = {
+      title: 'Cafe Alpha',
+      osmId: '123',
+      osmType: 'node',
+      osmTags: { amenity: 'cafe' },
+    };
+    registerPhotoExif(this.owner, null);
+    this.initialFile = new File(['test'], 'photo.jpg', {
+      type: 'image/jpeg',
+    });
+
+    await render(
+      <template>
+        <PlacePhotoUpload
+          @place={{this.place}}
+          @initialFile={{this.initialFile}}
+        />
+      </template>
+    );
+
+    assert.dom('.photo-upload-item').exists({ count: 1 });
+  });
+
+  test('it notifies the owner when the file is removed', async function (assert) {
+    this.place = {
+      title: 'Cafe Alpha',
+      osmId: '123',
+      osmType: 'node',
+      osmTags: { amenity: 'cafe' },
+    };
+    registerPhotoExif(this.owner, null);
+    this.initialFile = new File(['test'], 'photo.jpg', {
+      type: 'image/jpeg',
+    });
+    this.removed = 0;
+    this.onFileRemoved = () => {
+      this.removed++;
+    };
+
+    await render(
+      <template>
+        <PlacePhotoUpload
+          @place={{this.place}}
+          @initialFile={{this.initialFile}}
+          @onFileRemoved={{this.onFileRemoved}}
+        />
+      </template>
+    );
+
+    await click('.btn-remove-photo');
+
+    assert.strictEqual(this.removed, 1, 'the removal is reported');
+    assert.dom('#photo-alt-input').doesNotExist();
+  });
 });

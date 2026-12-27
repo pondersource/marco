@@ -16,6 +16,37 @@ export function localDateString(date) {
   return `${year}-${month}-${day}`;
 }
 
+// GPS coordinates are rounded to ~0.1 m, which is far finer than any GPS fix
+// and matches the precision Marco stores for places elsewhere. Rounding also
+// removes the small floating-point noise from exifr's degrees/minutes/seconds
+// conversion (e.g. 52.519999999999996 -> 52.52).
+export const LOCATION_PRECISION = 6;
+
+/**
+ * Normalizes raw GPS coordinates read from photo metadata into a validated
+ * `{ lat, lon }` pair, or `null` when they are missing or out of range.
+ *
+ * Zero is a legitimate coordinate (equator, prime meridian), so validation must
+ * never use truthiness. Non-finite and out-of-range values are rejected so a
+ * malformed EXIF block can never move the map somewhere absurd.
+ *
+ * @param {*} latitude
+ * @param {*} longitude
+ * @returns {{ lat: number, lon: number } | null}
+ */
+export function normalizeLocation(latitude, longitude) {
+  if (typeof latitude !== 'number' || typeof longitude !== 'number')
+    return null;
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  if (latitude < -90 || latitude > 90) return null;
+  if (longitude < -180 || longitude > 180) return null;
+
+  const factor = 10 ** LOCATION_PRECISION;
+  const round = (value) => Math.round(value * factor) / factor;
+
+  return { lat: round(latitude), lon: round(longitude) };
+}
+
 /**
  * Whether an EXIF-derived capture date should prefill the upload form.
  *

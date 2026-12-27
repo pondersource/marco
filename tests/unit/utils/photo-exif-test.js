@@ -3,11 +3,65 @@ import {
   MAX_METADATA_DESCRIPTION_LENGTH,
   descriptionFromMetadata,
   localDateString,
+  normalizeLocation,
   shouldApplyExifDate,
   shouldApplyExifDescription,
 } from 'marco/utils/photo-exif';
 
 module('Unit | Utility | photo-exif', function () {
+  test('normalizeLocation accepts valid coordinates and rounds to ~0.1 m', function (assert) {
+    assert.deepEqual(
+      normalizeLocation(52.519999999999996, 13.405000000000001),
+      {
+        lat: 52.52,
+        lon: 13.405,
+      }
+    );
+    assert.deepEqual(normalizeLocation(-33.8688, 151.2093), {
+      lat: -33.8688,
+      lon: 151.2093,
+    });
+  });
+
+  test('normalizeLocation accepts valid zero coordinates', function (assert) {
+    assert.deepEqual(normalizeLocation(0, 0), { lat: 0, lon: 0 });
+    assert.deepEqual(normalizeLocation(0, -180), { lat: 0, lon: -180 });
+    assert.deepEqual(normalizeLocation(90, 180), { lat: 90, lon: 180 });
+    assert.deepEqual(normalizeLocation(-90, -180), { lat: -90, lon: -180 });
+  });
+
+  test('normalizeLocation rejects out-of-range coordinates', function (assert) {
+    assert.strictEqual(
+      normalizeLocation(90.0001, 0),
+      null,
+      'latitude too high'
+    );
+    assert.strictEqual(
+      normalizeLocation(-90.0001, 0),
+      null,
+      'latitude too low'
+    );
+    assert.strictEqual(
+      normalizeLocation(0, 180.0001),
+      null,
+      'longitude too high'
+    );
+    assert.strictEqual(
+      normalizeLocation(0, -180.0001),
+      null,
+      'longitude too low'
+    );
+  });
+
+  test('normalizeLocation rejects missing or non-numeric coordinates', function (assert) {
+    assert.strictEqual(normalizeLocation(undefined, undefined), null);
+    assert.strictEqual(normalizeLocation(null, null), null);
+    assert.strictEqual(normalizeLocation('52.52', '13.405'), null);
+    assert.strictEqual(normalizeLocation(NaN, 0), null);
+    assert.strictEqual(normalizeLocation(0, Infinity), null);
+    assert.strictEqual(normalizeLocation(52.52, undefined), null);
+  });
+
   test('localDateString formats local calendar components', function (assert) {
     const date = new Date(2024, 5, 14, 19, 43, 0);
     assert.strictEqual(localDateString(date), '2024-06-14');

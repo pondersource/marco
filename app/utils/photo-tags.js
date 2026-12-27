@@ -1,5 +1,13 @@
 import Geohash from 'latlon-geohash';
 
+// A coordinate is usable when it is an actual number, including 0 (equator /
+// prime meridian). Accepts numeric strings like the rest of the app.
+function hasCoordinates(lat, lon) {
+  if (lat === null || lat === undefined || lat === '') return false;
+  if (lon === null || lon === undefined || lon === '') return false;
+  return Number.isFinite(Number(lat)) && Number.isFinite(Number(lon));
+}
+
 /**
  * Builds the public tags for a kind 360 (Place Photo) event.
  *
@@ -30,7 +38,7 @@ export function buildPlacePhotoTags(photo, place, options = {}) {
     result.push(['t', tag]);
   }
 
-  if (lat && lon) {
+  if (hasCoordinates(lat, lon)) {
     result.push(['g', Geohash.encode(lat, lon, 4)]);
     result.push(['g', Geohash.encode(lat, lon, 6)]);
     result.push(['g', Geohash.encode(lat, lon, 7)]);

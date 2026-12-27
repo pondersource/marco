@@ -14,6 +14,17 @@ release. Do not edit release notes in the forge or on Nostr.
 
 ## [Unreleased]
 
+### Added
+
+- Pick a photo from the header (camera icon) or drop one directly onto the
+  desktop map. Marco reads its GPS location on-device, moves the map to
+  it, drops a temporary camera marker and runs a nearby search. The photo is
+  kept in a compact panel above the results; opening a place swaps the "Add a
+  photo" link for that panel, and "Add photo here" opens the existing upload
+  form with the photo, capture date, description and suggested tags already
+  filled in. Photos without GPS keep the normal manual search flow. Both entry
+  points only appear while a Nostr identity is connected.
+
 ### Fixed
 
 - Deleted place photos no longer reappear in My Contributions, the Activity
@@ -22,6 +33,17 @@ release. Do not edit release notes in the forge or on Nostr.
   are evicted from the local event cache and filtered out of the Activity feed.
 - The mobile bottom-sheet acceptance test no longer races the sheet's
   animation-frame settle, which made the test suite fail intermittently.
+- Nearby searches now accept coordinates on the equator or prime meridian
+  instead of silently rejecting them (the `0` latitude/longitude checks used
+  truthiness). The same fix covers photo search results, the selected pin, map
+  bookmarks and the geo/OSM links in place details.
+- Picking another photo from the header re-runs the nearby search even on the
+  same route, and a stale `selected` place can no longer hijack it.
+- Removing a photo in the upload form now also clears the pending contribution
+  and its initial file, so the photo cannot reappear when the form is reopened.
+  Publishing clears it too.
+- A failed search now offers a Retry action, and a failed wider nearby lookup
+  keeps the first results instead of discarding them.
 
 ## [1.43.0] - 2026-12-26
 

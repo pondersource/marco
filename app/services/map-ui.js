@@ -19,6 +19,12 @@ export default class MapUiService extends Service {
   @tracked preventNextZoom = false;
   @tracked searchResults = [];
   @tracked currentSearch = null;
+  // The photo sequence the current search was run for (null for ordinary
+  // searches). Kept separate from `currentSearch` because that object is passed
+  // straight to the router as query params.
+  @tracked currentSearchPhotoSeq = null;
+  // True when the last search attempt failed, so the UI can offer a retry.
+  @tracked searchFailed = false;
   @tracked loadingState = null;
   @tracked isSidebarVisible = false;
   @tracked isSidebarOpening = false;
@@ -165,12 +171,15 @@ export default class MapUiService extends Service {
   clearSearchResults() {
     this.searchResults = [];
     this.currentSearch = null;
+    this.currentSearchPhotoSeq = null;
+    this.searchFailed = false;
   }
 
   startSearch() {
     this.isSearching = true;
     this.isCreating = false;
     this.preventNextZoom = false;
+    this.searchFailed = false;
   }
 
   stopSearch() {

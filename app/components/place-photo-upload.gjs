@@ -3,6 +3,8 @@ import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { service } from '@ember/service';
 import { on } from '@ember/modifier';
+import { modifier } from 'ember-modifier';
+import { scheduleTask } from 'ember-lifeline';
 import { EventFactory } from 'applesauce-core';
 import { task } from 'ember-concurrency';
 import PlacePhotoUploadItem from './place-photo-upload-item';
@@ -38,6 +40,22 @@ export default class PlacePhotoUpload extends Component {
   @tracked altText = '';
   @tracked capturedAtDate = '';
   @tracked isCapturedAtOpen = false;
+
+  // Tracks the `@initialFile` we have already loaded, so passing the same file
+  // again (e.g. a re-render) never restarts the upload.
+  lastInitialFile = null;
+
+  // The uploader is only created after a place is confirmed, so it is safe to
+  // start with the pending photo. The work is deferred to the `actions` queue
+  // because the modifier runs during render and `addFile` mutates tracked state.
+  initFromFile = modifier((element, [initialFile]) => {
+    if (!initialFile || initialFile === this.lastInitialFile) return;
+    this.lastInitialFile = initialFile;
+    scheduleTask(this, 'actions', () => {
+      if (this.isDestroying || this.isDestroyed) return;
+      this.addFile(initialFile);
+    });
+  });
 
   get place() {
     return this.args.place || {};
@@ -138,6 +156,11 @@ export default class PlacePhotoUpload extends Component {
     this.selectedTags = [];
     this.altText = '';
     this.capturedAtDate = '';
+    // Let the owner drop any pending/initial file so it cannot be resurrected
+    // when the modal is reopened.
+    if (this.args.onFileRemoved) {
+      this.args.onFileRemoved();
+    }
     if (this.args.onUploadStateChange) {
       this.args.onUploadStateChange(false);
     }
@@ -287,7 +310,7 @@ export default class PlacePhotoUpload extends Component {
 
   <template>
     {{! template-lint-disable no-nested-interactive }}
-    <div class="place-photo-upload">
+    <div class="place-photo-upload" {{this.initFromFile @initialFile}}>
       <h2>Add Photo for {{this.title}}</h2>
 
       {{#if this.error}}
