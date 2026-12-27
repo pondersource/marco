@@ -2520,7 +2520,7 @@ button.create-place {
 }
 
 /* Published photos wash out toward white rather than fading to black, so the
-   green checkmark stays the darkest thing in the tile. */
+   green badge reads clearly against the tile. */
 .filmstrip-thumb.is-published {
   cursor: not-allowed;
   background: white;
