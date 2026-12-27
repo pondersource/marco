@@ -14,6 +14,8 @@ release. Do not edit release notes in the forge or on Nostr.
 
 ## [Unreleased]
 
+## [1.45.0] - 2026-12-27
+
 ### Added
 
 - The known-place photo upload dialog now accepts several photos at once
