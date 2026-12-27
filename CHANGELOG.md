@@ -20,6 +20,8 @@ release. Do not edit release notes in the forge or on Nostr.
   feed, or briefly in a place gallery after a reload: kind 5 deletion events
   are persisted and replayed before cached photos are read, and deleted photos
   are evicted from the local event cache and filtered out of the Activity feed.
+- The mobile bottom-sheet acceptance test no longer races the sheet's
+  animation-frame settle, which made the test suite fail intermittently.
 
 ## [1.43.0] - 2026-12-26
 
