@@ -9,6 +9,9 @@ import {
 } from '@ember/test-helpers';
 import { setupApplicationTest } from 'marco/tests/helpers';
 import Service from '@ember/service';
+import MapComponent from 'marco/components/map';
+import { fromLonLat } from 'ol/proj.js';
+import sinon from 'sinon';
 
 function registerPhotoExif(owner, location) {
   class MockPhotoExifService extends Service {
@@ -80,6 +83,7 @@ function mapDrag(type, dataTransfer) {
 
 module('Acceptance | photo-first contribution', function (hooks) {
   setupApplicationTest(hooks);
+  hooks.afterEach(() => sinon.restore());
 
   hooks.beforeEach(function () {
     registerStorage(this.owner);
@@ -221,6 +225,34 @@ module('Acceptance | photo-first contribution', function (hooks) {
     assert.dom('.places-list li .place-name').hasText('Nearby Cafe');
   });
 
+  test('selecting a result keeps the photo marker without refocusing it', async function (assert) {
+    registerPhotoExif(this.owner, { lat: 52.52, lon: 13.405 });
+    const place = {
+      title: 'Cafe',
+      lat: 52.55,
+      lon: 13.45,
+      osmId: '789',
+      osmType: 'node',
+    };
+    registerOsm(this.owner, async () => [place]);
+    const center = sinon.spy(MapComponent.prototype, 'animateToSmartCenter');
+    await visit('/');
+    await selectPhoto(new File(['one'], 'one.jpg', { type: 'image/jpeg' }));
+    await waitFor('.place-item');
+    await waitUntil(() => center.called);
+    const map = center.lastCall.thisValue.mapInstance;
+    await waitUntil(() => !map.getView().getAnimating(), { timeout: 3000 });
+    center.resetHistory();
+
+    await click('.place-item');
+    assert.dom('.photo-marker.active').exists();
+    assert.deepEqual(
+      center.lastCall?.args[0],
+      fromLonLat([place.lon, place.lat]),
+      'the final camera move targets the selected place'
+    );
+  });
+
   test('a photo without GPS keeps the normal manual search flow', async function (assert) {
     registerPhotoExif(this.owner, null);
     registerOsm(this.owner, () => Promise.resolve([]));
@@ -280,6 +312,7 @@ module('Acceptance | photo-first contribution', function (hooks) {
   });
 
   test('replacing a geotagged photo refreshes nearby results at the same URL', async function (assert) {
+    const center = sinon.spy(MapComponent.prototype, 'animateToSmartCenter');
     const location = { lat: 52, lon: 13 };
     registerPhotoExif(this.owner, location);
     registerOsm(this.owner, async (lat, lon) => [
@@ -298,6 +331,7 @@ module('Acceptance | photo-first contribution', function (hooks) {
     location.lat = 53;
     await selectPhoto(new File(['two'], 'two.jpg', { type: 'image/jpeg' }));
     await waitUntil(() => result() === 'Cafe 53');
+    assert.deepEqual(center.lastCall?.args[0], fromLonLat([13, 53]));
     assert.strictEqual(currentURL(), firstURL);
     assert.dom('.places-list .place-name').exists({ count: 1 });
   });

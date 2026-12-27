@@ -27,6 +27,14 @@ release. Do not edit release notes in the forge or on Nostr.
   Publishing"/"Skip for now" recovery and a count-aware discard confirmation
   that cleans up unpublished uploads without deleting media a published or
   unconfirmed event still references.
+- Nearby search now finds named natural and place features (beaches, islands,
+  viewpoints, localities) instead of only shops, amenities and similar
+  categories.
+
+### Fixed
+
+- Selecting a search result while adding a photo now keeps the selected place
+  in view instead of moving the map back to the photo marker.
 
 ## [1.44.0] - 2026-12-27
 
@@ -53,9 +61,6 @@ release. Do not edit release notes in the forge or on Nostr.
   instead of silently rejecting them (the `0` latitude/longitude checks used
   truthiness). The same fix covers photo search results, the selected pin, map
   bookmarks and the geo/OSM links in place details.
-- Nearby search now finds named natural and place features (beaches, islands,
-  viewpoints, localities) instead of only shops, amenities and similar
-  categories.
 - Picking another photo from the header re-runs the nearby search even on the
   same route, and a stale `selected` place can no longer hijack it.
 - Removing a photo in the upload form now also clears the pending contribution
