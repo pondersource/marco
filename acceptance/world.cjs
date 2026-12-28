@@ -1,4 +1,3 @@
-/* global window */
 // Stands in for the map, search and OpenStreetMap servers, and holds the steps
 // that several tests share.
 const { expect } = require('@playwright/test');
@@ -52,8 +51,8 @@ async function fakeWorld(context) {
   });
   await context.routeWebSocket(isOutside, (socket) => socket.close());
   await context.addInitScript(() => {
-    if (window.localStorage.getItem('marco:map-view')) return;
-    window.localStorage.setItem(
+    if (localStorage.getItem('marco:map-view')) return;
+    localStorage.setItem(
       'marco:map-view',
       JSON.stringify({ center: [5.12, 52.09], zoom: 14 })
     );

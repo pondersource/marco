@@ -115,4 +115,14 @@ export default defineConfig([
       },
     },
   },
+  {
+    // The browser tests hand functions to the browser, which has localStorage.
+    files: ['acceptance/**/*.cjs'],
+    rules: {
+      'n/no-unsupported-features/node-builtins': [
+        'error',
+        { ignores: ['localStorage'] },
+      ],
+    },
+  },
 ]);
