@@ -29,3 +29,14 @@ export function revertToUnsavedPlace(place) {
     description: undefined,
   };
 }
+
+// Search results are a snapshot. Swaps the saved places in them for their
+// current version, and drops the user's own places that are gone.
+export function withCurrentPlaces(places, storage) {
+  return places
+    .map((place) => {
+      if (!place.createdAt) return place;
+      return storage.findPlaceById(place.id) || revertToUnsavedPlace(place);
+    })
+    .filter((place) => place.id || place.osmId);
+}

@@ -2257,6 +2257,56 @@ button.create-place {
   pointer-events: none;
 }
 
+/* Changes that were replaced by another device, above the toast */
+.conflict-notices {
+  position: fixed;
+  bottom: 5.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: max-content;
+  max-width: min(32rem, calc(100% - 2rem));
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.conflict-notice {
+  padding: 0.75rem 1rem;
+  border-radius: 12px;
+  background-color: rgb(51 51 51 / 95%);
+  color: white;
+  font-size: 0.9rem;
+}
+
+.conflict-notice p {
+  margin: 0;
+}
+
+.conflict-notice-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.conflict-notice button {
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: white;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.conflict-notice button:hover {
+  background: rgb(255 255 255 / 15%);
+}
+
 @keyframes fade-in-up {
   from {
     opacity: 0;

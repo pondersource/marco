@@ -5,6 +5,7 @@ import eq from 'ember-truth-helpers/helpers/eq';
 import PlacesSidebar from './places-sidebar';
 import AppMenu from './app-menu/index';
 import ListsIndexSheet from './lists-index-sheet';
+import { withCurrentPlaces } from '../utils/place-mapping';
 import { parentSheetFor } from '../utils/sheet-parent';
 
 // Renders the parent ("background") sheet behind the current route's top sheet
@@ -18,6 +19,11 @@ import { parentSheetFor } from '../utils/sheet-parent';
 export default class BackgroundSheetsComponent extends Component {
   @service mapUi;
   @service router;
+  @service storage;
+
+  get searchResults() {
+    return withCurrentPlaces(this.mapUi.searchResults, this.storage);
+  }
 
   get parentType() {
     return (
@@ -43,7 +49,7 @@ export default class BackgroundSheetsComponent extends Component {
       <div class="sheet-background-layer" inert>
         {{#if (eq this.parentType "search")}}
           <PlacesSidebar
-            @places={{this.mapUi.searchResults}}
+            @places={{this.searchResults}}
             @scrollTop={{this.mapUi.getScrollPosition "search"}}
             @background={{true}}
             @onClose={{this.noop}}

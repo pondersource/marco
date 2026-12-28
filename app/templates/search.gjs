@@ -2,10 +2,16 @@ import Component from '@glimmer/component';
 import PlacesSidebar from '#components/places-sidebar';
 import { service } from '@ember/service';
 import { action } from '@ember/object';
+import { withCurrentPlaces } from '../utils/place-mapping';
 
 export default class SearchTemplate extends Component {
   @service router;
   @service mapUi;
+  @service storage;
+
+  get searchResults() {
+    return withCurrentPlaces(this.mapUi.searchResults, this.storage);
+  }
 
   @action
   selectPlace(place) {
@@ -39,7 +45,7 @@ export default class SearchTemplate extends Component {
   <template>
     {{#if this.mapUi.isSidebarVisible}}
       <PlacesSidebar
-        @places={{this.mapUi.searchResults}}
+        @places={{this.searchResults}}
         @scrollTop={{this.mapUi.getScrollPosition "search"}}
         @onSelect={{this.selectPlace}}
         @onClose={{this.close}}

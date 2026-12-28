@@ -566,4 +566,81 @@ module('Unit | Service | storage', function (hooks) {
       'stale refresh did not overwrite newer state'
     );
   });
+
+  test('refreshPlace keeps a change made while OpenStreetMap answers', async function (assert) {
+    const service = this.owner.lookup('service:storage');
+    const place = {
+      id: '123',
+      osmId: '456',
+      osmType: 'node',
+      lat: 52.52,
+      lon: 13.405,
+      title: 'Before',
+      osmTags: { name: 'Old' },
+    };
+    service.savedPlaces = [place];
+
+    class OsmStub extends Service {
+      async fetchOsmObject() {
+        service.savedPlaces = [{ ...place, title: 'From another device' }];
+        return { ...place, osmTags: { name: 'New' } };
+      }
+    }
+    this.owner.register('service:osm', OsmStub);
+    service.updatePlace = async (updated) => updated;
+
+    const result = await service.refreshPlace(place);
+    assert.strictEqual(result.title, 'From another device');
+    assert.strictEqual(result.osmTags.name, 'New');
+  });
+
+  test('default lists are only written after a completed sync', async function (assert) {
+    const service = this.owner.lookup('service:storage');
+    const { places, state } = buildFakePlaces();
+    service.loadLists = async () => {};
+    let created = 0;
+    places.lists.initDefaults = async () => {
+      created += 1;
+      state.lists = [
+        { id: 'to-go', title: 'Want to go', placeRefs: [] },
+        { id: 'to-do', title: 'To do', placeRefs: [] },
+      ];
+    };
+    service.rs = { places };
+    service._hasSynced = false;
+
+    const ids = () => service.lists.map((list) => list.id);
+    await service.refreshLists();
+    assert.deepEqual(ids(), ['to-go', 'to-do'], 'shows them right away');
+    assert.strictEqual(created, 0, 'does not write them yet');
+
+    service._hasSynced = true;
+    await service.refreshLists();
+    assert.deepEqual(ids(), ['to-go', 'to-do']);
+    assert.strictEqual(created, 1, 'writes them when there are none');
+
+    await service.refreshLists();
+    assert.strictEqual(created, 1, 'leaves existing lists alone');
+  });
+
+  test('a conflict over data that Marco updates itself is not reported', async function (assert) {
+    const service = this.owner.lookup('service:storage');
+    const report = (oldValue, newValue, lastCommonValue) =>
+      service.reportPlaceConflict({
+        relativePath: 'u1/78/1',
+        oldValue,
+        newValue,
+        lastCommonValue,
+      });
+    const place = { id: '1', title: 'Cabin', osmTags: {} };
+    const refreshed = { ...place, osmTags: { name: 'Cabin' } };
+
+    report(refreshed, { ...place, title: 'Theirs' }, place);
+    report(refreshed, undefined, place);
+    report({ ...place, title: 'Same' }, { ...refreshed, title: 'Same' }, place);
+    assert.strictEqual(service.conflicts.length, 0);
+
+    report({ ...place, title: 'Mine' }, { ...place, title: 'Theirs' }, place);
+    assert.strictEqual(service.conflicts.length, 1);
+  });
 });

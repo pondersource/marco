@@ -13,6 +13,22 @@ import { debounceTask } from 'ember-lifeline';
 import Geohash from 'latlon-geohash';
 import { getLocalizedName } from '../utils/osm';
 
+// Shown while the storage has no lists. They are only written once we know that
+// it has none, or when the user puts a place on one of them.
+const PLACEHOLDER_LISTS = [
+  { id: 'to-go', title: 'Want to go', color: '#2e9e4f' },
+  { id: 'to-do', title: 'To do', color: '#2a7fff' },
+].map((list) => ({ ...list, placeRefs: [], isPlaceholder: true }));
+
+// The parts of a place that only the user changes. Everything else comes from
+// OpenStreetMap or is filled in by the app.
+function hasSameUserFields(a, b) {
+  return (
+    (a?.title || '') === (b?.title || '') &&
+    (a?.description || '') === (b?.description || '')
+  );
+}
+
 export default class StorageService extends Service {
   @service osm;
   @service toast;
@@ -28,7 +44,12 @@ export default class StorageService extends Service {
   @tracked connected = false;
   @tracked userAddress = null;
   @tracked isWidgetOpen = false;
+  // Changes of the user that lost from a version on the storage.
+  @tracked conflicts = [];
   isNewConnection = true;
+  // Whether a sync has completed since connecting. Until then, lists that we
+  // can't find may still exist on the storage.
+  _hasSynced = false;
 
   // Place writes that are currently in flight, keyed by a stable identity.
   // Two operations on the same still-unsaved place share one write so we never
@@ -94,6 +115,7 @@ export default class StorageService extends Service {
       this.connected = true;
       this.userAddress = this.rs.remote.userAddress;
       this.initialSyncDone = false;
+      this._hasSynced = false;
 
       if (this.isNewConnection) {
         this.toast.show('Remote storage connected', 3000);
@@ -115,24 +137,29 @@ export default class StorageService extends Service {
       this.savedPlaces = [];
       this.loadedPrefixes = [];
       this.lists = [];
+      this.conflicts = [];
       this.initialSyncDone = false;
+      this._hasSynced = false;
       this.isNewConnection = true;
     });
 
-    this.rs.on('sync-done', () => {
+    this.rs.on('sync-done', (result) => {
       // console.debug('[rs] sync done:', result);
-      if (!this.initialSyncDone) {
-        this.initialSyncDone = true;
-        this.loadLists();
-      }
+      const isFirst = !this.initialSyncDone;
+      const isFirstCompleted = !this._hasSynced && result?.completed === true;
+      this.initialSyncDone = true;
+      this._hasSynced ||= isFirstCompleted;
+      if (isFirst || isFirstCompleted) this.loadLists();
     });
 
     this.rs.places.onChange((event) => {
       // console.debug(event);
       if (event.relativePath.startsWith('_lists/')) {
+        if (event.origin === 'conflict') this.reportListConflict(event);
         this.loadLists();
       } else {
         this.handlePlaceChange(event);
+        if (event.origin === 'conflict') this.reportPlaceConflict(event);
         debounceTask(this, 'reloadCurrentView', 200);
       }
     });
@@ -173,10 +200,14 @@ export default class StorageService extends Service {
     if (!newValue) {
       // Deletion
       this.savedPlaces = this.savedPlaces.filter((p) => p.id !== id);
+      this.placesInView = this.placesInView.filter((p) => p.id !== id);
     } else {
       // Add or Update
       // Ensure the object has the ID (it should)
       const place = { ...newValue, id };
+      place._listIds = this.lists
+        .filter((list) => list.placeRefs?.some((ref) => ref.id === id))
+        .map((list) => list.id);
 
       // Update existing or add new
       const index = this.savedPlaces.findIndex((p) => p.id === id);
@@ -189,6 +220,116 @@ export default class StorageService extends Service {
         // Add
         this.savedPlaces = [...this.savedPlaces, place];
       }
+
+      // Places outside the current view are not reloaded, so replace it here.
+      if (this.placesInView.some((p) => p.id === id)) {
+        this.placesInView = this.placesInView.map((p) =>
+          p.id === id ? place : p
+        );
+      }
+    }
+  }
+
+  // Another device changed the same place, and the storage has that version.
+  // Tells the user, unless only data that Marco updates by itself was lost.
+  reportPlaceConflict({ relativePath, oldValue, newValue, lastCommonValue }) {
+    const id = relativePath.split('/').pop();
+
+    if (!oldValue) {
+      if (!newValue) return;
+      this.addConflict({
+        id,
+        message: `“${newValue.title}” was changed on another device after you removed it here. That version is shown now.`,
+        action: 'Remove it again',
+        restore: () => this.removePlace({ ...newValue, id }),
+      });
+      return;
+    }
+
+    if (lastCommonValue && hasSameUserFields(oldValue, lastCommonValue)) return;
+
+    if (!newValue) {
+      this.addConflict({
+        id,
+        message: `“${oldValue.title}” was removed on another device.`,
+        restore: () => this.storePlace({ ...oldValue, id }),
+      });
+    } else if (!hasSameUserFields(oldValue, newValue)) {
+      const { title, description } = oldValue;
+      this.addConflict({
+        id,
+        message: `“${title}” was also changed on another device. That version is shown now.`,
+        // Keeps newer map data, and works if the place is gone by now.
+        restore: () =>
+          this.storePlace({
+            ...(this.savedPlaces.find((p) => p.id === id) || oldValue),
+            title,
+            description,
+          }),
+      });
+    }
+  }
+
+  // The same for a list. The user's version is the current list with the places
+  // that the user added and removed, so nothing from the other device is lost.
+  reportListConflict({ relativePath, oldValue, newValue, lastCommonValue }) {
+    if (!oldValue) return;
+
+    const id = relativePath.split('/').pop();
+    const has = (list, ref) => !!list?.placeRefs?.some((r) => r.id === ref.id);
+    const stillSaved = (ref) => this.savedPlaces.some((p) => p.id === ref.id);
+
+    const mine = (oldValue.placeRefs || []).filter(stillSaved);
+    const added = mine.filter(
+      (ref) => !has(lastCommonValue, ref) && !has(newValue, ref)
+    );
+    const removed = (lastCommonValue?.placeRefs || [])
+      .filter(stillSaved)
+      .filter((ref) => !has(oldValue, ref) && has(newValue, ref));
+    if (!added.length && !removed.length) return;
+
+    this.addConflict({
+      id: `list:${id}`,
+      message: `The list “${oldValue.title}” was also changed on another device. That version is shown now.`,
+      restore: async () => {
+        await this._runExclusive(async () => {
+          const { lists } = this.places;
+          if (!newValue) {
+            await lists.create(id, oldValue.title, oldValue.color);
+          }
+          for (const ref of newValue ? added : mine) {
+            await lists.addPlace(id, ref.id, ref.geohash);
+          }
+          for (const ref of removed) await lists.removePlace(id, ref.id);
+        });
+        await this.syncListsAfterWrite();
+      },
+    });
+  }
+
+  addConflict(conflict) {
+    this.conflicts = [
+      ...this.conflicts.filter((c) => c.id !== conflict.id),
+      { action: 'Use my version', ...conflict },
+    ];
+  }
+
+  @action
+  dismissConflict({ id }) {
+    if (this.conflicts.some((c) => c.id === id)) {
+      this.conflicts = this.conflicts.filter((c) => c.id !== id);
+    }
+  }
+
+  @action
+  async restoreMyVersion(conflict) {
+    try {
+      await conflict.restore();
+      this.dismissConflict(conflict);
+      this.notifyChange();
+    } catch (e) {
+      console.error('Failed to restore the version of this device:', e);
+      this.toast.show("Couldn't bring back your version. Please try again.");
     }
   }
 
@@ -232,10 +373,22 @@ export default class StorageService extends Service {
 
     const token = ++this._listsLoadToken;
 
-    // Ensure defaults exist first
-    await this.places.lists.initDefaults();
+    let lists = await this.loadStoredLists();
 
-    const lists = await this.places.lists.getAll();
+    if (
+      this._hasSynced &&
+      this.rs.remote?.online !== false &&
+      PLACEHOLDER_LISTS.some(({ id }) => !lists.some((l) => l.id === id))
+    ) {
+      try {
+        // Asks the storage for each list and only creates the missing ones.
+        await this._runExclusive(() => this.places.lists.initDefaults());
+        lists = await this.loadStoredLists();
+      } catch (e) {
+        console.error('Failed to create the default lists:', e);
+        this._hasSynced = false; // Try again after the next sync.
+      }
+    }
 
     // A newer refresh started while we were loading: never let an older
     // response overwrite fresher state.
@@ -243,9 +396,16 @@ export default class StorageService extends Service {
       return this.lists;
     }
 
-    this.lists = (lists || []).map((list) => this.decorateList(list));
+    this.lists = (lists.length ? lists : PLACEHOLDER_LISTS).map((list) =>
+      this.decorateList(list)
+    );
     this.refreshPlaceListAssociations();
     return this.lists;
+  }
+
+  async loadStoredLists() {
+    const lists = await this.places.lists.getAll();
+    return (lists || []).filter((list) => list?.id);
   }
 
   // Hardcoded icons for the default lists (in-memory only).
@@ -334,9 +494,16 @@ export default class StorageService extends Service {
     }
 
     try {
-      await this._runExclusive(() =>
-        this.places.lists.addPlace(listId, savedPlace.id, savedPlace.geohash)
-      );
+      await this._runExclusive(async () => {
+        if (this.lists.find((l) => l.id === listId)?.isPlaceholder) {
+          await this.places.lists.initDefaults();
+        }
+        await this.places.lists.addPlace(
+          listId,
+          savedPlace.id,
+          savedPlace.geohash
+        );
+      });
     } catch (e) {
       const error = new Error(
         e?.message || 'Failed to add the place to the list'
@@ -565,6 +732,11 @@ export default class StorageService extends Service {
 
   async updatePlace(placeData) {
     const savedPlace = await this.places.store(placeData);
+    const previous = this.findPlaceById(savedPlace.id);
+    // A newer edit of the user settles the conflict.
+    if (previous && !hasSameUserFields(previous, savedPlace)) {
+      this.dismissConflict(savedPlace);
+    }
 
     // Optimistic Update: Global List
     const index = this.savedPlaces.findIndex((p) => p.id === savedPlace.id);
@@ -588,6 +760,7 @@ export default class StorageService extends Service {
     // The module also strips the place from every list, so this whole operation
     // must not interleave with a list mutation.
     await this._runExclusive(() => this.places.remove(place.id, place.geohash));
+    this.dismissConflict(place);
 
     // Update both lists
     this.savedPlaces = this.savedPlaces.filter((p) => p.id !== place.id);
@@ -603,6 +776,8 @@ export default class StorageService extends Service {
       return null;
     }
 
+    const wasSaved = this.savedPlaces.some((p) => p.id === place.id);
+
     try {
       console.debug(`Checking for updates for ${place.title} (${place.osmId})`);
       const freshData = await this.osm.fetchOsmObject(
@@ -614,6 +789,13 @@ export default class StorageService extends Service {
       if (!freshData) {
         console.warn('Could not fetch fresh data for', place.osmId);
         return null;
+      }
+
+      // The place may have changed while we waited, here or on another device.
+      // Never write the version from before that back.
+      if (wasSaved) {
+        place = this.savedPlaces.find((p) => p.id === place.id);
+        if (!place) return null;
       }
 
       // Check for changes
