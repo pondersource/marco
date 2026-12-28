@@ -30,14 +30,22 @@ const esmParserOptions = {
 };
 
 export default defineConfig([
-  globalIgnores(['dist/', 'coverage/', 'release/', 'tools/release/', '!**/.*']),
+  globalIgnores([
+    'dist/',
+    'coverage/',
+    'release/',
+    'tools/release/',
+    'acceptance/build/',
+    'acceptance/rs-stub/',
+    '!**/.*',
+  ]),
   js.configs.recommended,
   eslintConfigPrettier,
   ember.configs.base,
   ember.configs.gjs,
   ...WarpDrive,
   {
-    files: ['atomic/**/*.js'],
+    files: ['atomic/**/*.js', 'acceptance/**/*.cjs'],
     rules: { 'warp-drive/no-legacy-request-patterns': 'off' },
   },
   /**
@@ -105,6 +113,18 @@ export default defineConfig([
       globals: {
         ...globals.node,
       },
+    },
+  },
+  {
+    // The browser tests hand functions to the browser, which has localStorage.
+    files: ['acceptance/**/*.cjs'],
+    rules: {
+      'n/no-unsupported-features/node-builtins': [
+        'error',
+        { ignores: ['localStorage'] },
+      ],
+      // Installed separately, from acceptance/package.json.
+      'n/no-missing-require': ['error', { allowModules: ['@playwright/test'] }],
     },
   },
 ]);

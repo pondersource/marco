@@ -1,0 +1,2 @@
+# This makes the browser tests a project of their own, with their own lockfile.
+packages: []
