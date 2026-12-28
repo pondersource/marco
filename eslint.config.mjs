@@ -123,6 +123,8 @@ export default defineConfig([
         'error',
         { ignores: ['localStorage'] },
       ],
+      // Installed separately, from acceptance/package.json.
+      'n/no-missing-require': ['error', { allowModules: ['@playwright/test'] }],
     },
   },
 ]);
