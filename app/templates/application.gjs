@@ -3,6 +3,7 @@ import { pageTitle } from 'ember-page-title';
 import Map from '#components/map';
 import AppHeader from '#components/app-header';
 import Toast from '#components/toast';
+import ConflictNotices from '#components/conflict-notices';
 import BackgroundSheets from '#components/background-sheets';
 import { service } from '@ember/service';
 import { action } from '@ember/object';
@@ -141,6 +142,7 @@ export default class ApplicationComponent extends Component {
       />
 
       <Toast />
+      <ConflictNotices />
 
       {{! Rendered before the outlet so the top sheet paints above it. }}
       <BackgroundSheets @isMobile={{this.viewport.isMobile}} />

@@ -5,6 +5,8 @@ const {
   fakeWorld,
   search,
   createPlace,
+  openEditor,
+  editPlace,
   closePanel,
   openList,
   openStorageWidget,
@@ -157,6 +159,174 @@ test('changes from elsewhere show up at once', async ({ page, storage }) => {
   await expect(page.locator('.place-item')).toHaveCount(1);
   await storage.remove(cabinPath);
   await expect(page.locator('.place-item')).toHaveCount(0);
+});
+
+test.describe('a place changed on two devices', () => {
+  const theirs = { ...cabin, title: 'Theirs', description: 'Their notes' };
+  const notice = (page) => page.locator('.conflict-notice');
+  const useMyVersion = (page) =>
+    notice(page).getByRole('button', { name: 'Use my version' });
+
+  test.beforeEach(async ({ page, storage }) => {
+    await storage.write(cabinPath, cabin);
+    await page.goto('/');
+    await openList(page, 'Saved');
+    await placeItem(page, 'Cabin').click();
+    await expect(page.getByText('Bring firewood')).toBeVisible();
+    storage.offline = true;
+  });
+
+  const goOnline = async (storage) => {
+    storage.offline = false;
+    await storage.notify();
+  };
+
+  test('shows the other version, and can bring back this one', async ({
+    page,
+    storage,
+  }) => {
+    await editPlace(page, 'Mine');
+    await storage.write(cabinPath, theirs);
+    await goOnline(storage);
+
+    await expect(page.getByRole('heading', { name: 'Theirs' })).toBeVisible();
+    await expect(page.getByText('Their notes')).toBeVisible();
+    await expect(notice(page)).toContainText(
+      '“Mine” was also changed on another device. That version is shown now.'
+    );
+    expect(storage.json(cabinPath)).toEqual(theirs);
+
+    await useMyVersion(page).click();
+    await expect(notice(page)).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Mine' })).toBeVisible();
+    await expect
+      .poll(() => storage.json(cabinPath))
+      .toMatchObject({ title: 'Mine', description: 'Bring firewood' });
+    expect(placePaths(storage)).toEqual([cabinPath]);
+  });
+
+  test('an open form takes the other version, except what is being typed', async ({
+    page,
+    storage,
+  }) => {
+    await editPlace(page, 'Mine');
+    await openEditor(page);
+    await page.getByLabel('Title').fill('Being typed');
+    await storage.write(cabinPath, theirs);
+    await goOnline(storage);
+
+    await expect(notice(page)).toBeVisible();
+    const notes = page.getByLabel('Notes', { exact: true });
+    await expect(notes).toHaveValue('Their notes');
+    await expect(page.getByLabel('Title')).toHaveValue('Being typed');
+    await page
+      .locator('form')
+      .getByRole('button', { name: 'Save', exact: true })
+      .click();
+    await expect
+      .poll(() => storage.json(cabinPath))
+      .toMatchObject({ title: 'Being typed', description: 'Their notes' });
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+  test('removed elsewhere, it is gone until it is brought back', async ({
+    page,
+    storage,
+  }) => {
+    await editPlace(page, 'Mine');
+    await storage.remove(cabinPath);
+    await goOnline(storage);
+
+    await expect(notice(page)).toContainText(
+      '“Mine” was removed on another device.'
+    );
+    await expect(page.getByRole('heading', { name: 'Mine' })).toHaveCount(0);
+    await useMyVersion(page).click();
+    await expect(page.getByRole('heading', { name: 'Mine' })).toBeVisible();
+    await expect.poll(() => storage.json(cabinPath)?.title).toBe('Mine');
+  });
+
+  test('removed here, it comes back with the change', async ({
+    page,
+    storage,
+  }) => {
+    await page.getByRole('button', { name: 'Saved', exact: true }).click();
+    await page.getByRole('checkbox', { name: 'Saved places' }).click();
+    await openList(page, 'Saved');
+    await expect(page.getByText('No results found.')).toBeVisible();
+    await storage.write(cabinPath, theirs);
+    await goOnline(storage);
+
+    await expect(placeItem(page, 'Theirs')).toBeVisible();
+    await expect(notice(page)).toContainText('after you removed it here');
+    await notice(page).getByRole('button', { name: 'Remove it again' }).click();
+    await expect(placeItem(page, 'Theirs')).toHaveCount(0);
+    await expect.poll(() => placePaths(storage)).toEqual([]);
+  });
+
+  test('a list keeps the places that both devices added', async ({
+    page,
+    storage,
+  }) => {
+    const path = '/places/_lists/to-go';
+    const other = { id: '01JOTHER', geohash: 'u178kbx4j7' };
+    const toGo = page.getByRole('checkbox', { name: 'Want to go' });
+    await page.getByRole('button', { name: 'Saved', exact: true }).click();
+    await toGo.check();
+    await storage.write(path, { ...storage.json(path), placeRefs: [other] });
+    await goOnline(storage);
+
+    await expect(notice(page)).toContainText(
+      'The list “Want to go” was also changed on another device.'
+    );
+    await expect(toGo).not.toBeChecked();
+    await useMyVersion(page).click();
+    await page.getByRole('button', { name: 'Saved', exact: true }).click();
+    await expect(toGo).toBeChecked();
+    await expect
+      .poll(() => storage.json(path).placeRefs)
+      .toEqual([other, { id: cabin.id, geohash: cabin.geohash }]);
+  });
+});
+
+test('the default lists never replace the ones on the storage', async ({
+  page,
+  storage,
+  newDevice,
+}) => {
+  const path = '/places/_lists/to-go';
+  const list = {
+    id: 'to-go',
+    title: 'My wishes',
+    color: '#123456',
+    placeRefs: [{ id: cabin.id, geohash: cabin.geohash }],
+    createdAt: cabin.createdAt,
+  };
+  await storage.write(cabinPath, cabin);
+  await storage.write(path, list);
+  storage.offline = true;
+  await page.goto('/');
+  await openList(page, 'Want to go');
+  await expect(page.getByText('No results found.')).toBeVisible();
+  // Nothing is written as long as the app doesn't know which lists there are.
+  const pending = await page.evaluate(() =>
+    Object.keys(localStorage).filter((key) => key.includes('_lists'))
+  );
+  expect(pending).toEqual([]);
+
+  storage.offline = false;
+  await storage.notify();
+  await expect(placeItem(page, 'Cabin')).toBeVisible();
+  await expect
+    .poll(() => storage.paths('/places/_lists/'))
+    .toEqual(['/places/_lists/to-do', path]);
+  expect(storage.json(path)).toEqual(list);
+
+  const other = await newDevice();
+  await other.goto('/');
+  await openList(other, 'My wishes');
+  await expect(placeItem(other, 'Cabin')).toBeVisible();
+  await expect(other.locator('.conflict-notice')).toHaveCount(0);
 });
 
 test('a place saved without a network reaches the storage later', async ({

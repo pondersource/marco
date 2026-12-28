@@ -4,6 +4,7 @@ const { connect, signUp } = require('./rs-stub/real.cjs');
 const {
   fakeWorld,
   createPlace,
+  editPlace,
   openList,
   openStorageWidget,
 } = require('./world.cjs');
@@ -63,9 +64,7 @@ test('a place reaches the storage and is there on a fresh browser', async ({
   await expect(fresh.getByText('In the shade')).toBeVisible();
 });
 
-// Before connecting, the app makes its own two lists on each device. On a second
-// device rs.js keeps them as a conflict to review, and the app has no way to do that.
-test.fixme('a list is there on a fresh browser', async ({ newDevice }) => {
+test('a list is there on a fresh browser', async ({ newDevice }) => {
   const page = await newDevice();
   await untilSaved(page, isPlace, () => createPlace(page, 'Picnic spot'));
   await page.getByRole('button', { name: 'Saved', exact: true }).click();
@@ -78,4 +77,39 @@ test.fixme('a list is there on a fresh browser', async ({ newDevice }) => {
   await expect(
     fresh.locator('.place-item', { hasText: 'Picnic spot' })
   ).toBeVisible(synced);
+});
+
+// The second browser and the retry of the first one each take a sync interval.
+test('an offline edit gives way to one from another device', async ({
+  newDevice,
+}) => {
+  const page = await newDevice();
+  await untilSaved(page, isPlace, () => createPlace(page, 'Picnic spot'));
+  const other = await newDevice();
+  await openList(other, 'Saved');
+  const place = (page, title) =>
+    page.locator('.place-item', { hasText: title });
+  await expect(place(other, 'Picnic spot')).toBeVisible(synced);
+  await place(other, 'Picnic spot').click();
+
+  await page.context().setOffline(true);
+  await editPlace(page, 'Mine');
+  await untilSaved(other, isPlace, () => editPlace(other, 'Theirs'));
+  await page.context().setOffline(false);
+
+  await expect(page.getByRole('heading', { name: 'Theirs' })).toBeVisible({
+    timeout: 60_000,
+  });
+  const notice = page.locator('.conflict-notice');
+  await expect(notice).toContainText(
+    '“Mine” was also changed on another device.'
+  );
+  await untilSaved(page, isPlace, () =>
+    notice.getByRole('button', { name: 'Use my version' }).click()
+  );
+  await expect(notice).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Mine' })).toBeVisible();
+  await expect(other.getByRole('heading', { name: 'Mine' })).toBeVisible(
+    synced
+  );
 });

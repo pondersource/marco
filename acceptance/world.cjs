@@ -74,6 +74,23 @@ async function createPlace(page, title, description = '') {
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
 }
 
+/** Opens the form for the saved place that is shown. */
+async function openEditor(page) {
+  await page.getByRole('button', { name: 'Saved', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit saved place' }).click();
+}
+
+/** Gives the saved place that is shown another title. */
+async function editPlace(page, title) {
+  await openEditor(page);
+  await page.getByLabel('Title').fill(title);
+  await page
+    .locator('form')
+    .getByRole('button', { name: 'Save', exact: true })
+    .click();
+  await expect(page.getByRole('heading', { name: title })).toBeVisible();
+}
+
 /** Closes the panel with a place or a list, which covers the menu button. */
 async function closePanel(page) {
   await page.locator('.sidebar .close-btn').click();
@@ -100,6 +117,8 @@ module.exports = {
   fakeWorld,
   search,
   createPlace,
+  openEditor,
+  editPlace,
   closePanel,
   openList,
   openStorageWidget,

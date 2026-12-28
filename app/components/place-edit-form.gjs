@@ -4,13 +4,23 @@ import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 
 export default class PlaceEditForm extends Component {
-  @tracked title = '';
-  @tracked description = '';
+  // What the user typed. A field that wasn't touched follows the saved place,
+  // so saving never puts back an older value.
+  @tracked typedTitle = null;
+  @tracked typedDescription = null;
+  originalPlace = this.args.place;
 
-  constructor() {
-    super(...arguments);
-    this.title = this.args.place?.title || '';
-    this.description = this.args.place?.description || '';
+  // A place that was removed on another device lost its title and notes.
+  get place() {
+    return this.args.place?.createdAt ? this.args.place : this.originalPlace;
+  }
+
+  get title() {
+    return this.typedTitle ?? this.place?.title ?? '';
+  }
+
+  get description() {
+    return this.typedDescription ?? this.place?.description ?? '';
   }
 
   get shouldAutofocus() {
@@ -33,12 +43,12 @@ export default class PlaceEditForm extends Component {
 
   @action
   updateTitle(e) {
-    this.title = e.target.value;
+    this.typedTitle = e.target.value;
   }
 
   @action
   updateDescription(e) {
-    this.description = e.target.value;
+    this.typedDescription = e.target.value;
   }
 
   <template>
