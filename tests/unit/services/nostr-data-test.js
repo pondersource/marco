@@ -1367,6 +1367,10 @@ module('Unit | Service | nostr-data | my contributions', function (hooks) {
       'photo in contributions'
     );
     assert.strictEqual(service.myContributionEvents[0].id, photoId);
+    const subscription = service._contributionsSub;
+    await service.loadContributions(makePubkey(62));
+    assert.strictEqual(service._contributionsSub, subscription);
+    assert.strictEqual(service.myContributionEvents[0].id, photoId);
   });
 
   test('requests own contributions from network with correct filter', async function (assert) {

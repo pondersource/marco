@@ -3,6 +3,10 @@ import { visit, currentURL, click, waitFor } from '@ember/test-helpers';
 import { setupApplicationTest } from 'marco/tests/helpers';
 import Service from '@ember/service';
 import { tracked } from '@glimmer/tracking';
+import { npubEncode } from 'applesauce-core/helpers/pointers';
+import { ProfileModel } from 'applesauce-core/models/profile';
+import { BehaviorSubject, NEVER } from 'rxjs';
+import sinon from 'sinon';
 
 class MockActivityService extends Service {
   @tracked items = [
@@ -44,7 +48,7 @@ class MockNostrAuthService extends Service {
   @tracked pubkey = 'test-pubkey';
 
   get isConnected() {
-    return true;
+    return Boolean(this.pubkey);
   }
 }
 
@@ -81,7 +85,7 @@ class MockOsmService extends Service {
   }
 
   getCachedOsmObject() {
-    return Promise.resolve(null);
+    return Promise.resolve({ title: 'Test Place' });
   }
 }
 
@@ -148,5 +152,91 @@ module('Acceptance | activity', function (hooks) {
       { name: 'activity' },
       'returnToRoute is set to activity'
     );
+  });
+
+  module('profiles', function (hooks) {
+    const pubkey = 'b'.repeat(64);
+    const npub = npubEncode(pubkey);
+
+    hooks.beforeEach(function () {
+      const data = this.owner.lookup('service:nostr-data');
+      this.metadata = new BehaviorSubject({
+        display_name: 'Alice Smith',
+        name: 'alice',
+        picture: 'https://x.com/avatar.jpg',
+      });
+      data.store.model = sinon.stub().returns(NEVER);
+      data.store.model.withArgs(ProfileModel, pubkey).returns(this.metadata);
+      this.events = new BehaviorSubject([]);
+      data.store.timeline = () => this.events;
+      data.trustChanges$ = NEVER;
+      data.partitionByTrust = (trusted) => ({ trusted, untrusted: [] });
+      this.load = sinon.stub().resolves();
+      data.loadContributions = this.load;
+    });
+
+    test('zap avatar opens profile, place and back to Activity', async function (assert) {
+      await visit('/activity');
+      await click('.profile-link');
+      assert.strictEqual(currentURL(), `/u/${npub}`);
+      assert.true(this.load.calledWith(pubkey));
+      assert.dom('.sidebar-header h2').hasText('Alice Smith');
+      assert
+        .dom('.sidebar-header .sender-avatar')
+        .hasAttribute('src', 'https://x.com/avatar.jpg');
+      this.events.next([
+        {
+          id: 'photo-1',
+          pubkey,
+          kind: 360,
+          created_at: 2000,
+          tags: [
+            ['i', 'osm:node:123'],
+            ['imeta', 'url https://x.com/photo.jpg', 'dim 800x600'],
+          ],
+        },
+      ]);
+      await waitFor('.contribution-item');
+      await click('.contribution-item');
+      assert.ok(currentURL().includes('/place/osm:node:123'));
+      assert.false(this.metadata.observed);
+      await click('.back-btn');
+      assert.strictEqual(currentURL(), `/u/${npub}`);
+      await click('.back-btn');
+      assert.strictEqual(currentURL(), '/activity');
+    });
+
+    test('photo placeholder links to the sender in Explore', async function (assert) {
+      this.owner.lookup('service:viewport').isMobile = true;
+      const activity = this.owner.lookup('service:activity');
+      activity.sourceMode = 'explore';
+      activity.items = [
+        { ...activity.items[0], type: 'photo', senderAvatar: null },
+      ];
+      await visit('/activity');
+      await click('.profile-link .sender-avatar-placeholder');
+      assert.strictEqual(currentURL(), `/u/${npub}`);
+      await click('.sheet-top .close-btn');
+      assert.strictEqual(currentURL(), '/activity');
+      assert.strictEqual(activity.sourceMode, 'explore');
+    });
+
+    test('direct link works disconnected with missing metadata', async function (assert) {
+      this.owner.lookup('service:nostr-auth').pubkey = null;
+      this.metadata.next(null);
+      await visit(`/u/${npub}`);
+      assert.dom('.sidebar-header h2').hasText(`${npub.slice(0, 12)}…`);
+      assert.dom('.sidebar-header .sender-avatar-placeholder').exists();
+      assert.dom('.empty-state').hasText('No contributions yet.');
+      assert.dom('.back-btn').doesNotExist();
+      await click('.sidebar-header .close-btn');
+      assert.strictEqual(currentURL(), '/');
+    });
+
+    test('invalid profile link returns to the map', async function (assert) {
+      await visit('/u/npub1invalid');
+      assert.strictEqual(currentURL(), '/');
+      assert.false(this.load.called);
+    });
   });
 });

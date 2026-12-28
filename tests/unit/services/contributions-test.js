@@ -1,6 +1,7 @@
 import { module, test } from 'qunit';
 import { setupTest } from 'marco/tests/helpers';
 import Service from '@ember/service';
+import { Subject } from 'rxjs';
 
 function makePhotoEvent({
   id,
@@ -28,6 +29,8 @@ class MockStorageService extends Service {
 }
 
 class MockNostrDataService extends Service {
+  trustChanges$ = new Subject();
+  trusted = false;
   store = {
     timeline() {
       return {
@@ -38,7 +41,16 @@ class MockNostrDataService extends Service {
     },
   };
 
-  async loadMyContributions() {}
+  async loadContributions() {}
+
+  partitionByTrust(events) {
+    return {
+      trusted: events.filter((event) => this.trusted || event.id !== 'hidden'),
+      untrusted: events.filter(
+        (event) => !this.trusted && event.id === 'hidden'
+      ),
+    };
+  }
 }
 
 class MockOsmService extends Service {
@@ -58,6 +70,26 @@ module('Unit | Service | contributions', function (hooks) {
     this.owner.register('service:storage', MockStorageService);
     this.owner.register('service:nostrData', MockNostrDataService);
     this.owner.register('service:osm', MockOsmService);
+  });
+
+  test('switching authors clears old items and stops listening to the previous author', async function (assert) {
+    const service = this.owner.lookup('service:contributions');
+    const first = new Subject();
+    const second = new Subject();
+    service.nostrData.store.timeline = ([filter]) =>
+      filter.authors[0] === 'pubkey-1' ? first : second;
+    await service.load('pubkey-1');
+    first.next([makePhotoEvent({ id: 'hidden', created_at: 1000 })]);
+    assert.strictEqual(service.items.length, 0);
+    service.nostrData.trusted = true;
+    service.nostrData.trustChanges$.next('hidden');
+    assert.strictEqual(service.items.length, 1);
+    await service.load('pubkey-2');
+    assert.false(first.observed);
+    assert.strictEqual(service.items.length, 0);
+    assert.true(second.observed);
+    service.stop();
+    assert.false(second.observed);
   });
 
   test('_updateItems groups events into entries and resolves bookmark names', function (assert) {

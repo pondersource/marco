@@ -3627,7 +3627,26 @@ button.create-place {
   align-items: center;
 }
 
-.activity-item {
+.sender-avatar,
+.sender-avatar-placeholder {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #f0f0f0;
+}
+
+.sender-avatar-placeholder {
+  background: #e0e0e0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.activity-row {
+  position: relative;
+  box-sizing: border-box;
   width: 100%;
   text-align: left;
   border: none;
@@ -3646,28 +3665,29 @@ button.create-place {
     background: var(--hover-bg);
   }
 
-  & .sender-avatar {
-    flex-shrink: 0;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    object-fit: cover;
-    background: #f0f0f0;
+  /* Stretch the place button over the row, leaving the profile link above it. */
+  & .activity-item::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
   }
 
-  & .sender-avatar-placeholder {
-    flex-shrink: 0;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: #e0e0e0;
+  & .profile-link {
+    position: relative;
+    z-index: 2;
     display: flex;
-    align-items: center;
-    justify-content: center;
-    color: #999;
+    border-radius: 50%;
   }
 
   & .header {
+    background: none;
+    padding: 0;
+    border: none;
+    font: inherit;
+    text-align: left;
+    color: inherit;
+    cursor: pointer;
     display: flex;
     align-items: baseline;
     justify-content: space-between;

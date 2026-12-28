@@ -27,6 +27,7 @@ export default class ApplicationComponent extends Component {
         name === 'menu' ||
         name === 'contributions' ||
         name === 'activity' ||
+        name === 'profile' ||
         name.startsWith('lists'))
     );
   }
@@ -56,6 +57,7 @@ export default class ApplicationComponent extends Component {
       name === 'menu' ||
       name === 'contributions' ||
       name === 'activity' ||
+      name === 'profile' ||
       name.startsWith('lists');
     if (!isSheetRoute) return;
 
@@ -79,6 +81,7 @@ export default class ApplicationComponent extends Component {
       name === 'menu' ||
       name === 'contributions' ||
       name === 'activity' ||
+      name === 'profile' ||
       name.startsWith('lists')
     ) {
       this.router.transitionTo('index');

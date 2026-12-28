@@ -43,6 +43,10 @@ export function parentSheetFor(routeName, mapUi) {
 // rendered as background sheets, so the session still survives the pop.
 // Returns a transition descriptor: { name, model? } or { name, queryParams }.
 export function parentTransitionFor(routeName, mapUi) {
+  if (routeName === 'profile' && mapUi.profileFromActivity) {
+    return { name: 'activity' };
+  }
+
   if (routeName === 'place') {
     if (mapUi.returnToSearch && mapUi.currentSearch) {
       return { name: 'search', queryParams: mapUi.currentSearch };
