@@ -4,11 +4,23 @@
 # compiled output
 /dist/
 /release/
+/acceptance/build/
+/acceptance/test-results/
 
 # misc
 /coverage/
 !.*
 .*/
 /pnpm-lock.yaml
+/acceptance/pnpm-lock.yaml
+
+# an exact copy, see its README
+/acceptance/rs-stub/
 ember-cli-update.json
 *.html
+
+# local scratch notes
+/gitno/
+
+# the shared release toolkit (a pinned submodule of its own repository)
+/tools/release/

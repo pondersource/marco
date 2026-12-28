@@ -79,7 +79,7 @@ module('Acceptance | collections navigation', function (hooks) {
 
     // 2. Open the App Menu overlay
     await click('.menu-btn-integrated');
-    assert.dom('.sidebar.app-menu-pane').exists('App menu sidebar is open');
+    assert.dom('.sheet-top.app-menu-pane').exists('App menu sidebar is open');
     assert
       .dom('.app-menu')
       .includesText('Saved Places', 'Menu contains Saved Places link');
@@ -88,7 +88,7 @@ module('Acceptance | collections navigation', function (hooks) {
     await click(document.querySelectorAll('.app-menu button')[0]); // Click "Saved Places"
     assert.strictEqual(currentURL(), '/lists', 'Transitions to /lists index');
     assert
-      .dom('.sidebar-header-text-centered')
+      .dom('.sheet-top .sidebar-header-text-centered')
       .includesText(
         'Saved Places',
         'Header is centered and titled Saved Places'
@@ -120,7 +120,7 @@ module('Acceptance | collections navigation', function (hooks) {
       .hasText('Mountain Trail', 'Saved Places includes all saved places');
 
     // 5. Go back to the Saved Places index
-    await click('.sidebar-header .back-btn');
+    await click('.sheet-top .sidebar-header .back-btn');
     assert.strictEqual(currentURL(), '/lists', 'Goes back to /lists index');
 
     // 6. Transition to a specific real list (Want to go)
@@ -141,15 +141,15 @@ module('Acceptance | collections navigation', function (hooks) {
       .hasText('Saved place', 'Place type displays Saved place correctly');
 
     // 8. Click back button in collection list header
-    await click('.sidebar-header .back-btn');
+    await click('.sheet-top .sidebar-header .back-btn');
     assert.strictEqual(currentURL(), '/lists', 'Goes back to /lists index');
 
     // 9. Click back button in collections index header
-    await click('.sidebar-header .back-btn');
+    await click('.sheet-top .sidebar-header .back-btn');
     assert.strictEqual(currentURL(), '/menu', 'Goes back to main menu route');
 
     // 10. Close sidebar
-    await click('.sidebar-header .close-btn');
+    await click('.sheet-top .sidebar-header .close-btn');
     assert.strictEqual(currentURL(), '/', 'Sidebar closed and returned home');
   });
 
@@ -325,7 +325,9 @@ module('Acceptance | collections navigation', function (hooks) {
     await visit('/lists/to-go');
     await waitFor('.places-list');
 
-    const sidebarContent = document.querySelector('.sidebar-content');
+    const sidebarContent = document.querySelector(
+      '.sheet-top .sidebar-content'
+    );
     sidebarContent.scrollTop = 300;
     assert.strictEqual(sidebarContent.scrollTop, 300, 'List is scrolled');
 
@@ -334,7 +336,7 @@ module('Acceptance | collections navigation', function (hooks) {
     // then return via the back button.
     const visibleItem = document.querySelectorAll('.place-item')[5];
     await click(visibleItem);
-    await waitFor('.sidebar-content');
+    await waitFor('.sheet-top .sidebar-content');
     await click('.back-btn');
     await waitFor('.places-list');
 
@@ -342,7 +344,7 @@ module('Acceptance | collections navigation', function (hooks) {
     await new Promise((resolve) => requestAnimationFrame(resolve));
     await new Promise((resolve) => requestAnimationFrame(resolve));
 
-    const restored = document.querySelector('.sidebar-content');
+    const restored = document.querySelector('.sheet-top .sidebar-content');
     assert.strictEqual(
       restored.scrollTop,
       300,

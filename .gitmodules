@@ -1,0 +1,3 @@
+[submodule "tools/release"]
+	path = tools/release
+	url = https://gitea.kosmos.org/raucao/release-tools

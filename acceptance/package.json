@@ -1,0 +1,14 @@
+{
+  "name": "marco-acceptance",
+  "private": true,
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "armadietto": "0.6.6"
+  },
+  "engines": {
+    "node": ">= 22.22.0"
+  }
+}

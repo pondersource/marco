@@ -4,7 +4,7 @@
 
 ## Abstract
 
-This NIP defines a standardized event format for decentralized place reviews using Nostr. Reviews are tied to real-world locations (e.g. OpenStreetMap POIs) via tags, and include structured, multi-aspect ratings, a binary recommendation signal, and optional contextual metadata.
+This NIP defines a standardized event format for decentralized place reviews using Nostr. Reviews are tied to real-world locations (e.g., OpenStreetMap POIs) via tags, and include structured, multi-aspect ratings, a binary recommendation signal, and optional contextual metadata.
 
 The design prioritizes:
 
@@ -23,28 +23,33 @@ Additional tags MAY be included by clients but are not defined by this specifica
 
 This NIP reuses and builds upon existing Nostr tag conventions:
 
-- `i` tag: see NIP-73 (External Content Identifiers)
-- `g` tag: geohash-based geotagging (community conventions)
+- `i` tag: see [NIP-73](73.md) (External Content IDs), whose `osm:<type>:<id>` scheme this NIP uses.
+- `g` tag: first defined in [NIP-52](52.md) (calendar events) and reused by [NIP-99](99.md) (classified listings) and [NIP-CC](CC.md) (geocaching).
 
 Where conflicts arise, this NIP specifies the behavior for review events.
 
 ### Required
 
+#### `d` — Review Identifier
+
+Kind 30360 is an addressable event and MUST include a `d` tag. The `d` value MUST equal the `i` tag value, so the addressable coordinate is `30360:<pubkey>:<i>`. This gives exactly one review per (author, place): republishing replaces the author's previous review.
+
 #### `i` — Entity Identifier
 
-Identifies the reviewed place using an external identifier. OpenStreetMap data is the default:
+Identifies the reviewed place using an external content identifier (see [NIP-73](73.md)), whose `osm:<type>:<id>` scheme this NIP uses. OpenStreetMap data is the default:
 
-```
+```json
 ["i", "osm:<type>:<id>"]
 ```
 
 Requirements:
 
-- For OSM POIs, `<type>` MUST be one of: `node`, `way`, `relation`
+- For OSM POIs, `<type>` MUST be one of: `node`, `way`, `relation`. OSM element ids are unique only within a type (`node 123` ≠ `way 123`), which is why `<type>` is required.
+- An event has exactly one `i` tag.
 
 Examples:
 
-```
+```json
 ["i", "osm:node:123456"]
 ["i", "osm:way:987654"]
 ```
@@ -53,39 +58,47 @@ Examples:
 
 #### `g` — Geohash
 
-Geohash tags are used for spatial indexing and discovery.
+The `g` tag was first defined in [NIP-52](52.md) (calendar events) and has since been reused by [NIP-99](99.md) (classified listings) and [NIP-CC](CC.md) (geocaching). This NIP reuses `g` for spatial indexing of reviews.
 
-##### Requirements
-
-- Clients MUST include at least one high-precision geohash (length ≥ 9)
-
-##### Recommendations
-
-Clients SHOULD include geohashes at the following resolutions:
+Events MUST include at least one high-precision geohash (length ≥ 9). Clients SHOULD include geohashes at multiple resolutions:
 
 - length 4 — coarse (city-scale discovery)
 - length 6 — medium (default query level, ~1 km)
 - length 7 — fine (neighborhood, ~150 m)
+- length 9 — high precision (~5 m, the required minimum)
 
 Example:
 
+```json
+[
+  ["g", "thrr"],
+  ["g", "thrrn5"],
+  ["g", "thrrn5k"],
+  ["g", "thrrn5kxy"]
+]
 ```
-["g", "thrr"]
-["g", "thrrn5"]
-["g", "thrrn5k"]
-["g", "thrrn5kxyz"]
+
+## Querying
+
+Single-item tags are filterable per [NIP-01](01.md).
+
+**All reviews for a place.** Filter by kind 30360 and `#i` with the full identifier:
+
+```json
+{ "kinds": [30360], "#i": ["osm:node:123456"] }
 ```
 
-##### Querying
+This does not require geohash tags.
 
-Geospatial queries are performed using the `g` tag.
+**Spatial discovery.** Filter by kind 30360 and `#g`:
 
-- Clients SHOULD query using a single geohash precision level per request
-- Clients MAY include multiple geohash values in a filter to cover a bounding box
-- Clients SHOULD limit the number of geohash values per query (e.g. ≤ 30)
-- Clients MAY reduce precision or split queries when necessary
+```json
+{ "kinds": [30360], "#g": ["thrrn4", "thrrn5", "thrrn6", "thrrn7"] }
+```
 
-Note: Other queries (e.g. fetching reviews for a specific place) are performed using the `i` tag and are outside the scope of geospatial querying.
+Clients SHOULD query a single geohash precision level per request, MAY include multiple geohash values to cover a bounding box, SHOULD limit values per query (e.g., ≤ 30), and MAY reduce precision or split queries when necessary.
+
+Relays MAY not index arbitrary tags; clients SHOULD NOT assume all relays serve `#i`/`#g` queries for this kind.
 
 ## Content (JSON)
 
@@ -183,13 +196,14 @@ The event `content` MUST be valid JSON matching the following schema.
 
 #### Tags
 
-```
+```json
 [
+  ["d", "osm:node:123456"],
   ["i", "osm:node:123456"],
   ["g", "thrr"],
   ["g", "thrrn5"],
   ["g", "thrrn5k"],
-  ["g", "thrrn5kxyz"]
+  ["g", "thrrn5kxy"]
 ]
 ```
 
@@ -223,6 +237,10 @@ The event `content` MUST be valid JSON matching the following schema.
   }
 }
 ```
+
+## Updates and Deletion
+
+Kind 30360 is addressable, so republishing replaces the author's previous review in full; there are no partial updates. To delete a review, publish a [NIP-09](09.md) deletion request (kind 5) with an `a` tag referencing the review's address (`30360:<pubkey>:<i>`).
 
 ## Semantics
 
@@ -270,7 +288,7 @@ Optional metadata about the visit.
 This specification defines a content payload only.
 
 - In Nostr: place identity is conveyed via tags
-- In other protocols (e.g. ActivityPub, AT Protocol): identity MUST be mapped to the equivalent field (e.g. `object`)
+- In other protocols (e.g., ActivityPub, AT Protocol): identity MUST be mapped to the equivalent field (e.g., `object`)
 
 Content payloads SHOULD NOT include place identifiers.
 
@@ -278,7 +296,11 @@ Content payloads SHOULD NOT include place identifiers.
 
 ### Kind 30360
 
-Pairs with kind 360 (Place Photos). Easy to remember as a 360-degree review of all aspects of a place.
+Pairs with kind 360 (Place Photos and Videos). Easy to remember as a 360-degree review of all aspects of a place.
+
+### Spatial Indexing and the `geo:` Identifier
+
+`g` is used for spatial indexing; the `geo:` identifier form of NIP-73 is not used in `i`, which identifies the entity (`osm:<type>:<id>`), not a location.
 
 ### No Place Field in Content
 
@@ -286,7 +308,7 @@ Avoids duplication and inconsistency with tags.
 
 ### Multi-Aspect Ratings
 
-Separates concerns (e.g. quality vs service), improving signal quality.
+Separates concerns (e.g., quality vs service), improving signal quality.
 
 ### Recommendation vs Score
 

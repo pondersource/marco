@@ -2,20 +2,15 @@ import { on } from '@ember/modifier';
 import { fn } from '@ember/helper';
 import { htmlSafe } from '@ember/template';
 import Icon from '#components/icon';
+import DrawerHeader from '#components/drawer-header';
 import iconRounded from '../../icons/icon-rounded.svg?raw';
 
 <template>
-  <div class="sidebar-header">
-    <h2>
-      <span class="app-logo-icon">
-        {{htmlSafe iconRounded}}
-      </span>
-      Marco
-    </h2>
-    <button type="button" class="close-btn" {{on "click" @onClose}}>
-      <Icon @name="x" @size={{20}} @color="#333" />
-    </button>
-  </div>
+  <DrawerHeader
+    @logo={{htmlSafe iconRounded}}
+    @title="Marco"
+    @onClose={{@onClose}}
+  />
 
   <div class="sidebar-content">
     <ul class="app-menu">

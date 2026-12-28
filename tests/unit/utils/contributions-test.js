@@ -1,16 +1,20 @@
 import { module, test } from 'qunit';
-import { groupPhotoContributions } from 'marco/utils/contributions';
+import {
+  getContributionStats,
+  groupPhotoContributions,
+} from 'marco/utils/contributions';
 
 function makePhotoEvent({
   id,
   created_at,
+  pubkey = 'pubkey-1',
   placeIdentifier = 'osm:node:123',
   url = 'https://example.com/photo.jpg',
   tags = [],
 }) {
   return {
     id,
-    pubkey: 'pubkey-1',
+    pubkey,
     kind: 360,
     created_at,
     tags: [
@@ -21,10 +25,10 @@ function makePhotoEvent({
   };
 }
 
-function makeDeletionEvent({ id, targetId }) {
+function makeDeletionEvent({ id, targetId, pubkey = 'pubkey-1' }) {
   return {
     id,
-    pubkey: 'pubkey-1',
+    pubkey,
     kind: 5,
     created_at: 999,
     tags: [['e', targetId]],
@@ -32,6 +36,33 @@ function makeDeletionEvent({ id, targetId }) {
 }
 
 module('Unit | Utility | contributions', function () {
+  test('stats count places once across visits and include all surviving photos', function (assert) {
+    const entries = groupPhotoContributions([
+      makePhotoEvent({ id: 'a', created_at: 100 }),
+      makePhotoEvent({ id: 'b', created_at: 101 }),
+      makePhotoEvent({ id: 'c', created_at: 20000 }),
+      makePhotoEvent({
+        id: 'd',
+        created_at: 300,
+        placeIdentifier: 'osm:way:123',
+      }),
+      makePhotoEvent({
+        id: 'e',
+        created_at: 400,
+        placeIdentifier: 'osm:node:456',
+      }),
+      makeDeletionEvent({ id: 'delete', targetId: 'e' }),
+    ]);
+    assert.deepEqual(getContributionStats(entries), {
+      placeCount: 2,
+      photoCount: 4,
+    });
+    assert.deepEqual(getContributionStats([]), {
+      placeCount: 0,
+      photoCount: 0,
+    });
+  });
+
   test('groupPhotoContributions returns empty for no events', function (assert) {
     assert.deepEqual(groupPhotoContributions([]), []);
     assert.deepEqual(groupPhotoContributions(null), []);
@@ -230,6 +261,48 @@ module('Unit | Utility | contributions', function () {
     const entries = groupPhotoContributions(events);
     assert.strictEqual(entries.length, 1);
     assert.strictEqual(entries[0].photos[0].url, 'https://x.com/2.jpg');
+  });
+
+  test('groupPhotoContributions ignores cross-author kind 5 deletions (NIP-09)', function (assert) {
+    const events = [
+      makePhotoEvent({
+        id: 'e1',
+        created_at: 1000,
+        pubkey: 'author-a',
+        url: 'https://x.com/1.jpg',
+      }),
+      makePhotoEvent({
+        id: 'e2',
+        created_at: 2000,
+        pubkey: 'author-a',
+        url: 'https://x.com/2.jpg',
+      }),
+      // Attacker (author-b) tries to delete author-a's photo.
+      makeDeletionEvent({
+        id: 'd1',
+        targetId: 'e1',
+        pubkey: 'author-b',
+      }),
+    ];
+
+    const entries = groupPhotoContributions(events);
+    assert.strictEqual(entries.length, 1, 'one entry remains');
+    assert.strictEqual(
+      entries[0].photos.length,
+      2,
+      'both photos survive a forged deletion'
+    );
+  });
+
+  test('groupPhotoContributions ignores deletions of unknown events', function (assert) {
+    const events = [
+      makePhotoEvent({ id: 'e1', created_at: 1000 }),
+      makeDeletionEvent({ id: 'd1', targetId: 'never-seen' }),
+    ];
+
+    const entries = groupPhotoContributions(events);
+    assert.strictEqual(entries.length, 1, 'entry is kept');
+    assert.strictEqual(entries[0].photos[0].eventId, 'e1');
   });
 
   test('groupPhotoContributions skips events without an i tag', function (assert) {

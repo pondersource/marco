@@ -3,7 +3,7 @@ import { tracked } from '@glimmer/tracking';
 import { groupPhotoContributions } from '../utils/contributions';
 
 /**
- * Orchestrates loading the user's own Nostr contributions, grouping them into
+ * Orchestrates loading a user's Nostr contributions, grouping them into
  * timeline entries, and resolving place names from bookmarks or the OSM API.
  *
  * The flow is:
@@ -22,7 +22,6 @@ import { groupPhotoContributions } from '../utils/contributions';
  */
 export default class ContributionsService extends Service {
   @service nostrData;
-  @service nostrAuth;
   @service placeNameResolver;
 
   @tracked items = [];
@@ -35,22 +34,34 @@ export default class ContributionsService extends Service {
    * @param {string} pubkey The user's Nostr pubkey
    */
   async load(pubkey) {
-    if (!pubkey) {
-      this.items = [];
-      return;
-    }
+    if (this._sub) this.stop();
+    if (!pubkey) return;
 
-    // Subscribe to the user's own kind 360 events. Each update triggers a re-group
-    // and place-name resolution. This mirrors the `loadPhotosForPlace` pattern.
-    this._sub = this.nostrData.store
+    let timeline = [];
+    let hidden = new Set();
+    const refresh = () => {
+      const { trusted, untrusted } = this.nostrData.partitionByTrust(timeline);
+      hidden = new Set(untrusted.map((event) => event.id));
+      this._updateItems(trusted);
+    };
+    const sub = this.nostrData.store
       .timeline([{ kinds: [360, 5], authors: [pubkey] }])
       .subscribe((events) => {
-        this._updateItems(events);
+        timeline = events;
+        refresh();
       });
+    sub.add(
+      this.nostrData.trustChanges$.subscribe((id) => {
+        if (!id || hidden.has(id)) refresh();
+      })
+    );
+    this._sub = sub;
 
     // Also kick off the network fetch via nostrData. This populates the store and
     // causes the subscription above to fire with fresh events.
-    await this.nostrData.loadMyContributions(pubkey);
+    const request = await this.nostrData.loadContributions(pubkey);
+    // RxJS also disposes the request if we left while reading the cache.
+    sub.add(request);
   }
 
   /**
@@ -90,7 +101,7 @@ export default class ContributionsService extends Service {
     // 3. Async-resolve remaining entries from the IndexedDB name cache and OSM
     //    cache, then fall through to the network batch for the rest.
     void this.placeNameResolver.resolveInBackground(entries).then(() => {
-      this.items = [...this.items];
+      if (this.items === entries) this.items = [...entries];
     });
   }
 }

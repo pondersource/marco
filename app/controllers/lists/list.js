@@ -123,7 +123,9 @@ export default class ListsListController extends Controller {
   @action
   selectPlace(place) {
     if (place) {
-      const sidebarContent = document.querySelector('.sidebar-content');
+      const sidebarContent = document.querySelector(
+        '.sheet-top .sidebar-content'
+      );
       if (sidebarContent) {
         this.mapUi.saveScrollPosition(
           `list-${this.listId}`,

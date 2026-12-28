@@ -18,20 +18,20 @@ importers:
         specifier: ^15.25.0
         version: 15.25.0
       applesauce-common:
-        specifier: ^6.2.0
-        version: 6.2.0(supports-color@10.2.2)(typescript@5.9.3)
+        specifier: ^7.1.1
+        version: 7.1.3(nostr-wasm@0.1.0)(typescript@5.9.3)
       applesauce-core:
-        specifier: ^6.2.0
-        version: 6.2.0(supports-color@10.2.2)(typescript@5.9.3)
+        specifier: ^7.1.3
+        version: 7.3.0(nostr-wasm@0.1.0)(typescript@5.9.3)
       applesauce-loaders:
-        specifier: ^6.2.0
-        version: 6.2.0(supports-color@10.2.2)(typescript@5.9.3)
+        specifier: ^7.2.0
+        version: 7.4.2(nostr-wasm@0.1.0)(typescript@5.9.3)
       applesauce-relay:
-        specifier: ^6.2.1
-        version: 6.2.1(supports-color@10.2.2)(typescript@5.9.3)
+        specifier: ^7.1.1
+        version: 7.3.1(nostr-wasm@0.1.0)(typescript@5.9.3)
       applesauce-signers:
-        specifier: ^6.2.3
-        version: 6.2.3(@capacitor/core@7.6.2)(supports-color@10.2.2)(typescript@5.9.3)
+        specifier: ^7.1.0
+        version: 7.4.0(@capacitor/core@9.2.1)(nostr-wasm@0.1.0)(typescript@5.9.3)
       blurhash:
         specifier: ^2.0.5
         version: 2.0.5
@@ -41,6 +41,9 @@ importers:
       ember-lifeline:
         specifier: ^7.1.0
         version: 7.1.0(@ember/test-helpers@5.8.0(@babel/core@8.1.0))
+      exifr:
+        specifier: ^7.1.3
+        version: 7.1.3
       localforage:
         specifier: ^1.10.0
         version: 1.10.0
@@ -130,8 +133,8 @@ importers:
         specifier: ^2.4.0
         version: 2.4.0(@babel/core@8.1.0)
       ember-cli:
-        specifier: ^7.3.0
-        version: 7.3.0(@babel/core@8.1.0)(@types/node@26.6.6)(debug@4.4.3(supports-color@10.2.2))(ejs@3.1.10)(handlebars@4.7.10)(supports-color@10.2.2)(underscore@1.13.8)
+        specifier: ~7.4.0
+        version: 7.4.0(@babel/core@8.1.0)(@types/node@26.6.6)(debug@4.4.3(supports-color@10.2.2))(ejs@3.1.10)(handlebars@4.7.10)(supports-color@10.2.2)(underscore@1.13.8)
       ember-cli-deprecation-workflow:
         specifier: ^4.0.1
         version: 4.0.1(@babel/core@8.1.0)
@@ -148,8 +151,8 @@ importers:
         specifier: ^13.2.0
         version: 13.2.0
       ember-source:
-        specifier: ~7.2.1
-        version: 7.2.1(@glimmer/component@2.2.1)(supports-color@10.2.2)
+        specifier: ~7.4.0
+        version: 7.4.2(@glimmer/component@2.2.1)(supports-color@10.2.2)
       ember-template-lint:
         specifier: ^7.9.4
         version: 7.9.4
@@ -860,8 +863,8 @@ packages:
   '@cacheable/utils@2.5.0':
     resolution: {integrity: sha512-buipgOVDkkPXNR5+xBpDw7Zk2n1EvU7qBJCNUcL7rhQ//kfpOXPAvQ511Os0vpLYJ1pZnvudNytkQt2hst3wqA==}
 
-  '@capacitor/core@7.6.2':
-    resolution: {integrity: sha512-8HRKEUlYpCOeRec8bCHZwEA4o/E2q5dhHSd0v/Cr6+ume08fZY/gniF+ZCKF+6DO0T/nRaBeNRQn6Up+45J1mg==}
+  '@capacitor/core@9.2.1':
+    resolution: {integrity: sha512-yckk7ImcP0zO3Ic9bK1SMx32YN8l86Hkfd69a5jBYtwPjfjjsEWrk37vukJLw/15jrUyKkbSvEZ5IHxbXPO8+w==}
 
   '@cnakazawa/watch@1.0.4':
     resolution: {integrity: sha512-v9kIhKwjeZThiWrLmj0y17CWoyddASLj9O2yvbZkbvw/N3rWOYy9zkV66ursAoVr0mV15bL8g0c4QZUE6cdDoQ==}
@@ -949,14 +952,14 @@ packages:
   '@ember-tooling/blueprint-model@0.7.1':
     resolution: {integrity: sha512-UqibAm7MWkSNdAnBfq2i36jaQpUjCvhdcRFiT+oWWXer5WgaoYFVJ+kHs5Ux2i42kCWjsztercepOEm+BhOyQw==}
 
-  '@ember-tooling/classic-build-addon-blueprint@7.3.0':
-    resolution: {integrity: sha512-czapzVozpPlITjnMDEBUgX1zP0iiO2drmEnQmK2Z3fC5aW0mW7zJVAFRFsACfi46pL6Rhujvn6N0nr4acQIHaw==}
+  '@ember-tooling/classic-build-addon-blueprint@7.4.0':
+    resolution: {integrity: sha512-dEIz+/OIQeFCyOFS9knfY2izkfMuo+Gnw9YQ14jKHqX1phC05yWxvh/EJhNX9YaEnGPY7nuVjfpCg+Ykv9MBVg==}
 
-  '@ember-tooling/classic-build-app-blueprint@7.3.0':
-    resolution: {integrity: sha512-b8yI/kWqmxWKiZUfObL0hsJu61wUGXQAgmIr4HnerW2Uyge/Jta7py/cNVa+GLDl/xOWjZJltIr1EqIyoF6Sng==}
+  '@ember-tooling/classic-build-app-blueprint@7.4.0':
+    resolution: {integrity: sha512-qe+dlF4gJE0Dk/MS4aEUjauAG7hT7+qev6lPES4V+0tUFFKn0+GGWAN4Lx/QtNJ8HhFBjz/juSxVvVJnH07QSA==}
 
-  '@ember/app-blueprint@7.3.1':
-    resolution: {integrity: sha512-wCZ5pkNvSOU6ZBofSR6xtXs+vL5Z8wQm49qn6VmATxiPhc5IYHYqX5FdLLXVWOe8iQQ4XVxEL6w1iTc/f2hE9Q==}
+  '@ember/app-blueprint@7.4.1':
+    resolution: {integrity: sha512-wwEdPUuCb9j1CsfWynWG7RGMxOfaCbC8KVjJyvcDY+EeDC2JcSFtE5ftJlSInv8fv4M0SjZYacGG7oJK3cLXYw==}
 
   '@ember/edition-utils@1.2.0':
     resolution: {integrity: sha512-VmVq/8saCaPdesQmftPqbFtxJWrzxNGSQ+e8x8LLe3Hjm36pJ04Q8LeORGZkAeOhldoUX9seLGmSaHeXkIqoog==}
@@ -1533,29 +1536,24 @@ packages:
   '@ng-org/web@0.1.2-alpha.17':
     resolution: {integrity: sha512-pm3UWndWOp/sh6qKOwDrSTpYpFe61i7U5LNmViPMq0C9hTMcEfdopS5MNv3zKHSfbFwLSsfLqcT4TL/HqcdbcA==}
 
-  '@noble/ciphers@0.5.3':
-    resolution: {integrity: sha512-B0+6IIHiqEs3BPMT0hcRmHvEj2QHOLu+uwt+tqDDeVd0oyVzh7BPrDcPjRnV1PV/5LaknXJJQvOuRGR0zQJz+w==}
+  '@noble/ciphers@2.4.0':
+    resolution: {integrity: sha512-AnjFn0Jv92laAkvMrghlFZq4qQCIN/4DxFV/eooqtC2YTjB7kBeLMS2T9KJX4Dn+ZVXLOwK0lSgqDtx9gvxtiw==}
+    engines: {node: '>= 20.19.0'}
 
-  '@noble/curves@1.1.0':
-    resolution: {integrity: sha512-091oBExgENk/kGj3AZmtBDMpxQPDtxQABR2B9lb1JbVTs6ytdzZNwvhxQ4MWasRNEzlbEH8jCWFCwhF/Obj5AA==}
+  '@noble/curves@2.4.0':
+    resolution: {integrity: sha512-P4/62zrgfH33CneE3Dn4WhJVA22YUU0eR51wKIan4NVRvwsA0YnPTwWGpNbpuacSujmSFLvyzpyuR30+fbq2Ew==}
+    engines: {node: '>= 20.19.0'}
 
-  '@noble/curves@1.2.0':
-    resolution: {integrity: sha512-oYclrNgRaM9SsBUBVbb8M6DTV7ZHRTKugureoYEncY5c65HOmRzvSiTE3y5CYaPYJA/GVkrhXEoF0M3Ya9PMnw==}
-
-  '@noble/hashes@1.3.1':
-    resolution: {integrity: sha512-EbqwksQwz9xDRGfDST86whPBgM65E0OH/pCgqW0GBVzO22bNE+NuIbeTb714+IfSjU3aRk47EUvXIb5bTsenKA==}
-    engines: {node: '>= 16'}
-
-  '@noble/hashes@1.3.2':
-    resolution: {integrity: sha512-MVC8EAQp7MvEcm30KWENFjgR+Mkmf+D189XJTkFIlwohU5hcBbn1ZkKq7KVTi2Hme3PMGF390DaL52beVrIihQ==}
-    engines: {node: '>= 16'}
-
-  '@noble/hashes@1.3.3':
-    resolution: {integrity: sha512-V7/fPHgl+jsVPXqqeOzT8egNj2iBIVt+ECeMMG8TdcnTikP3oaBtUVqpT/gYCR68aEBJSF+XbYUxStjbFMqIIA==}
-    engines: {node: '>= 16'}
+  '@noble/curves@2.5.0':
+    resolution: {integrity: sha512-5PmvPl+TYtKIANX9oGbLxmwjRI2LDwO4jtu5KdHZxm+jVKpRcs8BGlBj3kZjIPkYnVMyEzEzdSXHtsuhcMuidQ==}
+    engines: {node: '>= 20.19.0'}
 
   '@noble/hashes@2.4.0':
     resolution: {integrity: sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==}
+    engines: {node: '>= 20.19.0'}
+
+  '@noble/hashes@2.5.0':
+    resolution: {integrity: sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA==}
     engines: {node: '>= 20.19.0'}
 
   '@noble/secp256k1@3.2.0':
@@ -2007,17 +2005,23 @@ packages:
   '@scure/base@1.1.1':
     resolution: {integrity: sha512-ZxOhsSyxYwLJj3pLZCefNitxsj093tb2vq90mp2txoYeBqbcjDjqFhyM8eUjq/uFm6zJ+mUuqxlS2FkuSY1MTA==}
 
-  '@scure/base@1.1.9':
-    resolution: {integrity: sha512-8YKhl8GHiNI/pU2VMaofa2Tor7PJRAjwQLBBuilkJ9L5+13yVbC7JO/wS7piioAvPSwR3JKM1IJ/u4xQzbcXKg==}
-
   '@scure/base@2.4.0':
     resolution: {integrity: sha512-thZ1TuJwFwBblOhgsjDKvvGirBxNp+wSvY/DR6tJBJOTDhdAAcHJ8Vbr2eFnqaxeca4+t0i9KBf+uHYGWwZORg==}
 
-  '@scure/bip32@1.3.1':
-    resolution: {integrity: sha512-osvveYtyzdEVbt3OfwwXFr4P2iVBL5u1Q3q4ONBfDY/UpOuXmOlbgwc1xECEboY8wIays8Yt6onaWMUdUbfl0A==}
+  '@scure/base@2.5.1':
+    resolution: {integrity: sha512-pi38Cjk4fPUzffos11L3gf7w5WQMcY1PUG96T7FNb7OOdUxpvJaKg/SCSU/O8xaDqoJdcfDj1w3bz75wYW6fqQ==}
 
-  '@scure/bip39@1.2.1':
-    resolution: {integrity: sha512-Z3/Fsz1yr904dduJD0NpiyRHhRYHdcnyh73FZWiV+/qhWi83wNJ3NWolYqCEN+ZWsUz2TWwajJggcRE9r1zUYg==}
+  '@scure/bip32@2.4.0':
+    resolution: {integrity: sha512-i3DS0CptAocyvqE4n3SUkpzeQK4vJMFwWLofTwRiiKo2aWojBOfyMCgfKw9HVpO6fSY5AK86sHS/Uzn8kK9Few==}
+
+  '@scure/bip32@2.5.0':
+    resolution: {integrity: sha512-ZdQ3fO9XtSEu1iyJLMAmR3r0Io7UYqIXrOod+SJnlYqtTaWNXqcuVOFanSIGXQ5C6a8ZjkunHWu8be5X7eAElg==}
+
+  '@scure/bip39@2.4.0':
+    resolution: {integrity: sha512-82dxFbZUYboyOf0AXiydsQrFQ5Q4h9mX+O2UkE91ROYmsc0BKMGZLwDmy96Jpa2+vrtoxomjUhy1RPIgH/r2nA==}
+
+  '@scure/bip39@2.5.0':
+    resolution: {integrity: sha512-xkr8ksnPEvrofXL/xO/hPejbGKQgWY7+trEyCOdV7ZcY+mZFbTHCgZEcEaRg73gU8UXXl1NxAlNRKwalsksLnA==}
 
   '@sec-ant/readable-stream@0.4.1':
     resolution: {integrity: sha512-831qok9r2t8AlxLko40y2ebgSDhenenCatLVeW/uBtnHPyhHOvG0C7TvfgecV+wHzIm5KUICgzmVpWS+IMEAeg==}
@@ -2269,20 +2273,20 @@ packages:
     resolution: {integrity: sha512-KMReFUr0B4t+D+OBkjR3KYqvocp2XaSzO55UcB6mgQMd3KbcE+mWTyvVV7D/zsdEbNnV6acZUutkiHQXvTr1Rw==}
     engines: {node: '>= 8'}
 
-  applesauce-common@6.2.0:
-    resolution: {integrity: sha512-meXbDCdqA1LKy1tr04BW7wMfnBBkHetLv+wlXYjAj5iR4Sji5KMxLFdAjUe6cSvrxrk9LxFcP+0P9BcZQxjpaA==}
+  applesauce-common@7.1.3:
+    resolution: {integrity: sha512-ILKuCP/DAYPPxLfynoCnUGvvVlMSfvWe1dkwzAkTjWlu22sLznfgZCzWwyHsEqr+QXo/boaqfWkKxG/hKMoeMg==}
 
-  applesauce-core@6.2.0:
-    resolution: {integrity: sha512-O6AlVyzqcuIhTOIuexm6UWmx7mRIa2D98gJP7K7vFGf90YdtvSH78AsKQWZXJ0Pk/K14at+9zkwfCkFr7ghgNw==}
+  applesauce-core@7.3.0:
+    resolution: {integrity: sha512-sPG2qjsk3Mxx1CVFT1Ma+tGER+tQjOiTIUTVWOqX8EzNiB3+Gx1FtgMnBmlPSv8iYhnsPKiIl14ldnA+doAY4A==}
 
-  applesauce-loaders@6.2.0:
-    resolution: {integrity: sha512-isU2BuoVFhugv4WxdbUFrqm7mCNgsGrMU4BYcNqMm8qAVpVb3L7K3I1hlkIZWwOvNTkhoYO/u0utgwnkQj4Hrg==}
+  applesauce-loaders@7.4.2:
+    resolution: {integrity: sha512-BMuuCw56E+qE7wn3mGPXpzIoezOEDVppFaR5uDhxD4+pG7MziDDSh2A7mk3bHt05abqCFPD157q40coVtf9ZyQ==}
 
-  applesauce-relay@6.2.1:
-    resolution: {integrity: sha512-YIUHEtL2Fl5FZjeKYe/IuwL3OnMUNP2j4ydSr3iZDeHEZSEda4d1PoChefiNhtjE/U/F5OBHEbAX1zCHRZoxpg==}
+  applesauce-relay@7.3.1:
+    resolution: {integrity: sha512-mCbrqGiE5cSBvNVN+/2URzy2y/hIWULrP/TTiAaN8G/A9iUyCLA8bmL4qiHJOVyvdlSV+hAB82Sb0qBnDwAi3w==}
 
-  applesauce-signers@6.2.3:
-    resolution: {integrity: sha512-VP2iupFtD00IOmRfzuFm4rY7MPcgTFhXzpYYcqEUIpdLUU5t5do56nNkMXRgciy+XmDmdFMCi5uxWkSFoMWrmg==}
+  applesauce-signers@7.4.0:
+    resolution: {integrity: sha512-wb54PolNkmntM2Y4VipBAAgQxYXt45IuEEokfNJWY8Evq5Zoz3qU+jfiSegjMbYyJAkx3mcuK8bV1N2cGZY79g==}
 
   argparse@2.0.1:
     resolution: {integrity: sha512-8+9WqebbFzpX9OR+Wa6O29asIogeRMzcGtAINdpMHHyAg10f05aSFVBbcEqGf/PXw1EjAZ+q2/bEBg3DvurK3Q==}
@@ -2628,6 +2632,11 @@ packages:
   canonicalize@2.1.0:
     resolution: {integrity: sha512-F705O3xrsUtgt98j7leetNhTWPe+5S72rlL5O4jA1pKqBVQ/dT1O1D6PFxmSXvc0SUOinWS57DKx0I3CHrXJHQ==}
     hasBin: true
+
+  capacitor-plugin-nostr-signer@0.2.0:
+    resolution: {integrity: sha512-zXOdpfiefHJ7AmGhcxCiZiyZ1AEPRbgig0d4/DREapKnkHwPAP7VFExlA9RvQw7BFiws5kMCAYFvBuX0EGF6Eg==}
+    peerDependencies:
+      '@capacitor/core': '>=8.0.0'
 
   capture-exit@2.0.0:
     resolution: {integrity: sha512-PiT/hQmTonHhl/HFGN+Lx3JJUznrVYJ3+AQsnthneZbvW7x+f08Tk7yLJTLEOUvBTbduLeeBkxEaYXUOUrRq6g==}
@@ -3203,9 +3212,9 @@ packages:
     resolution: {integrity: sha512-rk7GY+FmLn/2e22HsZs0Ycrz8HQ1W3Fv+2TFOuEFW9optnDXDgkntPBIl6gact/LHsfBM5RKbM3dHsIIeLgl0Q==}
     engines: {node: 10.* || >= 12.*}
 
-  ember-cli@7.3.0:
-    resolution: {integrity: sha512-FZX9IoFioIn6V86t2TwbNtcr+TyzYoSf+dMR6tA/tFCePDJtIhnrMOChnYrgsSbuTecwSP3vivjHfrezrQHOOA==}
-    engines: {node: '>= 20.19.0'}
+  ember-cli@7.4.0:
+    resolution: {integrity: sha512-jTZtUvft2zytEosy0mb0hOead7W4UZ6TcWuHR0hrvI/XHG847qcqKPFGzpUZ+PH712wjTkE1l6T7v6w6UR8GQQ==}
+    engines: {node: '>= 22.22.0'}
     hasBin: true
 
   ember-concurrency@5.3.0:
@@ -3278,8 +3287,8 @@ packages:
     resolution: {integrity: sha512-89oVHVJwmLDvGvAUWgS87KpBoRhy3aZ6U0Ql6HOmU4TrPkyaa8pM0W81wj9cIwjYprcQtN9EwzZMHnq46+oUyw==}
     engines: {node: 8.* || 10.* || >= 12}
 
-  ember-source@7.2.1:
-    resolution: {integrity: sha512-9vUwGbS4m2gnq/nZQfxo4XWiz/1c2enVSrwIZ/mCo+sQ9RZLqeMPtB/ix+k3mylUzc/H1ULDDWui4H2v0EecMg==}
+  ember-source@7.4.2:
+    resolution: {integrity: sha512-kYRAtXro5XDFzqKAXFHEYtzi2cBDzpqb4pD5asLfwhk19gXfxokEER+x6Lob0JACtmNYpP9vKR2f9yLi6dbc8g==}
     engines: {node: '>= 20.19'}
     peerDependencies:
       '@glimmer/component': '>= 1.1.2'
@@ -3540,6 +3549,9 @@ packages:
   execa@9.6.1:
     resolution: {integrity: sha512-9Be3ZoN4LmYR90tUoVu2te2BsbzHfhJyfEiAVfz7N5/zv+jduIfLrV2xdQXOHbaD6KgpGdO9PRPM1Y4Q9QkPkA==}
     engines: {node: ^18.19.0 || >=20.5.0}
+
+  exifr@7.1.3:
+    resolution: {integrity: sha512-g/aje2noHivrRSLbAUtBPWFbxKdKhgj/xr1vATDdUXPOFYJlQ62Ft0oy+72V6XLIpDJfHs6gXLbBLAolqOXYRw==}
 
   exit@0.1.2:
     resolution: {integrity: sha512-Zk/eNKV2zbjpKzrsQ+n1G6poVbErQxJ0LBOJXaKZ1EViLzH+hrLu9cdXI4zw9dBQJslwBEpbQ2P1oS7nDxs6jQ==}
@@ -3835,6 +3847,7 @@ packages:
   glob@13.0.7:
     resolution: {integrity: sha512-wfsFgXQ8A3SEI9XGf7Nl3Y9l7ffSrGh7SUCT7vU/2CzYPep9kjxAn1S40F9OPKxAMGCVl7HtNlJhrCJUeUq83g==}
     engines: {node: 18 || 20 || >=22}
+    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   glob@14.0.4:
     resolution: {integrity: sha512-mMiwNKoJZ4HAIRVJxotO6LsNRReA30gQwP9E2/p94tfLv+jygCNpKDjhhSL6OLY6LE371EZm5EAf7RpYuUqlsw==}
@@ -4655,9 +4668,9 @@ packages:
     engines: {node: ^10 || ^12 || ^13.7 || ^14 || >=15.0.1}
     hasBin: true
 
-  nanoid@5.1.16:
-    resolution: {integrity: sha512-kVrnsrJqMR8+oLJnGEmSWw9BivK5mt7H3FZatVRjrc5wGqFYuBxX1yG7+A7Gi5AefkX6t/oCkizcQgpu0cY1dQ==}
-    engines: {node: ^18 || >=20}
+  nanoid@6.0.2:
+    resolution: {integrity: sha512-hIvVOb9Qr1p/9CNNLOe0OlWvgx/ziTsVwKN/GDSsuArN2K0wDiafP3s0SWmsm7o2BdnyS8Z9Z64NFBUbn6ziBg==}
+    engines: {node: ^22 || ^24 || >=26}
     hasBin: true
 
   natural-compare@1.4.0:
@@ -4712,16 +4725,14 @@ packages:
   nostr-idb@5.1.1:
     resolution: {integrity: sha512-cjklt6134W/m4WUjoFssa87ZyNpGeTIbPE23TqmWZtCwMH4DP4m07sY+3oFNvCluAVega+iRJqirw7cQDhSJ9A==}
 
-  nostr-signer-capacitor-plugin@0.0.5:
-    resolution: {integrity: sha512-/EvqWz71HZ5cWmzvfXWTm48AWZtbeZDbOg3vLwXyXPjnIp1DR7Wurww/Mo41ORNu1DNPlqH20l7kIXKO6vR5og==}
+  nostr-tools@2.27.0:
+    resolution: {integrity: sha512-3YLgn1S6q2hz7ikUgacV0bYaT3mKghzq8c/LufgfmxgBzCZ7w0i1N30l2Yw0BzQ+UGyjq+NKWK/C5cXNdmXa7Q==}
     peerDependencies:
-      '@capacitor/core': ^7.0.0
-
-  nostr-tools@2.19.4:
-    resolution: {integrity: sha512-qVLfoTpZegNYRJo5j+Oi6RPu0AwLP6jcvzcB3ySMnIT5DrAGNXfs5HNBspB/2HiGfH3GY+v6yXkTtcKSBQZwSg==}
-    peerDependencies:
+      nostr-wasm: 0.1.0
       typescript: '>=5.0.0'
     peerDependenciesMeta:
+      nostr-wasm:
+        optional: true
       typescript:
         optional: true
 
@@ -7594,7 +7605,7 @@ snapshots:
       hashery: 1.5.1
       keyv: 5.6.0
 
-  '@capacitor/core@7.6.2':
+  '@capacitor/core@9.2.1':
     dependencies:
       tslib: 2.9.1
     optional: true
@@ -7680,7 +7691,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@ember-tooling/classic-build-addon-blueprint@7.3.0(supports-color@10.2.2)':
+  '@ember-tooling/classic-build-addon-blueprint@7.4.0(supports-color@10.2.2)':
     dependencies:
       '@ember-tooling/blueprint-model': 0.7.1(supports-color@10.2.2)
       chalk: 5.6.2
@@ -7694,7 +7705,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@ember-tooling/classic-build-app-blueprint@7.3.0(supports-color@10.2.2)':
+  '@ember-tooling/classic-build-app-blueprint@7.4.0(supports-color@10.2.2)':
     dependencies:
       '@ember-tooling/blueprint-model': 0.7.1(supports-color@10.2.2)
       chalk: 5.6.2
@@ -7702,7 +7713,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@ember/app-blueprint@7.3.1':
+  '@ember/app-blueprint@7.4.1':
     dependencies:
       ejs: 3.1.10
       ember-cli-string-utils: 1.1.0
@@ -8315,23 +8326,19 @@ snapshots:
     dependencies:
       async-proxy: 0.4.1
 
-  '@noble/ciphers@0.5.3': {}
+  '@noble/ciphers@2.4.0': {}
 
-  '@noble/curves@1.1.0':
+  '@noble/curves@2.4.0':
     dependencies:
-      '@noble/hashes': 1.3.1
+      '@noble/hashes': 2.4.0
 
-  '@noble/curves@1.2.0':
+  '@noble/curves@2.5.0':
     dependencies:
-      '@noble/hashes': 1.3.2
-
-  '@noble/hashes@1.3.1': {}
-
-  '@noble/hashes@1.3.2': {}
-
-  '@noble/hashes@1.3.3': {}
+      '@noble/hashes': 2.5.0
 
   '@noble/hashes@2.4.0': {}
+
+  '@noble/hashes@2.5.0': {}
 
   '@noble/secp256k1@3.2.0': {}
 
@@ -8594,20 +8601,29 @@ snapshots:
 
   '@scure/base@1.1.1': {}
 
-  '@scure/base@1.1.9': {}
-
   '@scure/base@2.4.0': {}
 
-  '@scure/bip32@1.3.1':
-    dependencies:
-      '@noble/curves': 1.1.0
-      '@noble/hashes': 1.3.3
-      '@scure/base': 1.1.9
+  '@scure/base@2.5.1': {}
 
-  '@scure/bip39@1.2.1':
+  '@scure/bip32@2.4.0':
     dependencies:
-      '@noble/hashes': 1.3.3
-      '@scure/base': 1.1.9
+      '@noble/curves': 2.4.0
+      '@noble/hashes': 2.4.0
+      '@scure/base': 2.4.0
+
+  '@scure/bip32@2.5.0':
+    dependencies:
+      '@noble/curves': 2.5.0
+      '@noble/hashes': 2.5.0
+      '@scure/base': 2.5.1
+
+  '@scure/bip39@2.4.0':
+    dependencies:
+      '@noble/hashes': 2.4.0
+
+  '@scure/bip39@2.5.0':
+    dependencies:
+      '@noble/hashes': 2.5.0
 
   '@sec-ant/readable-stream@0.4.1': {}
 
@@ -8907,63 +8923,66 @@ snapshots:
       normalize-path: 3.0.0
       picomatch: 2.3.2
 
-  applesauce-common@6.2.0(supports-color@10.2.2)(typescript@5.9.3):
-    dependencies:
-      '@scure/base': 2.4.0
-      applesauce-core: 6.2.0(supports-color@10.2.2)(typescript@5.9.3)
-      hash-sum: 2.0.0
-      light-bolt11-decoder: 3.2.0
-      nanoid: 5.1.16
-      rxjs: 7.8.2
-    transitivePeerDependencies:
-      - supports-color
-      - typescript
-
-  applesauce-core@6.2.0(supports-color@10.2.2)(typescript@5.9.3):
-    dependencies:
-      debug: 4.4.3(supports-color@10.2.2)
-      fast-deep-equal: 3.1.3
-      hash-sum: 2.0.0
-      nanoid: 5.1.16
-      nostr-tools: 2.19.4(typescript@5.9.3)
-      rxjs: 7.8.2
-    transitivePeerDependencies:
-      - supports-color
-      - typescript
-
-  applesauce-loaders@6.2.0(supports-color@10.2.2)(typescript@5.9.3):
-    dependencies:
-      applesauce-core: 6.2.0(supports-color@10.2.2)(typescript@5.9.3)
-      nanoid: 5.1.16
-      rxjs: 7.8.2
-    transitivePeerDependencies:
-      - supports-color
-      - typescript
-
-  applesauce-relay@6.2.1(supports-color@10.2.2)(typescript@5.9.3):
+  applesauce-common@7.1.3(nostr-wasm@0.1.0)(typescript@5.9.3):
     dependencies:
       '@noble/hashes': 2.4.0
-      applesauce-core: 6.2.0(supports-color@10.2.2)(typescript@5.9.3)
-      nanoid: 5.1.16
-      nostr-tools: 2.19.4(typescript@5.9.3)
+      '@scure/base': 2.4.0
+      applesauce-core: 7.3.0(nostr-wasm@0.1.0)(typescript@5.9.3)
+      hash-sum: 2.0.0
+      light-bolt11-decoder: 3.2.0
+      nanoid: 6.0.2
       rxjs: 7.8.2
     transitivePeerDependencies:
-      - supports-color
+      - nostr-wasm
       - typescript
 
-  applesauce-signers@6.2.3(@capacitor/core@7.6.2)(supports-color@10.2.2)(typescript@5.9.3):
+  applesauce-core@7.3.0(nostr-wasm@0.1.0)(typescript@5.9.3):
+    dependencies:
+      fast-deep-equal: 3.1.3
+      hash-sum: 2.0.0
+      nanoid: 6.0.2
+      nostr-tools: 2.27.0(nostr-wasm@0.1.0)(typescript@5.9.3)
+      rxjs: 7.8.2
+    transitivePeerDependencies:
+      - nostr-wasm
+      - typescript
+
+  applesauce-loaders@7.4.2(nostr-wasm@0.1.0)(typescript@5.9.3):
+    dependencies:
+      applesauce-core: 7.3.0(nostr-wasm@0.1.0)(typescript@5.9.3)
+      nanoid: 6.0.2
+      rxjs: 7.8.2
+    optionalDependencies:
+      applesauce-relay: 7.3.1(nostr-wasm@0.1.0)(typescript@5.9.3)
+    transitivePeerDependencies:
+      - nostr-wasm
+      - typescript
+
+  applesauce-relay@7.3.1(nostr-wasm@0.1.0)(typescript@5.9.3):
+    dependencies:
+      '@noble/hashes': 2.4.0
+      applesauce-core: 7.3.0(nostr-wasm@0.1.0)(typescript@5.9.3)
+      nanoid: 6.0.2
+      nostr-tools: 2.27.0(nostr-wasm@0.1.0)(typescript@5.9.3)
+      rxjs: 7.8.2
+    transitivePeerDependencies:
+      - nostr-wasm
+      - typescript
+
+  applesauce-signers@7.4.0(@capacitor/core@9.2.1)(nostr-wasm@0.1.0)(typescript@5.9.3):
     dependencies:
       '@noble/secp256k1': 3.2.0
       '@scure/base': 2.4.0
-      applesauce-core: 6.2.0(supports-color@10.2.2)(typescript@5.9.3)
-      debug: 4.4.3(supports-color@10.2.2)
-      nanoid: 5.1.16
+      '@scure/bip32': 2.5.0
+      '@scure/bip39': 2.5.0
+      applesauce-core: 7.3.0(nostr-wasm@0.1.0)(typescript@5.9.3)
+      nanoid: 6.0.2
       rxjs: 7.8.2
     optionalDependencies:
-      nostr-signer-capacitor-plugin: 0.0.5(@capacitor/core@7.6.2)
+      capacitor-plugin-nostr-signer: 0.2.0(@capacitor/core@9.2.1)
     transitivePeerDependencies:
       - '@capacitor/core'
-      - supports-color
+      - nostr-wasm
       - typescript
 
   argparse@2.0.1: {}
@@ -9573,6 +9592,11 @@ snapshots:
   canonicalize@2.1.0:
     optional: true
 
+  capacitor-plugin-nostr-signer@0.2.0(@capacitor/core@9.2.1):
+    dependencies:
+      '@capacitor/core': 9.2.1
+    optional: true
+
   capture-exit@2.0.0:
     dependencies:
       rsvp: 4.8.5
@@ -10044,13 +10068,13 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  ember-cli@7.3.0(@babel/core@8.1.0)(@types/node@26.6.6)(debug@4.4.3(supports-color@10.2.2))(ejs@3.1.10)(handlebars@4.7.10)(supports-color@10.2.2)(underscore@1.13.8):
+  ember-cli@7.4.0(@babel/core@8.1.0)(@types/node@26.6.6)(debug@4.4.3(supports-color@10.2.2))(ejs@3.1.10)(handlebars@4.7.10)(supports-color@10.2.2)(underscore@1.13.8):
     dependencies:
       '@ember-tooling/blueprint-blueprint': 0.3.0
       '@ember-tooling/blueprint-model': 0.7.1(supports-color@10.2.2)
-      '@ember-tooling/classic-build-addon-blueprint': 7.3.0(supports-color@10.2.2)
-      '@ember-tooling/classic-build-app-blueprint': 7.3.0(supports-color@10.2.2)
-      '@ember/app-blueprint': 7.3.1
+      '@ember-tooling/classic-build-addon-blueprint': 7.4.0(supports-color@10.2.2)
+      '@ember-tooling/classic-build-app-blueprint': 7.4.0(supports-color@10.2.2)
+      '@ember/app-blueprint': 7.4.1
       '@pnpm/find-workspace-dir': 1000.1.5
       babel-remove-types: 2.0.0(supports-color@10.2.2)
       broccoli: 4.0.0(supports-color@10.2.2)
@@ -10275,7 +10299,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  ember-source@7.2.1(@glimmer/component@2.2.1)(supports-color@10.2.2):
+  ember-source@7.4.2(@glimmer/component@2.2.1)(supports-color@10.2.2):
     dependencies:
       '@babel/core': 7.29.13(supports-color@10.2.2)
       '@embroider/addon-shim': 1.11.0
@@ -10284,7 +10308,6 @@ snapshots:
       backburner.js: 2.8.0
       broccoli-file-creator: 2.1.1
       chalk: 4.1.2
-      ember-cli-babel: 8.3.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2)
       ember-cli-get-component-path-option: 1.0.0
       ember-cli-normalize-entity-name: 1.0.0(supports-color@10.2.2)
       ember-cli-path-utils: 1.0.0
@@ -10620,6 +10643,8 @@ snapshots:
       signal-exit: 4.1.0
       strip-final-newline: 4.0.0
       yoctocolors: 2.2.0
+
+  exifr@7.1.3: {}
 
   exit@0.1.2: {}
 
@@ -11823,7 +11848,7 @@ snapshots:
 
   nanoid@3.3.20: {}
 
-  nanoid@5.1.16: {}
+  nanoid@6.0.2: {}
 
   natural-compare@1.4.0: {}
 
@@ -11865,24 +11890,20 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  nostr-signer-capacitor-plugin@0.0.5(@capacitor/core@7.6.2):
+  nostr-tools@2.27.0(nostr-wasm@0.1.0)(typescript@5.9.3):
     dependencies:
-      '@capacitor/core': 7.6.2
-    optional: true
-
-  nostr-tools@2.19.4(typescript@5.9.3):
-    dependencies:
-      '@noble/ciphers': 0.5.3
-      '@noble/curves': 1.2.0
-      '@noble/hashes': 1.3.1
-      '@scure/base': 1.1.1
-      '@scure/bip32': 1.3.1
-      '@scure/bip39': 1.2.1
-      nostr-wasm: 0.1.0
+      '@noble/ciphers': 2.4.0
+      '@noble/curves': 2.4.0
+      '@noble/hashes': 2.4.0
+      '@scure/base': 2.4.0
+      '@scure/bip32': 2.4.0
+      '@scure/bip39': 2.4.0
     optionalDependencies:
+      nostr-wasm: 0.1.0
       typescript: 5.9.3
 
-  nostr-wasm@0.1.0: {}
+  nostr-wasm@0.1.0:
+    optional: true
 
   npm-package-arg@13.0.2:
     dependencies:
