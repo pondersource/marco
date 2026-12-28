@@ -24,6 +24,10 @@ release. Do not edit release notes in the forge or on Nostr.
   person, then summarize the remaining photos and distinct places with a
   link to their profile. Incoming zaps stay visible.
 
+### Fixed
+
+- Opening a link to a new place no longer crashes before the map is drawn.
+
 ## [1.45.0] - 2026-12-27
 
 ### Added

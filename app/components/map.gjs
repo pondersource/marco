@@ -25,6 +25,7 @@ import { apply } from 'ol-mapbox-style';
 import { getIcon } from '../utils/icons';
 import { getIconNameForTags } from '../utils/osm-icons';
 import { NEARBY_CATEGORY } from '../utils/poi-categories';
+import { coordinateFromView } from '../utils/map-view';
 
 // A place coordinate is usable when it is an actual number, including 0
 // (equator / prime meridian). Accepts numeric strings like the rest of the app.
@@ -1335,12 +1336,19 @@ export default class MapComponent extends Component {
     // the rotation angle on every `moveend`, so a rotated map kept sliding and
     // never converged.
     const view = this.mapInstance.getView();
-    const coordsUnderCrosshair = this.mapInstance.getCoordinateFromPixel([
-      crosshairPixelX,
-      crosshairPixelY,
-    ]);
-
     const currentCenter = view.getCenter();
+    const coordsUnderCrosshair =
+      this.mapInstance.getCoordinateFromPixel([
+        crosshairPixelX,
+        crosshairPixelY,
+      ]) ??
+      // Opening a "new place" link gets here before the map has drawn its first
+      // frame, when OpenLayers can't convert pixels yet.
+      coordinateFromView(view, this.mapInstance.getSize(), [
+        crosshairPixelX,
+        crosshairPixelY,
+      ]);
+
     const deltaX = targetCoords[0] - coordsUnderCrosshair[0];
     const deltaY = targetCoords[1] - coordsUnderCrosshair[1];
     const newCenter = [currentCenter[0] + deltaX, currentCenter[1] + deltaY];
