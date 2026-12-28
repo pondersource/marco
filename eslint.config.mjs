@@ -30,14 +30,21 @@ const esmParserOptions = {
 };
 
 export default defineConfig([
-  globalIgnores(['dist/', 'coverage/', 'release/', '!**/.*']),
+  globalIgnores([
+    'dist/',
+    'coverage/',
+    'release/',
+    'acceptance/build/',
+    'acceptance/rs-stub/',
+    '!**/.*',
+  ]),
   js.configs.recommended,
   eslintConfigPrettier,
   ember.configs.base,
   ember.configs.gjs,
   ...WarpDrive,
   {
-    files: ['atomic/**/*.js'],
+    files: ['atomic/**/*.js', 'acceptance/**/*.cjs'],
     rules: { 'warp-drive/no-legacy-request-patterns': 'off' },
   },
   /**
