@@ -4,6 +4,7 @@ import { tracked } from '@glimmer/tracking';
 import { fn } from '@ember/helper';
 import { service } from '@ember/service';
 import eq from 'ember-truth-helpers/helpers/eq';
+import bottomSheet from '../../modifiers/bottom-sheet';
 
 import AppMenuHome from './home';
 import AppMenuSettings from './settings';
@@ -34,7 +35,10 @@ export default class AppMenu extends Component {
   }
 
   <template>
-    <div class="sidebar app-menu-pane">
+    <div
+      class="sidebar app-menu-pane"
+      {{bottomSheet detent="medium" onDismiss=@onClose background=@background}}
+    >
       {{#if (eq this.currentView "menu")}}
         <AppMenuHome
           @onNavigate={{this.setView}}

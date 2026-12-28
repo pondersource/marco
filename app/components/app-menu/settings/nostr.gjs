@@ -21,10 +21,13 @@ export default class AppMenuSettingsNostr extends Component {
   @service settings;
   @service nostrData;
   @service nostrAuth;
+  @service nostrRelayAuth;
   @service toast;
 
   @tracked newReadRelay = '';
   @tracked newWriteRelay = '';
+  // Relay URL currently being authenticated from settings, if any.
+  @tracked pendingAuthRelay = null;
 
   get customReadRelays() {
     return excludeRequiredRelays(
@@ -91,10 +94,13 @@ export default class AppMenuSettingsNostr extends Component {
   }
 
   get writeRelaysForDisplay() {
+    const pubkey = this.nostrAuth.pubkey;
     return this.nostrData.activeWriteRelays.map((url) => {
       return {
         url,
         isRequired: this.requiredWriteRelaySet.has(url),
+        authState: this.nostrRelayAuth.displayStateFor(pubkey, url),
+        isAuthPending: this.pendingAuthRelay === url,
       };
     });
   }
@@ -268,6 +274,58 @@ export default class AppMenuSettingsNostr extends Component {
     this.settings.update('nostrWriteRelayExclusions', null);
   }
 
+  authDescriptionFor(state) {
+    switch (state) {
+      case 'authorized':
+        return 'Authorized — click to re-authenticate';
+      case 'required':
+        return 'This relay requires authentication — click to authorize';
+      case 'denied':
+        return 'Authorization was declined — click to try again';
+      case 'challenged':
+        return 'This relay asked for authentication — click to authorize';
+      default:
+        return 'Authenticate with this relay (NIP-42)';
+    }
+  }
+
+  @action
+  async authorizeRelay(url) {
+    if (this.pendingAuthRelay) return;
+    this.pendingAuthRelay = url;
+    const label = stripProtocol(url);
+
+    try {
+      const result = await this.nostrRelayAuth.authorize(url);
+      if (result.ok) {
+        this.toast.show(`Authorized to write to ${label}`);
+      } else if (result.reason === 'no-challenge') {
+        this.toast.show(
+          `${label} did not request authentication. It will be requested on your next publish.`,
+          5000
+        );
+      } else if (result.reason === 'denied') {
+        this.toast.show(`Authentication declined for ${label}`);
+      } else if (result.reason === 'not-connected') {
+        this.toast.show('Connect Nostr first');
+      } else {
+        this.toast.show(
+          `Authentication failed for ${label}: ${result.error?.message || 'unknown error'}`
+        );
+      }
+    } finally {
+      this.pendingAuthRelay = null;
+    }
+  }
+
+  @action
+  retryOnNextPublish(url) {
+    this.nostrRelayAuth.clearDecision(this.nostrAuth.pubkey, url);
+    this.toast.show(
+      `${stripProtocol(url)} will be asked again on your next publish`
+    );
+  }
+
   @action
   async clearCache() {
     try {
@@ -376,6 +434,32 @@ export default class AppMenuSettingsNostr extends Component {
                 <li>
                   <span>{{stripProtocol relay.url}}</span>
                   <div class="relay-actions">
+                    {{#if (eq relay.authState "denied")}}
+                      <button
+                        type="button"
+                        class="btn-link retry-relay-auth"
+                        aria-description="Allow authentication on the next publish"
+                        {{tooltip}}
+                        {{on "click" (fn this.retryOnNextPublish relay.url)}}
+                      >
+                        retry later
+                      </button>
+                    {{/if}}
+                    {{#unless (eq relay.authState "unknown")}}
+                      <button
+                        type="button"
+                        class="btn-auth-relay is-{{relay.authState}}"
+                        aria-label="Authenticate with this relay"
+                        aria-description={{this.authDescriptionFor
+                          relay.authState
+                        }}
+                        disabled={{relay.isAuthPending}}
+                        {{tooltip}}
+                        {{on "click" (fn this.authorizeRelay relay.url)}}
+                      >
+                        <Icon @name="key" @size={{14}} @color="currentColor" />
+                      </button>
+                    {{/unless}}
                     <button
                       type="button"
                       class="btn-remove-relay"

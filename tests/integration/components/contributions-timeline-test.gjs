@@ -1,6 +1,6 @@
 import { module, test } from 'qunit';
 import { setupRenderingTest } from 'marco/tests/helpers';
-import { render, click } from '@ember/test-helpers';
+import { render, click, rerender } from '@ember/test-helpers';
 import Service from '@ember/service';
 import ContributionsTimeline from 'marco/components/contributions-timeline';
 import { setupNostrMocks } from 'marco/tests/helpers/mock-nostr';
@@ -37,6 +37,7 @@ module('Integration | Component | contributions-timeline', function (hooks) {
     );
 
     assert.dom('.sidebar-loading').exists();
+    assert.dom('.contribution-stats').doesNotExist();
     assert.dom('.contributions-list').doesNotExist();
   });
 
@@ -94,6 +95,31 @@ module('Integration | Component | contributions-timeline', function (hooks) {
     );
 
     assert.dom('.empty-state').includesText('No contributions yet');
+    assert.dom('.contribution-stats').doesNotExist();
+  });
+
+  test('stats update as contributions arrive', async function (assert) {
+    const item = {
+      type: 'photo',
+      placeIdentifier: 'osm:node:1',
+      createdAt: 1000,
+      photos: [{ url: 'https://x.com/1.jpg' }],
+    };
+    this.items = [item];
+    await render(
+      <template>
+        <ContributionsTimeline
+          @items={{this.items}}
+          @isConnected={{true}}
+          @onClose={{this.noop}}
+          @onSelect={{this.noop}}
+        />
+      </template>
+    );
+    assert.dom('.contribution-stats').hasText('1 place 1 photo');
+    this.set('items', [item, { ...item, placeIdentifier: 'osm:node:2' }]);
+    await rerender();
+    assert.dom('.contribution-stats').hasText('2 places 2 photos');
   });
 
   test('it renders contribution items', async function (assert) {

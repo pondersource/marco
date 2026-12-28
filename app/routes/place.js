@@ -23,6 +23,10 @@ export default class PlaceRoute extends Route {
   @service osm;
   @service mapUi;
 
+  // `photo` is the deep-link target consumed by place-details. Keep the model
+  // from reloading when only the focused photo changes.
+  queryParams = { photo: { refreshModel: false } };
+
   async model(params) {
     const id = params.place_id;
 

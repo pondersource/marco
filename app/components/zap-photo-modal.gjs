@@ -6,6 +6,7 @@ import { service } from '@ember/service';
 import { task } from 'ember-concurrency';
 import { eq } from 'ember-truth-helpers';
 import qrCode from '../modifiers/qr-code';
+import { copyText } from '../utils/share';
 import Icon from './icon';
 import Modal from './modal';
 
@@ -201,13 +202,13 @@ export default class ZapPhotoModal extends Component {
   }
 
   @action
-  copyInvoice() {
+  async copyInvoice() {
     if (!this.invoice) return;
     try {
-      navigator.clipboard.writeText(this.invoice);
+      await copyText(this.invoice);
       this.toast.show('Invoice copied to clipboard');
     } catch {
-      // no-op
+      this.toast.show('Could not copy invoice');
     }
   }
 

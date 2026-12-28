@@ -13,6 +13,17 @@ const MIN_SINCE = Math.floor(new Date('2026-04-20').getTime() / 1000);
 const MAX_WINDOW = 960 * 24 * 60 * 60; // 960 days in seconds
 
 /**
+ * Stable identity key for a zap activity entry, used to deduplicate entries
+ * when the same time window is fetched more than once.
+ *
+ * @param {object} entry An `ActivityEntry` of type 'zap'
+ * @returns {string}
+ */
+function zapEntryKey(entry) {
+  return `${entry.photoEventId}:${entry.senderPubkey}:${entry.createdAt}`;
+}
+
+/**
  * Orchestrates loading the user's incoming social activity (zaps received on
  * their photos) and exposing it as a tracked `items` list for the activity
  * timeline.
@@ -35,6 +46,9 @@ export default class ActivityService extends Service {
   @tracked sourceMode = 'home';
   @tracked isLoading = false;
   @tracked isLoadingMore = false;
+  // Whether older activity may still be available. Used both to guard
+  // `loadMore` and to keep auto-loading while the end sentinel is visible.
+  @tracked hasMore = true;
 
   _profileSubs = new Map();
   _userPubkey = null;
@@ -42,9 +56,25 @@ export default class ActivityService extends Service {
   _socialItems = [];
   _lastSocialEvents = [];
   _since = null;
+  _initialSince = null;
   _sourceMode = 'home';
   _isLoadingMore = false;
   _cacheReadyCallback = null;
+  _contactsUnsub = null;
+  // Live kind-5 deletion notifications from the event store. Lets photos that
+  // are deleted while the feed is open disappear without a reload.
+  _deletesSub = null;
+  // Serializes window fetches so a late-contacts refetch can't interleave with
+  // `loadMore` and corrupt the `_since` bookkeeping.
+  _fetchLock = Promise.resolve();
+  // End-of-list visibility reported by the component. While it stays visible,
+  // older pages are loaded automatically.
+  _sentinelVisible = false;
+  _autoLoading = false;
+  // Bumped whenever the feed resets (new load, mode switch, stop). In-flight
+  // fetches and the auto-load loop from the previous state check this and bail
+  // instead of clobbering `_since` or appending stale items.
+  _epoch = 0;
 
   /**
    * Loads the user's incoming zap receipts and social photo activity.
@@ -64,29 +94,96 @@ export default class ActivityService extends Service {
     if (this.items.length > 0) return;
     this._userPubkey = pubkey || null;
     this._since = Math.floor(Date.now() / 1000) - SINCE_WINDOW;
+    this._initialSince = this._since;
+    this.hasMore = true;
+    this._sentinelVisible = false;
+    this._epoch += 1;
     this.isLoading = true;
     this._cacheReadyCallback = () => {
       this.isLoading = false;
     };
 
     try {
+      let contactsLoaded = true;
       if (pubkey) {
         await this.nostrData.loadMyContributions(pubkey);
         await this.nostrData.loadProfile(pubkey);
-        await this.nostrData.whenContactsLoaded();
+        contactsLoaded = await this.nostrData.whenContactsLoaded();
       }
 
       this._socialItems = [];
       this._zapItems = [];
       this._lastSocialEvents = [];
       this._mergeItems();
+      this._subscribeToDeletions();
 
       const now = Math.floor(Date.now() / 1000);
-      await this._fetchWithBackoff(this._since, now);
+      await this._withFetchLock(() => this._fetchWithBackoff(this._since, now));
+
+      // If contacts weren't ready for the first (current) window, the followee
+      // photos were missed. Fetch the window again once contacts arrive, since
+      // nothing else re-fetches the *current* window (loadMore only extends
+      // further back).
+      if (pubkey && !contactsLoaded) {
+        this._contactsUnsub?.();
+        this._contactsUnsub = this.nostrData.onContactsLoaded(() => {
+          this._contactsUnsub = null;
+          void this._refetchInitialWindow();
+        });
+      }
+
+      // If the end sentinel is visible for a short feed, make sure auto-loading
+      // kicked off even if its visibility callback fired before items landed.
+      if (this._sentinelVisible && this.hasMore) {
+        void this._autoLoadWhileVisible();
+      }
+
+      // Retry any sender profiles the loader couldn't resolve on the first
+      // pass (e.g. profiles that only live on the user's relays), so names
+      // appear without needing to re-enter the view.
+      void this.retryUnresolvedProfiles();
     } finally {
       this.isLoading = false;
       this._cacheReadyCallback = null;
     }
+  }
+
+  /**
+   * Re-fetches the initial (current) 30-day window and prepends any newly
+   * discovered items. Used when the follow list arrived after the initial
+   * window was fetched.
+   *
+   * @returns {Promise<void>}
+   */
+  async _refetchInitialWindow() {
+    if (this._userPubkey === null || this._initialSince === null) return;
+    const epoch = this._epoch;
+    // Fetch just the initial window (no backoff) under the shared lock so it
+    // never interleaves with `loadMore` and leaves `_since` untouched.
+    await this._withFetchLock(() => {
+      if (this._epoch !== epoch) return;
+      return this._fetchAndProcessWindow(
+        this._initialSince,
+        Math.floor(Date.now() / 1000),
+        epoch
+      );
+    });
+  }
+
+  /**
+   * Runs `fn` after any in-flight window fetch finishes, serializing access to
+   * the shared `_since` bookkeeping.
+   *
+   * @param {() => Promise<unknown>} fn
+   * @returns {Promise<unknown>}
+   */
+  _withFetchLock(fn) {
+    const result = this._fetchLock.then(fn, fn);
+    this._fetchLock = result.then(
+      () => {},
+      () => {}
+    );
+    return result;
   }
 
   /**
@@ -102,10 +199,15 @@ export default class ActivityService extends Service {
     this.sourceMode = mode;
 
     this._since = Math.floor(Date.now() / 1000) - SINCE_WINDOW;
+    this._initialSince = this._since;
+    this.hasMore = true;
+    this._sentinelVisible = false;
+    this._epoch += 1;
     this._socialItems = [];
     this._zapItems = [];
     this._lastSocialEvents = [];
     this._mergeItems();
+    this._subscribeToDeletions();
 
     this.isLoading = true;
     this._cacheReadyCallback = () => {
@@ -114,7 +216,7 @@ export default class ActivityService extends Service {
 
     try {
       const now = Math.floor(Date.now() / 1000);
-      await this._fetchWithBackoff(this._since, now);
+      await this._withFetchLock(() => this._fetchWithBackoff(this._since, now));
     } finally {
       this.isLoading = false;
       this._cacheReadyCallback = null;
@@ -153,16 +255,75 @@ export default class ActivityService extends Service {
    * @returns {Promise<void>}
    */
   async loadMore() {
-    if (this._isLoadingMore || !this._since || !this.items.length) return;
+    if (
+      this._isLoadingMore ||
+      !this.hasMore ||
+      !this._since ||
+      !this.items.length
+    )
+      return;
     this._isLoadingMore = true;
     this.isLoadingMore = true;
+    const epoch = this._epoch;
 
     try {
-      const startSince = this._since - SINCE_WINDOW;
-      await this._fetchWithBackoff(startSince, this._since);
+      await this._withFetchLock(() => {
+        // Bail if the feed was reset while we waited for the lock.
+        if (this._epoch !== epoch) return;
+        const startSince = this._since - SINCE_WINDOW;
+        return this._fetchWithBackoff(startSince, this._since, epoch);
+      });
     } finally {
       this._isLoadingMore = false;
       this.isLoadingMore = false;
+    }
+  }
+
+  /**
+   * Reports whether the activity list's end sentinel is visible. While it
+   * stays visible, older pages are loaded automatically until the sentinel
+   * scrolls out of view or there is nothing left to load.
+   *
+   * @param {boolean} visible
+   */
+  setSentinelVisible(visible) {
+    this._sentinelVisible = visible;
+    if (visible) {
+      void this._autoLoadWhileVisible();
+    }
+  }
+
+  /**
+   * Keeps loading older pages while the end sentinel is visible. Terminates
+   * when the sentinel scrolls out of view, `hasMore` becomes false, or a page
+   * fails to add anything (which would otherwise spin forever).
+   *
+   * @returns {Promise<void>}
+   */
+  async _autoLoadWhileVisible() {
+    if (this._autoLoading) return;
+    this._autoLoading = true;
+
+    try {
+      let epoch = this._epoch;
+      for (;;) {
+        while (this._sentinelVisible && this.hasMore && this._epoch === epoch) {
+          const before = this.items.length;
+          await this.loadMore();
+          if (this._epoch !== epoch) break;
+          if (this.items.length === before) break;
+        }
+
+        // If the feed was reset (new load / mode switch) while we were busy,
+        // continue for the new state instead of dropping the request.
+        if (this._epoch !== epoch && this._sentinelVisible && this.hasMore) {
+          epoch = this._epoch;
+          continue;
+        }
+        break;
+      }
+    } finally {
+      this._autoLoading = false;
     }
   }
 
@@ -172,12 +333,19 @@ export default class ActivityService extends Service {
    */
   stop() {
     this._cleanupProfileSubs();
+    this._unsubscribeDeletions();
+    this._contactsUnsub?.();
+    this._contactsUnsub = null;
     this._zapItems = [];
     this._socialItems = [];
     this._lastSocialEvents = [];
     this.items = [];
     this._userPubkey = null;
     this._since = null;
+    this._initialSince = null;
+    this.hasMore = true;
+    this._sentinelVisible = false;
+    this._epoch += 1;
     this._isLoadingMore = false;
     this.isLoadingMore = false;
     this.isLoading = false;
@@ -198,9 +366,16 @@ export default class ActivityService extends Service {
   _processPhotoEvents(events) {
     if (events.length === 0) return false;
 
-    this._lastSocialEvents = [...this._lastSocialEvents, ...events];
+    // A photo may have been deleted between the fetch and this processing
+    // step (e.g. a targeted deletion lookup resolved in the meantime).
+    const alive = events.filter(
+      (e) => !this.nostrData.store.deletes?.check?.(e)
+    );
+    if (alive.length === 0) return false;
 
-    const filtered = events.filter((e) => this._matchesSourceMode(e));
+    this._lastSocialEvents = [...this._lastSocialEvents, ...alive];
+
+    const filtered = alive.filter((e) => this._matchesSourceMode(e));
     if (filtered.length === 0) return false;
 
     const newEntries = groupSocialPhotos(filtered);
@@ -256,11 +431,24 @@ export default class ActivityService extends Service {
     const newZapEntries = this._processZapEvents(events, this._userPubkey);
     if (newZapEntries.length === 0) return false;
 
-    this._zapItems = [...this._zapItems, ...newZapEntries];
+    // Deduplicate against existing entries (and within this batch) so
+    // re-fetching a window (e.g. after contacts arrive late) doesn't append
+    // the same zaps twice.
+    const existing = new Set(this._zapItems.map(zapEntryKey));
+    const deduped = [];
+    for (const entry of newZapEntries) {
+      const key = zapEntryKey(entry);
+      if (existing.has(key)) continue;
+      existing.add(key);
+      deduped.push(entry);
+    }
+    if (deduped.length === 0) return false;
+
+    this._zapItems = [...this._zapItems, ...deduped];
     this._mergeItems();
 
     void this.placeNameResolver
-      .resolveInBackground(newZapEntries)
+      .resolveInBackground(deduped)
       .then(() => this._mergeItems());
 
     return true;
@@ -276,12 +464,13 @@ export default class ActivityService extends Service {
    * @param {number} batchUntil End of the window (seconds)
    * @returns {Promise<boolean>} True if any events were found
    */
-  async _fetchAndProcessWindow(batchSince, batchUntil) {
+  async _fetchAndProcessWindow(batchSince, batchUntil, epoch = this._epoch) {
     const photoResult = await this.nostrData.fetchActivityPhotos(
       batchSince,
       batchUntil,
       this._sourceMode
     );
+    if (this._epoch !== epoch) return false;
 
     let zapResult = {
       cacheEvents: [],
@@ -293,6 +482,7 @@ export default class ActivityService extends Service {
         batchSince,
         batchUntil
       );
+      if (this._epoch !== epoch) return false;
     }
 
     // Phase 1: Process cache events immediately
@@ -316,6 +506,7 @@ export default class ActivityService extends Service {
       photoResult.networkEvents,
       zapResult.networkEvents,
     ]);
+    if (this._epoch !== epoch) return false;
 
     if (networkPhotos.length > 0) {
       added = this._processPhotoEvents(networkPhotos) || added;
@@ -336,13 +527,14 @@ export default class ActivityService extends Service {
    * @param {number} startUntil End of the first window (seconds)
    * @returns {Promise<void>}
    */
-  async _fetchWithBackoff(startSince, startUntil) {
+  async _fetchWithBackoff(startSince, startUntil, epoch = this._epoch) {
     let windowSize = SINCE_WINDOW;
     let batchSince = startSince;
     let batchUntil = startUntil;
 
     while (true) {
-      if (this._since === null) return; // stopped
+      // Stopped, or the feed was reset (new load / mode switch).
+      if (this._since === null || this._epoch !== epoch) return;
 
       // Clamp to MIN_SINCE — this is the final iteration if clamped
       const isFinal = batchSince < MIN_SINCE;
@@ -350,8 +542,14 @@ export default class ActivityService extends Service {
         batchSince = MIN_SINCE;
       }
 
-      const found = await this._fetchAndProcessWindow(batchSince, batchUntil);
+      const found = await this._fetchAndProcessWindow(
+        batchSince,
+        batchUntil,
+        epoch
+      );
+      if (this._epoch !== epoch) return;
       this._since = batchSince;
+      this.hasMore = !isFinal;
 
       if (found || isFinal) break;
 
@@ -477,7 +675,7 @@ export default class ActivityService extends Service {
 
     if (!this._profileSubs.has(pubkey)) {
       const sub = this.nostrData.store
-        .model(ProfileModel, pubkey)
+        .model(ProfileModel, this._profilePointer(entry, pubkey))
         .subscribe((profileContent) => {
           this._applyProfileToPubkey(pubkey, profileContent);
         });
@@ -485,6 +683,22 @@ export default class ActivityService extends Service {
     }
 
     this._applySenderProfile(entry, pubkey);
+  }
+
+  /**
+   * Builds the `ProfileModel` argument for a sender, adding the relay(s) the
+   * underlying content was seen on as relay hints. This lets the profile loader
+   * find metadata on the content's relay, not only the user's relays and the
+   * public directory relays.
+   *
+   * @param {object} entry An `ActivityEntry`
+   * @param {string} pubkey The sender pubkey
+   * @returns {string | { pubkey: string, relays: string[] }}
+   */
+  _profilePointer(entry, pubkey) {
+    const eventId = entry.photo?.eventId || entry.photos?.[0]?.eventId;
+    const relays = eventId ? this.nostrData.getEventRelays(eventId) : [];
+    return relays.length > 0 ? { pubkey, relays } : pubkey;
   }
 
   _applySenderProfile(entry, pubkey) {
@@ -519,6 +733,40 @@ export default class ActivityService extends Service {
     if (changed) {
       this.items = [...this.items];
     }
+  }
+
+  // Subscribe to the event store's kind-5 deletion stream, replacing any
+  // previous subscription so repeated loads/mode switches don't stack.
+  _subscribeToDeletions() {
+    this._unsubscribeDeletions();
+    const deleted$ = this.nostrData.store?.deletes?.deleted$;
+    if (!deleted$) return;
+    this._deletesSub = deleted$.subscribe((notification) => {
+      this._handleDeletion(notification);
+    });
+  }
+
+  _unsubscribeDeletions() {
+    if (this._deletesSub) {
+      this._deletesSub.unsubscribe();
+      this._deletesSub = null;
+    }
+  }
+
+  // Remove a deleted photo from the accumulated social events and regroup.
+  // Per NIP-09 only a same-author match is removed: the deleting event's
+  // pubkey (`pointer.author`) must equal the photo's author.
+  _handleDeletion(notification) {
+    const pointer = notification?.pointer;
+    if (!pointer || !pointer.id) return;
+
+    const before = this._lastSocialEvents.length;
+    this._lastSocialEvents = this._lastSocialEvents.filter(
+      (event) => !(event.id === pointer.id && event.pubkey === pointer.author)
+    );
+
+    if (this._lastSocialEvents.length === before) return;
+    this._updateSocialItems(this._lastSocialEvents);
   }
 
   _cleanupProfileSubs() {

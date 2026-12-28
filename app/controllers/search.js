@@ -1,8 +1,18 @@
 import Controller from '@ember/controller';
 import { service } from '@ember/service';
 import { task } from 'ember-concurrency';
-import { getDistance, hasCoordinates } from '../utils/geo';
+import { getDistance } from '../utils/geo';
 import { NEARBY_CATEGORY } from '../utils/poi-categories';
+import { nostrEventRouteParam } from '../utils/nostr';
+
+// Parses an optional coordinate query param. Presence (not truthiness) decides
+// whether a value exists, so `0` — a valid latitude/longitude on the equator or
+// prime meridian — is kept.
+function parseCoordinate(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const parsed = typeof value === 'number' ? value : parseFloat(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
 
 export default class SearchController extends Controller {
   @service osm;
@@ -11,6 +21,8 @@ export default class SearchController extends Controller {
   @service storage;
   @service router;
   @service toast;
+  @service nearbySearch;
+  @service('photo-contribution') photoContribution;
 
   queryParams = ['lat', 'lon', 'q', 'selected', 'category'];
 
@@ -20,48 +32,54 @@ export default class SearchController extends Controller {
   selected = null;
   category = null;
 
-  async fetchNearbyPois(lat, lon) {
-    const searchRadius = 50;
-
-    // Fetch POIs from Overpass
-    let pois = await this.osm.getNearbyPois(lat, lon, searchRadius);
-
-    // Get cached/saved places in search radius
-    const localMatches = this.storage.savedPlaces.filter((p) => {
-      const dist = getDistance(lat, lon, p.lat, p.lon);
-      return dist <= searchRadius;
-    });
-
-    // Merge local matches
-    localMatches.forEach((local) => {
-      const exists = pois.find(
-        (poi) =>
-          (local.osmId && poi.osmId === local.osmId) ||
-          (poi.id && poi.id === local.id)
-      );
-
-      if (!exists) {
-        pois.push(local);
-      }
-    });
-
-    // Sort by distance from the search center
-    return pois
-      .map((p) => ({
-        ...p,
-        _distance: getDistance(lat, lon, p.lat, p.lon),
-      }))
-      .sort((a, b) => a._distance - b._distance);
+  async fetchNearbyPois(lat, lon, options) {
+    return this.nearbySearch.perform(lat, lon, options);
   }
 
   fetchResultsTask = task({ restartable: true }, async (params) => {
-    // 1. Check if the incoming parameters match our currently loaded search
+    // A Nostr event reference (typed into the search field or reached via a
+    // direct /search?q=<ref> link) is handled by the /e/ route, never by a
+    // Photon/bookmark search. Do this before any sidebar or loading state is
+    // touched so references never flash search UI.
+    const nostrRef = params.q ? nostrEventRouteParam(params.q) : null;
+    if (nostrRef) {
+      this.router.replaceWith('event', nostrRef);
+      return;
+    }
+
+    const explicitLat = parseCoordinate(params.lat);
+    const explicitLon = parseCoordinate(params.lon);
+
+    // Photo-first searches deliberately keep the camera's coordinates in memory
+    // (never in the URL/history). A nearby search without explicit coordinates
+    // therefore falls back to the pending photo's location.
+    const photoLocation = this.photoContribution.location;
+    const photoSeq = this.photoContribution.locationSeq;
+    const isPhotoNearby =
+      !params.q &&
+      params.category === NEARBY_CATEGORY.id &&
+      explicitLat === null &&
+      explicitLon === null &&
+      Boolean(photoLocation);
+
+    let lat = explicitLat;
+    let lon = explicitLon;
+    if (isPhotoNearby) {
+      lat = photoLocation.lat;
+      lon = photoLocation.lon;
+    }
+
+    // 1. Check if the incoming parameters match our currently loaded search.
+    // The photo sequence is part of the identity so replacing the photo triggers
+    // a fresh search even though its coordinates never change the URL.
+    const currentSearchSeq = this.mapUi.currentSearchPhotoSeq ?? null;
     const isSameSearch =
       this.mapUi.currentSearch &&
       params.q === this.mapUi.currentSearch.q &&
       params.category === this.mapUi.currentSearch.category &&
       params.lat === this.mapUi.currentSearch.lat &&
-      params.lon === this.mapUi.currentSearch.lon;
+      params.lon === this.mapUi.currentSearch.lon &&
+      (isPhotoNearby ? photoSeq : null) === currentSearchSeq;
 
     const hasResults =
       this.mapUi.searchResults && this.mapUi.searchResults.length > 0;
@@ -78,17 +96,15 @@ export default class SearchController extends Controller {
     this.mapUi.hideSidebar();
     this.mapUi.clearSearchResults();
 
-    const lat = params.lat == null ? null : parseFloat(params.lat);
-    const lon = params.lon == null ? null : parseFloat(params.lon);
-    const hasLocation = hasCoordinates(lat, lon);
+    const hasCoords = lat !== null && lon !== null;
     let pois = [];
     let loadingType = null;
     let loadingValue = null;
 
     try {
-      // Case 0: Nearby Search (map click or ?category=nearby)
+      // Case 0: Nearby Search (map click, photo-first search or ?category=nearby)
       const isNearbySearch =
-        hasLocation &&
+        hasCoords &&
         !params.q &&
         (!params.category || params.category === NEARBY_CATEGORY.id);
 
@@ -97,10 +113,12 @@ export default class SearchController extends Controller {
         loadingValue = 'nearby';
         this.mapUi.startLoading(loadingType, loadingValue);
 
-        pois = await this.fetchNearbyPois(lat, lon);
+        pois = isPhotoNearby
+          ? await this.nearbySearch.performWidening(lat, lon)
+          : await this.fetchNearbyPois(lat, lon);
       }
       // Case 1: Category Search (category parameter present)
-      else if (params.category && hasLocation) {
+      else if (params.category && hasCoords) {
         loadingType = 'category';
         loadingValue = params.category;
         this.mapUi.startLoading(loadingType, loadingValue);
@@ -172,7 +190,13 @@ export default class SearchController extends Controller {
       }
     } catch (error) {
       console.error('Search request failed.', error);
+      this.mapUi.searchFailed = true;
       this.toast.show('Search request failed. Please try again.');
+      if (isPhotoNearby) {
+        // Keep the pending photo (and its panel) visible so the user can retry
+        // instead of losing sight of the contribution.
+        this.mapUi.showSidebar();
+      }
       this.mapUi.stopSearch();
       return;
     } finally {
@@ -198,6 +222,7 @@ export default class SearchController extends Controller {
         lat: params.lat,
         lon: params.lon,
       };
+      this.mapUi.currentSearchPhotoSeq = isPhotoNearby ? photoSeq : null;
     }
 
     const targetName = params.selected || params.q;

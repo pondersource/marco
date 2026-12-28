@@ -30,7 +30,7 @@ const esmParserOptions = {
 };
 
 export default defineConfig([
-  globalIgnores(['dist/', 'coverage/', 'release/', '!**/.*']),
+  globalIgnores(['dist/', 'coverage/', 'release/', 'tools/release/', '!**/.*']),
   js.configs.recommended,
   eslintConfigPrettier,
   ember.configs.base,
@@ -64,6 +64,7 @@ export default defineConfig([
     },
   },
   {
+    ...qunit.configs.recommended,
     files: ['tests/**/*-test.{js,gjs}'],
     plugins: {
       qunit,
@@ -73,6 +74,7 @@ export default defineConfig([
    * CJS node files
    */
   {
+    ...n.configs['flat/recommended-script'],
     files: ['**/*.cjs', 'config/**/*.js', 'ember-cli-build.js'],
     plugins: {
       n,
@@ -90,6 +92,7 @@ export default defineConfig([
    * ESM node files
    */
   {
+    ...n.configs['flat/recommended-module'],
     files: ['**/*.mjs'],
     plugins: {
       n,

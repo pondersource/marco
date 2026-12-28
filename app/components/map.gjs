@@ -1,7 +1,9 @@
 import Component from '@glimmer/component';
-import { hasCoordinates } from '../utils/geo';
 import { service } from '@ember/service';
+import { untrack } from '@glimmer/validator';
 import { modifier } from 'ember-modifier';
+import photoDropTarget from '../modifiers/photo-drop-target';
+import CameraIcon from './icon';
 import 'ol/ol.css';
 import OlMap from 'ol/Map.js';
 import { defaults as defaultControls, Control } from 'ol/control.js';
@@ -24,6 +26,14 @@ import { getIcon } from '../utils/icons';
 import { getIconNameForTags } from '../utils/osm-icons';
 import { NEARBY_CATEGORY } from '../utils/poi-categories';
 
+// A place coordinate is usable when it is an actual number, including 0
+// (equator / prime meridian). Accepts numeric strings like the rest of the app.
+function hasCoordinates(lat, lon) {
+  if (lat === null || lat === undefined || lat === '') return false;
+  if (lon === null || lon === undefined || lon === '') return false;
+  return Number.isFinite(Number(lat)) && Number.isFinite(Number(lon));
+}
+
 export default class MapComponent extends Component {
   @service osm;
   @service storage;
@@ -31,6 +41,24 @@ export default class MapComponent extends Component {
   @service router;
   @service settings;
   @service nostrData;
+  @service nostrAuth;
+  @service('photo-contribution') photoContribution;
+  @service viewport;
+  @service toast;
+
+  // Dragging a photo onto the map is a desktop-only shortcut, and (like the
+  // header button) only makes sense once an identity can publish it.
+  get canDropPhoto() {
+    return !this.viewport.isMobile && this.nostrAuth.isConnected;
+  }
+
+  dropPhoto = (files) => {
+    if (files.length > 1) {
+      this.toast.show('Please drop one photo at a time.');
+    } else if (files.length === 1) {
+      this.photoContribution.choose(files[0]);
+    }
+  };
 
   mapInstance;
   bookmarkSource;
@@ -43,6 +71,15 @@ export default class MapComponent extends Component {
   crosshairElement;
   crosshairOverlay;
   ignoreNextMapClick = false;
+  lastSheetSnapSeq;
+  lastSnapInsetPx;
+  // A place selected on mobile while its destination bottom sheet was still
+  // settling. The camera move is deferred until the sheet publishes its height
+  // (see syncSheetInset) so a stale animation cannot push the marker off-screen.
+  pendingPlacePosition = null;
+  // Photo-first: the pending photo's coordinates, deferred on mobile until the
+  // results sheet settles (same reasoning as pendingPlacePosition).
+  pendingPhotoCoords = null;
 
   setupMap = modifier((element) => {
     if (this.mapInstance) return;
@@ -276,8 +313,11 @@ export default class MapComponent extends Component {
       view: view,
       controls: defaultControls({
         zoom: true,
+        // Use a proper minus (U+2212) instead of OL's default en dash
+        // (U+2013), which renders visibly low in the button.
+        zoomOptions: { zoomOutLabel: '\u2212' },
         rotate: true,
-        attribution: true,
+        attributionOptions: { collapsible: false },
       }),
       interactions: defaultInteractions({
         dragPan: false, // Disable default DragPan to add a custom one
@@ -324,6 +364,20 @@ export default class MapComponent extends Component {
       stopEvent: false, // Let clicks pass through
     });
     this.mapInstance.addOverlay(this.selectedPinOverlay);
+
+    // Temporary camera marker for the photo-first flow. It marks where a photo
+    // was taken until the user confirms a place; it is not a place marker.
+    this.photoMarkerElement = document.createElement('div');
+    this.photoMarkerElement.className = 'photo-marker';
+    this.photoMarkerElement.innerHTML = `
+      <span class="photo-marker-icon">${getIcon('camera')}</span>
+    `;
+    this.photoMarkerOverlay = new Overlay({
+      element: this.photoMarkerElement,
+      positioning: 'center-center',
+      stopEvent: false,
+    });
+    this.mapInstance.addOverlay(this.photoMarkerOverlay);
 
     // Crosshair Overlay (for Creating New Place)
     this.crosshairElement = document.createElement('div');
@@ -402,7 +456,7 @@ export default class MapComponent extends Component {
     locateBtn.style.display = 'flex';
     locateBtn.style.alignItems = 'center';
     locateBtn.style.justifyContent = 'center';
-    locateBtn.innerHTML = `<span class="icon" style="width: 14px; height: 14px; display: flex;">${getIcon('navigation')}</span>`;
+    locateBtn.innerHTML = `<span class="icon">${getIcon('crosshair')}</span>`;
     locateBtn.title = 'Locate Me';
     locateElement.appendChild(locateBtn);
 
@@ -643,7 +697,9 @@ export default class MapComponent extends Component {
       this.selectedShapeSource.clear();
     }
 
-    if (hasCoordinates(selected?.lat, selected?.lon)) {
+    if (selected && hasCoordinates(selected.lat, selected.lon)) {
+      // A selection supersedes any photo move still waiting for the search sheet.
+      this.pendingPhotoCoords = null;
       const coords = fromLonLat([selected.lon, selected.lat]);
       this.selectedPinOverlay.setPosition(coords);
 
@@ -665,26 +721,78 @@ export default class MapComponent extends Component {
         }
       }
 
-      if (options.preventZoom) {
-        // If we are preventing zoom (e.g. user clicked a bookmark), we rely on visibility check.
-        // This avoids unnecessary panning if the place is already visible.
-        // But if the place has a bbox that doesn't fit in the current view, zoom out to fit it.
-        if (selected.bbox && !this.bboxFitsInView(selected.bbox)) {
-          this.zoomToBbox(selected.bbox);
-        } else {
-          this.handlePinVisibility(coords, { maintainZoom: true });
-        }
-      } else if (selected.bbox) {
-        this.zoomToBbox(selected.bbox);
-      } else {
-        this.handlePinVisibility(coords);
+      // On mobile, the destination bottom sheet may not have settled yet:
+      // selecting a place from a fully expanded search sheet would otherwise
+      // read the *outgoing* sheet's (huge) covered height and aim the marker
+      // behind the header, before a settle-time correction fights that
+      // animation. Defer the camera move until the place sheet is ready.
+      // isSidebarVisible is read untracked: subscribing would re-run this
+      // modifier (restarting the pin animation) whenever the sidebar toggles.
+      const size = this.mapInstance.getSize();
+      const needsReadySheet =
+        size[0] <= 768 &&
+        untrack(() => this.mapUi.isSidebarVisible) &&
+        (this.mapUi.sheetInsetKey !== 'place' || !this.mapUi.sheetInsetReady);
+
+      if (needsReadySheet) {
+        this.pendingPlacePosition = { selected, options };
+        return;
       }
+
+      this.pendingPlacePosition = null;
+      this.positionSelectedPlace(selected, options);
     } else {
+      this.pendingPlacePosition = null;
       this.selectedPinElement.classList.remove('active');
       // Hide it effectively by moving it away or just relying on display:none in CSS
       this.selectedPinOverlay.setPosition(undefined);
     }
   });
+
+  // Move the camera to reveal the selected place. Split out of updateSelectedPin
+  // so mobile can defer it until the destination bottom sheet has settled and
+  // published its height.
+  positionSelectedPlace(selected, options = {}) {
+    if (!selected) return;
+    const coords = fromLonLat([selected.lon, selected.lat]);
+
+    if (options.preventZoom) {
+      // If we are preventing zoom (e.g. user clicked a bookmark), we rely on visibility check.
+      // This avoids unnecessary panning if the place is already visible.
+      // But if the place has a bbox that doesn't fit in the current view, zoom out to fit it.
+      if (selected.bbox && !this.bboxFitsInView(selected.bbox)) {
+        this.zoomToBbox(selected.bbox);
+      } else {
+        this.handlePinVisibility(coords, { maintainZoom: true });
+      }
+    } else if (selected.bbox) {
+      this.zoomToBbox(selected.bbox);
+    } else {
+      this.handlePinVisibility(coords);
+    }
+  }
+
+  // Geometry of the usable map area above the mobile bottom sheet, measured
+  // from the bottom of the header to the top of the sheet. The inset is read
+  // untracked so this can run from the selection/pin modifiers without
+  // tracking the per-drag-frame sheet height (which would restart the pin
+  // animation on every frame).
+  getMobileViewport() {
+    const size = this.mapInstance.getSize();
+    const inset = untrack(() => this.mapUi.sheetInsetPx);
+    const headerEl = document.querySelector('.app-header');
+    const top = headerEl ? headerEl.offsetHeight : 60;
+    const bottom = size[1] - inset;
+    const height = Math.max(0, bottom - top);
+
+    return {
+      top,
+      bottom,
+      height,
+      centerY: top + height / 2,
+      inset,
+    };
+  }
 
   bboxFitsInView(bbox) {
     if (!this.mapInstance || !bbox) return true;
@@ -719,16 +827,20 @@ export default class MapComponent extends Component {
       size[0] * 0.15, // Left
     ];
 
-    // Mobile: Bottom sheet covers 50% of the screen height
+    // Mobile: fit into the area between the header and the top of the bottom
+    // sheet. The inset is read untracked: this runs from updateSelectedPin, and
+    // tracking it would re-run that modifier (restarting the pin drop-in and
+    // re-targeting the view) on every drag frame.
     if (size[0] <= 768) {
-      // We want the geometry to be centered in the top 50% of the screen.
-      // Top padding: 15% of the VISIBLE height (size[1] * 0.5)
-      const visibleHeight = size[1] * 0.5;
-      const topPadding = visibleHeight * 0.15;
-      const bottomPadding = size[1] * 0.5 + visibleHeight * 0.15; // Sheet + padding
+      const viewport = this.getMobileViewport();
 
-      padding[0] = topPadding;
-      padding[2] = bottomPadding;
+      // No usable area (e.g. a fully expanded sheet): skip the fit so the view
+      // is not pushed somewhere the marker cannot be seen.
+      if (viewport.height <= 0) return;
+
+      const margin = viewport.height * 0.15;
+      padding[0] = viewport.top + margin; // Top
+      padding[2] = viewport.inset + margin; // Bottom
     }
     // Desktop: Sidebar covers left side (approx 400px)
     else if (this.args.isSidebarOpen) {
@@ -746,6 +858,7 @@ export default class MapComponent extends Component {
 
     const currentZoom = view.getZoom();
 
+    view.cancelAnimations();
     view.fit(extent, {
       padding: padding,
       duration: 1000,
@@ -789,7 +902,12 @@ export default class MapComponent extends Component {
     }
   }
 
-  animateToSmartCenter(coords, zoom = null) {
+  animateToSmartCenter(
+    coords,
+    zoom = null,
+    duration = 1000,
+    reserveSidebar = false
+  ) {
     if (!this.mapInstance) return;
 
     const size = this.mapInstance.getSize();
@@ -802,31 +920,27 @@ export default class MapComponent extends Component {
 
     let targetCenter = coords;
 
-    // Check if mobile (width <= 768px matches CSS)
+    // Mobile (width <= 768px matches CSS). The desktop sidebar branch below
+    // must never run here: it shifts the map center left to make room for the
+    // sidebar, which pushes the pin to the right edge on a phone.
     if (size[0] <= 768) {
-      // On mobile, the bottom 50% is covered by the sheet.
-      // We want the pin to be in the center of the TOP 50% (visible area), minus the header.
+      const viewport = this.getMobileViewport();
 
-      const height = size[1];
-      const headerEl = document.querySelector('.app-header');
-      const headerHeight = headerEl ? headerEl.offsetHeight : 60;
+      // A fully expanded sheet leaves no usable area above it; positioning
+      // would push the marker off-screen, so leave the view alone.
+      if (viewport.height <= 0) return;
 
-      // Visible area is from headerHeight to height / 2 (bottom sheet covers bottom 50%)
-      const visibleCenterY = headerHeight + (height / 2 - headerHeight) / 2;
-
-      // The map center is at y = height * 0.50.
-      // So the pin is "above" the center by (height/2 - visibleCenterY) pixels.
-      // To put the pin there, the map center needs to be "below" the pin by that amount.
-      const offsetPixels = height / 2 - visibleCenterY; // Distance from desired pin pos to map center
+      // The map center sits at y = size[1] / 2. The marker should land at the
+      // center of the usable area, so shift the camera down by the difference.
+      const offsetPixels = size[1] / 2 - viewport.centerY;
       const offsetMapUnits = offsetPixels * resolution;
 
-      // Shift center SOUTH (decrease Y).
-      // Note: In Web Mercator (EPSG:3857), Y increases North.
-      // To move the camera South (Lower Y), we subtract.
+      // Shift center SOUTH (decrease Y). In Web Mercator (EPSG:3857) Y
+      // increases North, so moving the camera South means subtracting.
       targetCenter = [coords[0], coords[1] - offsetMapUnits];
     }
     // Desktop: Check if sidebar is open
-    else if (this.args.isSidebarOpen) {
+    else if (reserveSidebar || this.args.isSidebarOpen) {
       const sidebarWidthVar = getComputedStyle(document.documentElement)
         .getPropertyValue('--sidebar-width')
         .trim();
@@ -850,7 +964,7 @@ export default class MapComponent extends Component {
 
     const animationOptions = {
       center: targetCenter,
-      duration: 1000,
+      duration,
       easing: (t) => t * (2 - t), // Ease-out
     };
 
@@ -858,6 +972,10 @@ export default class MapComponent extends Component {
       animationOptions.zoom = zoom;
     }
 
+    // A newer camera move (e.g. a deferred initial position landing after a
+    // resize recenter) must win over any still-running one instead of letting
+    // the fastest animation finish last and leave the marker off-target.
+    view.cancelAnimations();
     view.animate(animationOptions);
   }
 
@@ -880,14 +998,25 @@ export default class MapComponent extends Component {
     const headerEl = document.querySelector('.app-header');
     const headerHeight = headerEl ? headerEl.offsetHeight : 60;
 
-    // 1. Mobile Bottom Sheet Logic (Screen <= 768px)
+    // 1. Mobile Bottom Sheet Logic (Screen <= 768px). Always taken on mobile so
+    // the desktop sidebar branch (which shifts the pin right) can never run
+    // there, even before the sheet has published its inset.
     if (size[0] <= 768) {
-      const height = size[1];
-      const splitPoint = height / 2;
+      const viewport = this.getMobileViewport();
 
-      // If in bottom half
-      if (pixel[1] > splitPoint) {
-        targetPixelY = headerHeight + (height / 2 - headerHeight) / 2; // Target: Center of visible area above bottom sheet
+      // No usable area (e.g. fully expanded sheet): leave the view alone.
+      if (viewport.height <= 0) return;
+
+      // The marker is anchored at its bottom tip, so its body extends upward
+      // from the coordinate. Pan if the tip is under the sheet or the body is
+      // clipped by the header.
+      const markerHeight = this.selectedPinElement?.offsetHeight || 40;
+
+      if (
+        pixel[1] > viewport.bottom ||
+        pixel[1] - markerHeight < viewport.top
+      ) {
+        targetPixelY = viewport.centerY;
         needsPan = true;
       }
     }
@@ -1007,6 +1136,128 @@ export default class MapComponent extends Component {
     }
   });
 
+  // Photo-first: show a temporary camera marker at the pending photo's
+  // coordinates and move the camera there once. Reading `location` here means
+  // the marker also disappears the moment the contribution is cancelled.
+  syncPhotoMarker = modifier(() => {
+    if (!this.mapInstance) return;
+
+    const location = this.photoContribution.location;
+    const hasLocation =
+      location &&
+      Number.isFinite(location.lat) &&
+      Number.isFinite(location.lon);
+
+    if (!hasLocation) {
+      this.pendingPhotoCoords = null;
+      this.photoMarkerOverlay?.setPosition(undefined);
+      this.photoMarkerElement?.classList.remove('active');
+      return;
+    }
+
+    const coords = fromLonLat([location.lon, location.lat]);
+    if (this.photoMarkerOverlay && this.photoMarkerElement) {
+      this.photoMarkerOverlay.setPosition(coords);
+      // Reset the drop-in animation.
+      this.photoMarkerElement.classList.remove('active');
+      void this.photoMarkerElement.offsetWidth;
+      this.photoMarkerElement.classList.add('active');
+    }
+
+    // On mobile, the results sheet opens right after the photo is picked. Defer
+    // the camera move until it has published its height so the marker does not
+    // end up behind the sheet (mirrors the selected-place handling).
+    const size = this.mapInstance.getSize();
+    const needsReadySheet =
+      size[0] <= 768 &&
+      untrack(() => this.mapUi.isSidebarVisible) &&
+      (this.mapUi.sheetInsetKey !== 'search' || !this.mapUi.sheetInsetReady);
+
+    if (needsReadySheet) {
+      this.pendingPhotoCoords = coords;
+      return;
+    }
+
+    this.pendingPhotoCoords = null;
+    // The results sidebar may still be opening. Reserve its space without
+    // tracking @isSidebarOpen, which would refocus the photo on route changes.
+    this.animateToSmartCenter(coords, 17, 1000, true);
+  });
+
+  // Keep the CSS `--sheet-inset` custom property on the map container in sync
+  // with the mobile bottom sheet. The crosshair (a child of the map container)
+  // reads it via CSS. When a drag settles (snapSeq changes) we re-center the
+  // selected pin in the resized visible area, or pan it clear of the sheet when
+  // the detent did not change, but never per drag frame.
+  syncSheetInset = modifier((element, [inset, snapSeq]) => {
+    element.style.setProperty('--sheet-inset', `${inset || 0}px`);
+
+    const isInitialRun = this.lastSheetSnapSeq === undefined;
+    const settled = !isInitialRun && snapSeq !== this.lastSheetSnapSeq;
+    this.lastSheetSnapSeq = snapSeq;
+    if (!settled) return;
+
+    const currentInset = inset || 0;
+    const changed =
+      this.lastSnapInsetPx !== undefined &&
+      Math.abs(currentInset - this.lastSnapInsetPx) > 1;
+    this.lastSnapInsetPx = currentInset;
+
+    // Photo-first: a pending photo's camera move is deferred until the results
+    // sheet settles (see syncPhotoMarker).
+    if (this.pendingPhotoCoords) {
+      if (
+        this.mapUi.sheetInsetKey !== 'search' ||
+        !this.mapUi.sheetInsetReady
+      ) {
+        return;
+      }
+      if (this.getMobileViewport().height <= 0) return;
+
+      const photoCoords = this.pendingPhotoCoords;
+      this.pendingPhotoCoords = null;
+      this.animateToSmartCenter(photoCoords, 17);
+      return;
+    }
+
+    const place = this.mapUi.selectedPlace;
+    if (!place || !hasCoordinates(place.lat, place.lon)) return;
+    const coords = fromLonLat([place.lon, place.lat]);
+
+    // A place selected while its destination sheet was still settling had its
+    // camera move deferred (see updateSelectedPin). Position it once now that
+    // the sheet has published its height, instead of running the resize branch
+    // (which would let a stale animation override the corrected position).
+    if (this.pendingPlacePosition) {
+      if (this.mapUi.sheetInsetKey !== 'place' || !this.mapUi.sheetInsetReady) {
+        return;
+      }
+      // No usable area yet (e.g. the place sheet is remembered as fully
+      // expanded): keep the pending move until it is collapsed enough.
+      if (this.getMobileViewport().height <= 0) return;
+
+      const { selected, options } = this.pendingPlacePosition;
+      this.pendingPlacePosition = null;
+      if (selected === place) {
+        this.positionSelectedPlace(selected, options);
+      }
+      return;
+    }
+
+    if (changed) {
+      // A resize: re-center the place in the visible area above the sheet,
+      // matching the 300ms sheet transition.
+      this.animateToSmartCenter(coords, null, 300);
+    } else {
+      // A settle that kept the same detent (including the first one, where
+      // there is no previous inset to compare against): only pan if the marker
+      // ended up hidden behind the sheet or the header. This is the safety net
+      // that updateSelectedPin used to provide per frame before the inset reads
+      // were untracked.
+      this.panIfObscured(coords);
+    }
+  });
+
   decodeVectorTileOsmFeature(feature) {
     if (!feature?.getId || !feature?.get) {
       return { decoded: null, reason: 'feature does not expose get()/getId()' };
@@ -1075,44 +1326,37 @@ export default class MapComponent extends Component {
     const crosshairPixelY =
       crosshairRect.top + crosshairRect.height / 2 - mapRect.top;
 
-    // 2. Get the center pixel of the map viewport
-    const size = this.mapInstance.getSize();
-    const mapCenterX = size[0] / 2;
-    const mapCenterY = size[1] / 2;
-
-    // 3. Calculate the offset (how far the crosshair is from the geometric center)
-    const offsetX = crosshairPixelX - mapCenterX;
-    const offsetY = crosshairPixelY - mapCenterY;
-
-    // 4. Calculate the new map center
-    // We want 'targetCoords' to be at [crosshairPixelX, crosshairPixelY].
-    // If we center the map on 'targetCoords', it will be at [mapCenterX, mapCenterY].
-    // So we need to shift the map center by the OPPOSITE of the offset.
+    // 2. Find which map coordinate currently sits under the crosshair. Panning
+    // the map translates every coordinate by the same vector, so moving the
+    // center by (target - coordsUnderCrosshair) puts `targetCoords` exactly
+    // under the crosshair. Doing it through the view (rather than scaling the
+    // pixel offset from the viewport center by the resolution) keeps this
+    // correct when the map is rotated: the old north-up pixel math drifted by
+    // the rotation angle on every `moveend`, so a rotated map kept sliding and
+    // never converged.
     const view = this.mapInstance.getView();
-    const resolution = view.getResolution();
+    const coordsUnderCrosshair = this.mapInstance.getCoordinateFromPixel([
+      crosshairPixelX,
+      crosshairPixelY,
+    ]);
 
-    const offsetMapUnitsX = offsetX * resolution;
-    const offsetMapUnitsY = -offsetY * resolution; // Y is inverted in pixel vs map coords
-
-    const targetX = targetCoords[0];
-    const targetY = targetCoords[1];
-
-    const newCenterX = targetX - offsetMapUnitsX;
-    const newCenterY = targetY - offsetMapUnitsY;
-
-    // Only animate if the difference is significant (avoid micro-jitters/loops)
     const currentCenter = view.getCenter();
-    const dist = Math.sqrt(
-      Math.pow(currentCenter[0] - newCenterX, 2) +
-        Math.pow(currentCenter[1] - newCenterY, 2)
-    );
+    const deltaX = targetCoords[0] - coordsUnderCrosshair[0];
+    const deltaY = targetCoords[1] - coordsUnderCrosshair[1];
+    const newCenter = [currentCenter[0] + deltaX, currentCenter[1] + deltaY];
+
+    // 3. Only animate if the difference is significant (avoid micro-jitters/
+    // loops). The delta is the exact center shift we would apply, so its length
+    // is how far the crosshair is from the target.
+    const resolution = view.getResolution();
+    const dist = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
 
     // 1 meter is approx 1 unit in Mercator near equator, varies by latitude.
     // Resolution at zoom 18 is approx 0.6m/pixel.
     // Let's use a small pixel threshold.
     if (dist > resolution * 5) {
       view.animate({
-        center: [newCenterX, newCenterY],
+        center: newCenter,
         duration: 800,
         easing: (t) => t * (2 - t), // Ease-out
       });
@@ -1382,12 +1626,25 @@ export default class MapComponent extends Component {
     <div
       class="map-container {{if @isSidebarOpen 'sidebar-open'}}"
       {{this.setupMap}}
+      {{photoDropTarget this.dropPhoto this.canDropPhoto this.mapUi.isCreating}}
       {{this.updateInteractions}}
       {{this.updateBookmarks}}
       {{this.updateSearchResults}}
       {{this.updateSelectedPin}}
       {{this.syncPulse}}
       {{this.syncCreationMode}}
-    ></div>
+      {{this.syncPhotoMarker}}
+      {{this.syncSheetInset this.mapUi.sheetInsetPx this.mapUi.sheetSnapSeq}}
+    >
+      <div class="photo-drop-overlay" aria-hidden="true">
+        <span>
+          <CameraIcon
+            @name="feather-camera"
+            @size={{24}}
+            @color="#2a3743"
+          />Drop photo to add it
+        </span>
+      </div>
+    </div>
   </template>
 }

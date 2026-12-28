@@ -6,14 +6,15 @@ Marco fetches Nostr content (currently kind 360 place photos, later kind 30360 r
 
 ## Trust Model
 
-| Rule                     | Description                                                                                                  |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| **Required relays**      | Always trusted (e.g. `wss://nostr.kosmos.org`). Cannot be untrusted.                                         |
-| **Custom relays**        | Untrusted by default. Users toggle them to trusted in **Settings → Nostr → Read Relays**.                    |
-| **Own content**          | Events authored by the connected user's pubkey are always trusted.                                           |
-| **Non-content kinds**    | Kind 5 deletions and metadata always pass through unfiltered.                                                |
-| **Provenance upgrades**  | If an event is first seen on an untrusted relay and later on a trusted one, it becomes visible.              |
-| **Hiding, not blocking** | Untrusted content is cached and stored; it is filtered at presentation time so it can be revealed on demand. |
+| Rule                     | Description                                                                                                                                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Required relays**      | Always trusted (e.g. `wss://nostr.kosmos.org`). Cannot be untrusted.                                                                                                                              |
+| **Custom relays**        | Untrusted by default. Users toggle them to trusted in **Settings → Nostr → Read Relays**.                                                                                                         |
+| **Submission relay**     | `wss://submit.nostr.kosmos.org` is a built-in **untrusted** configured read relay. It is never a required relay, so its content is not trusted until it is also seen on `wss://nostr.kosmos.org`. |
+| **Own content**          | Events authored by the connected user's pubkey are always trusted.                                                                                                                                |
+| **Non-content kinds**    | Kind 5 deletions and metadata always pass through unfiltered.                                                                                                                                     |
+| **Provenance upgrades**  | If an event is first seen on an untrusted relay and later on a trusted one, it becomes visible.                                                                                                   |
+| **Hiding, not blocking** | Untrusted content is cached and stored; it is filtered at presentation time so it can be revealed on demand.                                                                                      |
 
 ## How It Works Under the Hood
 
@@ -44,18 +45,41 @@ Marco fetches Nostr content (currently kind 360 place photos, later kind 30360 r
 ### 5. Deletions
 
 - When a kind 5 deletion event enters the store, provenance entries for the referenced event IDs are removed from memory and IndexedDB.
+- **Author rule (NIP-09):** a deletion is only honored when the kind 5 event's `pubkey` equals the referenced event's author pubkey. A forged cross-author deletion is ignored, in both the store/provenance path (`NostrDataService`) and the contributions grouping (`applyDeletions`). If the referenced event's author cannot be established, the deletion is not treated as effective.
+
+## Submission Relay
+
+Marco publishes new place photos (kind 360) to `wss://submit.nostr.kosmos.org`
+(`DEFAULT_WRITE_RELAYS`). A moderation service validates submissions and promotes
+approved, author-signed events to `wss://nostr.kosmos.org`.
+
+Because the submission relay is open-write, Marco also reads from it — but as an
+**untrusted** configured relay, not a required one:
+
+- `wss://submit.nostr.kosmos.org` is merged into `configuredReadRelays` (so it is
+  read) but deliberately kept out of `requiredReadRelays` (which feeds
+  `trustedRelays`).
+- Submitted content therefore stays hidden by default until it is also observed on
+  `wss://nostr.kosmos.org` (the provenance-upgrade rule above), while the user's own
+  uploads remain visible immediately (own-content rule).
+- Users can remove the relay via `settings.nostrReadRelayExclusions` like any other
+  configured read relay.
+- `loadProfile` also requests from `activeWriteRelays`, so kind 0 profile lookups
+  reach the submission relay too. This is harmless: Marco only reads kind 0 (it never
+  publishes it), and an untrusted relay cannot make content trusted.
 
 ## Key Code Paths
 
-| File                                         | What it does                                                                                                                          |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `app/services/nostr-data.js`                 | `_requestContentWithProvenance()`, `isTrustedEvent()`, `partitionByTrust()`, `trustedRelays` getter, provenance hydration/persistence |
-| `app/services/settings.js`                   | `nostrTrustedRelays` setting (null = required relays only)                                                                            |
-| `app/components/app-menu/settings/nostr.gjs` | Per-relay shield toggle in read-relay list                                                                                            |
-| `app/components/place-details.gjs`           | Hidden-content reveal link in meta section                                                                                            |
-| `app/utils/nostr.js`                         | `relayUrlMatches()` normalization/matching helper                                                                                     |
-| `app/utils/icons.js`                         | `shield` icon used for trusted state                                                                                                  |
-| `app/styles/app.css`                         | `.btn-trust-relay` styles in relay settings                                                                                           |
+| File                                         | What it does                                                                                                                                               |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/services/nostr-data.js`                 | `_requestContentWithProvenance()`, `isTrustedEvent()`, `partitionByTrust()`, `trustedRelays` getter, provenance hydration/persistence, kind-5 author check |
+| `app/utils/contributions.js`                 | `applyDeletions()` — applies kind 5 deletions with the NIP-09 author rule                                                                                  |
+| `app/services/settings.js`                   | `nostrTrustedRelays` setting (null = required relays only)                                                                                                 |
+| `app/components/app-menu/settings/nostr.gjs` | Per-relay shield toggle in read-relay list                                                                                                                 |
+| `app/components/place-details.gjs`           | Hidden-content reveal link in meta section                                                                                                                 |
+| `app/utils/nostr.js`                         | `relayUrlMatches()` normalization/matching helper                                                                                                          |
+| `app/utils/icons.js`                         | `shield` icon used for trusted state                                                                                                                       |
+| `app/styles/app.css`                         | `.btn-trust-relay` styles in relay settings                                                                                                                |
 
 ## Extending the Feature
 
@@ -66,6 +90,7 @@ Marco fetches Nostr content (currently kind 360 place photos, later kind 30360 r
 
 ## Known Limitations / Future Work
 
+- The kind-5 author map (`_eventAuthors`) is capped at `MAX_TRACKED_EVENT_AUTHORS` (10,000) with FIFO/LRU eviction; an evicted entry just makes a later deletion's authorship unverifiable, which is treated as no-match (fail-safe).
 - Provenance store is currently unbounded; add LRU/TTL cleanup.
 - Untrusting a relay hides its content immediately, but does not purge the `nostr-idb` event cache.
 - Relay settings UI is currently the only way to manage trust; no global "trust all" toggle.

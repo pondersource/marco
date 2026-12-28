@@ -13,3 +13,19 @@ export function mapToStorageSchema(place) {
     description: place.description,
   };
 }
+
+// Strips the fields a saved bookmark adds, plus the fields only the user can
+// change (title and notes), so a place whose bookmark was just deleted renders
+// like the bare OSM place it came from instead of keeping the user's own data.
+export function revertToUnsavedPlace(place) {
+  if (!place) return place;
+
+  return {
+    ...place,
+    id: undefined,
+    createdAt: undefined,
+    geohash: undefined,
+    title: undefined,
+    description: undefined,
+  };
+}

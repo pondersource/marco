@@ -2,7 +2,9 @@ import { module, test } from 'qunit';
 import { setupTest } from 'marco/tests/helpers';
 import { Subject, EMPTY, of } from 'rxjs';
 import Service from '@ember/service';
-import NostrDataService from 'marco/services/nostr-data';
+import NostrDataService, {
+  MAX_TRACKED_EVENT_AUTHORS,
+} from 'marco/services/nostr-data';
 import { getGeohashPrefixesInBbox } from 'marco/utils/geohash-coverage';
 
 function makePubkey(n) {
@@ -78,6 +80,17 @@ function makeZapReceiptEvent(pubkey, photoEventIds, opts = {}) {
 
 function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// Poll an async predicate until it is truthy. Condition-based, so tests wait
+// only as long as the operation actually takes.
+async function waitUntil(check, { timeout = 2000, interval = 10 } = {}) {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    if (await check()) return;
+    if (Date.now() > deadline) throw new Error('waitUntil timed out');
+    await wait(interval);
+  }
 }
 
 function setupNostrDataService(hooks) {
@@ -257,6 +270,58 @@ module('Unit | Service | nostr-data | contacts', function (hooks) {
     assert.true(true, 'resolved without hanging');
   });
 
+  test('whenContactsLoaded does not resolve on an empty ContactsModel emission', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+    const pubkey = makePubkey(1);
+
+    // loadProfile subscribes to ContactsModel, which emits an empty array
+    // *before* the kind 3 event exists. That must not count as "loaded".
+    await service.loadProfile(pubkey);
+    await new Promise((r) => setTimeout(r, 50));
+
+    assert.false(service._contactsLoaded, 'not marked as loaded');
+    assert.notOk(service._contactPubkeys?.size, 'no contact pubkeys yet');
+
+    const loaded = await service.whenContactsLoaded(150);
+    assert.false(loaded, 'times out without contacts');
+  });
+
+  test('onContactsLoaded fires once the kind 3 event loads', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+    const pubkey = makePubkey(1);
+    const contactA = makePubkey(2);
+
+    await service.loadProfile(pubkey);
+
+    let fired = 0;
+    const unsubscribe = service.onContactsLoaded(() => {
+      fired++;
+    });
+    assert.strictEqual(fired, 0, 'not fired before contacts load');
+
+    service.store.add(makeContactsEvent(pubkey, [contactA]));
+    await new Promise((r) => setTimeout(r, 50));
+
+    assert.strictEqual(fired, 1, 'fired after contacts load');
+    unsubscribe();
+  });
+
+  test('onContactsLoaded fires immediately when contacts already loaded', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+    const pubkey = makePubkey(1);
+    const contactA = makePubkey(2);
+
+    service.store.add(makeContactsEvent(pubkey, [contactA]));
+    await service.loadProfile(pubkey);
+    await new Promise((r) => setTimeout(r, 50));
+
+    let fired = 0;
+    service.onContactsLoaded(() => {
+      fired++;
+    });
+    assert.strictEqual(fired, 1, 'fired synchronously');
+  });
+
   test('kind 3 events are persisted to IDB cache', async function (assert) {
     const service = this.owner.lookup('service:nostr-data');
 
@@ -317,15 +382,21 @@ module('Unit | Service | nostr-data | relay configuration', function (hooks) {
     );
   });
 
-  test('configuredReadRelays merges mailbox and custom relays with dedupe and exclusions', function (assert) {
+  test('configuredReadRelays includes the untrusted submission relay and merges mailbox and custom relays with dedupe and exclusions', function (assert) {
     const service = this.owner.lookup('service:nostr-data');
+
+    assert.deepEqual(
+      service.configuredReadRelays,
+      ['wss://submit.nostr.kosmos.org'],
+      'submission relay is a configured (untrusted) read relay by default'
+    );
 
     service.mailboxes = { inboxes: ['wss://a.example'], outboxes: [] };
     service.settings.nostrReadRelays = ['wss://a.example/', 'wss://b.example'];
 
     assert.deepEqual(
       service.configuredReadRelays,
-      ['wss://a.example', 'wss://b.example'],
+      ['wss://submit.nostr.kosmos.org', 'wss://a.example', 'wss://b.example'],
       'merges and deduplicates (normalized)'
     );
 
@@ -333,8 +404,32 @@ module('Unit | Service | nostr-data | relay configuration', function (hooks) {
 
     assert.deepEqual(
       service.configuredReadRelays,
-      ['wss://b.example'],
+      ['wss://submit.nostr.kosmos.org', 'wss://b.example'],
       'exclusions remove mailbox relays'
+    );
+
+    service.settings.nostrReadRelayExclusions = [
+      'wss://submit.nostr.kosmos.org',
+    ];
+
+    assert.deepEqual(
+      service.configuredReadRelays,
+      ['wss://a.example', 'wss://b.example'],
+      'the submission relay can be excluded by the user'
+    );
+  });
+
+  test('requiredReadRelays does not include the untrusted submission relay', function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+
+    assert.deepEqual(
+      service.requiredReadRelays,
+      ['wss://nostr.kosmos.org'],
+      'required read relays stay kosmos-only'
+    );
+    assert.notOk(
+      service.requiredReadRelays.includes('wss://submit.nostr.kosmos.org'),
+      'submission relay is never a required (and therefore trusted) relay'
     );
   });
 
@@ -364,26 +459,40 @@ module('Unit | Service | nostr-data | relay configuration', function (hooks) {
 
     assert.deepEqual(
       service.activeReadRelays,
-      ['wss://nostr.kosmos.org'],
-      'default is required only'
+      ['wss://nostr.kosmos.org', 'wss://submit.nostr.kosmos.org'],
+      'default is required plus the untrusted submission relay'
     );
 
     service.settings.nostrReadRelays = ['wss://custom.example'];
 
     assert.deepEqual(
       service.activeReadRelays,
-      ['wss://nostr.kosmos.org', 'wss://custom.example'],
-      'required first, custom appended'
+      [
+        'wss://nostr.kosmos.org',
+        'wss://submit.nostr.kosmos.org',
+        'wss://custom.example',
+      ],
+      'required first, then configured defaults, then custom'
     );
   });
 
-  test('activeWriteRelays returns empty when nothing configured', function (assert) {
+  test('requiredWriteRelays defaults to the submission relay', function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+
+    assert.deepEqual(
+      service.requiredWriteRelays,
+      ['wss://submit.nostr.kosmos.org'],
+      'photos are published to the submission relay by default'
+    );
+  });
+
+  test('activeWriteRelays returns the submission relay when nothing else is configured', function (assert) {
     const service = this.owner.lookup('service:nostr-data');
 
     assert.deepEqual(
       service.activeWriteRelays,
-      [],
-      'no required write relays by default'
+      ['wss://submit.nostr.kosmos.org'],
+      'submission relay is the only default write relay'
     );
   });
 
@@ -433,11 +542,14 @@ module('Unit | Service | nostr-data | provenance', function (hooks) {
     );
   });
 
-  test('kind 5 deletion events remove provenance for referenced events', async function (assert) {
+  test('kind 5 deletion events remove provenance for referenced events by the same author', async function (assert) {
     const service = this.owner.lookup('service:nostr-data');
     const deadId = makeEventId(901);
     const author = makePubkey(50);
 
+    // The referenced event must be known to the store so its authorship can
+    // be verified against the deletion.
+    service.store.add(makePhotoEvent(author, 'osm:node:901', { id: deadId }));
     service._recordProvenance(deadId, 'wss://one.example');
 
     // The store routes kind-5 events to its DeleteManager, which emits
@@ -453,6 +565,73 @@ module('Unit | Service | nostr-data | provenance', function (hooks) {
       deadId
     );
     assert.strictEqual(persisted, null, 'provenance removed from localForage');
+  });
+
+  test('kind 5 deletion events by a different author do not remove provenance', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+    const victimId = makeEventId(903);
+    const victimAuthor = makePubkey(51);
+    const attackerAuthor = makePubkey(52);
+
+    service.store.add(
+      makePhotoEvent(victimAuthor, 'osm:node:903', { id: victimId })
+    );
+    service._recordProvenance(victimId, 'wss://one.example');
+
+    // Attacker tries to delete the victim's event.
+    service.store.add(makeDeletionEvent(attackerAuthor, [victimId]));
+
+    assert.true(
+      service._eventRelays.has(victimId),
+      'provenance is preserved for a cross-author deletion'
+    );
+    const persisted = await service.localForage.get(
+      'event-relay-provenance',
+      victimId
+    );
+    assert.deepEqual(
+      persisted,
+      ['wss://one.example'],
+      'persisted provenance is preserved'
+    );
+  });
+
+  test('kind 5 deletion events referencing an unknown event do not remove provenance', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+    const unknownId = makeEventId(904);
+    const author = makePubkey(53);
+
+    service._recordProvenance(unknownId, 'wss://one.example');
+
+    service.store.add(makeDeletionEvent(author, [unknownId]));
+
+    assert.true(
+      service._eventRelays.has(unknownId),
+      'provenance is preserved when authorship cannot be verified'
+    );
+  });
+
+  test('_eventAuthors is bounded and evicts the oldest entries', function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+
+    for (let i = 0; i <= MAX_TRACKED_EVENT_AUTHORS; i++) {
+      service._trackEventAuthor(makeEventId(i), makePubkey(i));
+    }
+
+    assert.strictEqual(
+      service._eventAuthors.size,
+      MAX_TRACKED_EVENT_AUTHORS,
+      'map stays at the cap'
+    );
+    assert.false(
+      service._eventAuthors.has(makeEventId(0)),
+      'oldest entry was evicted'
+    );
+    assert.strictEqual(
+      service._eventAuthors.get(makeEventId(MAX_TRACKED_EVENT_AUTHORS)),
+      makePubkey(MAX_TRACKED_EVENT_AUTHORS),
+      'newest entry is retained'
+    );
   });
 
   test('_hydrateProvenance restores persisted provenance', async function (assert) {
@@ -639,6 +818,45 @@ module('Unit | Service | nostr-data | trust evaluation', function (hooks) {
     );
   });
 
+  test('submission-relay content stays untrusted until seen on nostr.kosmos.org', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+
+    const userPubkey = makePubkey(1);
+    const randomPubkey = makePubkey(99);
+
+    await service.loadProfile(userPubkey);
+
+    const photoEvent = makePhotoEvent(randomPubkey, 'osm:node:123', {
+      id: makeEventId(205),
+    });
+    service.store.add(photoEvent);
+
+    const submissionRelay = 'wss://submit.nostr.kosmos.org';
+    service._recordProvenance(photoEvent.id, submissionRelay);
+
+    assert.deepEqual(
+      service.activeReadRelays,
+      ['wss://nostr.kosmos.org', submissionRelay],
+      'submission relay is configured for reads'
+    );
+    assert.notOk(
+      service.trustedRelays.includes(submissionRelay),
+      'submission relay is not trusted'
+    );
+    assert.false(
+      service.isTrustedEvent(photoEvent),
+      'content seen only on the submission relay is not trusted'
+    );
+
+    // Now the event is also observed on the trusted relay
+    service._recordProvenance(photoEvent.id, 'wss://nostr.kosmos.org');
+
+    assert.true(
+      service.isTrustedEvent(photoEvent),
+      'content is trusted once seen on nostr.kosmos.org'
+    );
+  });
+
   test('isTrustedEvent re-evaluates when contacts change', async function (assert) {
     const service = this.owner.lookup('service:nostr-data');
 
@@ -789,6 +1007,9 @@ module('Unit | Service | nostr-data | place photos', function (hooks) {
     service._recordProvenance(photoId, 'wss://nostr.kosmos.org');
     service.store.add(makePhotoEvent(pk, 'osm:node:800', { id: photoId }));
 
+    // v7 batches timeline emissions on a ~16ms window; wait for the flush.
+    await wait(50);
+
     assert.strictEqual(service.placePhotos.length, 1, 'photo visible');
   });
 
@@ -816,6 +1037,7 @@ module('Unit | Service | nostr-data | place photos', function (hooks) {
     await service.loadPhotosForPlace({ osmId: '800', osmType: 'node' });
     service._recordProvenance(idA, 'wss://nostr.kosmos.org');
     service.store.add(makePhotoEvent(pk, 'osm:node:800', { id: idA }));
+    await wait(50);
     assert.strictEqual(service.placePhotos.length, 1, 'place 800 has photo');
 
     await service.loadPhotosForPlace({ osmId: '801', osmType: 'node' });
@@ -828,6 +1050,7 @@ module('Unit | Service | nostr-data | place photos', function (hooks) {
 
     service._recordProvenance(idB, 'wss://nostr.kosmos.org');
     service.store.add(makePhotoEvent(pk, 'osm:node:801', { id: idB }));
+    await wait(50);
     assert.strictEqual(service.placePhotos.length, 1, 'new place has photo');
     assert.strictEqual(service.placePhotos[0].id, idB);
   });
@@ -840,6 +1063,7 @@ module('Unit | Service | nostr-data | place photos', function (hooks) {
     await service.loadPhotosForPlace({ osmId: '800', osmType: 'node' });
     service._recordProvenance(idA, 'wss://nostr.kosmos.org');
     service.store.add(makePhotoEvent(pk, 'osm:node:800', { id: idA }));
+    await wait(50);
     assert.strictEqual(service.placePhotos.length, 1);
 
     await service.loadPhotosForPlace(null);
@@ -866,6 +1090,8 @@ module('Unit | Service | nostr-data | place photos', function (hooks) {
     service.store.add(makePhotoEvent(pkA, 'osm:node:900', { id: trustedId }));
     service.store.add(makePhotoEvent(pkB, 'osm:node:900', { id: untrustedId }));
 
+    await wait(50);
+
     assert.deepEqual(
       service.placePhotos.map((e) => e.id),
       [trustedId],
@@ -887,12 +1113,93 @@ module('Unit | Service | nostr-data | place photos', function (hooks) {
     service.store.add(makePhotoEvent(pkA, 'osm:node:901', { id: trustedId }));
     service.store.add(makePhotoEvent(pkB, 'osm:node:901', { id: untrustedId }));
 
+    await wait(50);
+
     service.toggleShowUntrustedContent();
     assert.strictEqual(service.placePhotos.length, 2, 'all photos shown');
     assert.strictEqual(service.untrustedContentCount, 1, 'count unchanged');
 
     service.toggleShowUntrustedContent();
     assert.strictEqual(service.placePhotos.length, 1, 'back to trusted only');
+  });
+
+  test('revealPlacePhotoAuthor reveals only that author and recounts', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+    const pkA = makePubkey(88);
+    const pkB = makePubkey(89);
+    const trustedId = makeEventId(910);
+    const authorAId = makeEventId(911);
+    const authorBId = makeEventId(912);
+
+    await service.loadPhotosForPlace({ osmId: '910', osmType: 'node' });
+
+    service._recordProvenance(trustedId, 'wss://nostr.kosmos.org');
+    service.store.add(makePhotoEvent(pkA, 'osm:node:910', { id: trustedId }));
+    service.store.add(makePhotoEvent(pkA, 'osm:node:910', { id: authorAId }));
+    service.store.add(makePhotoEvent(pkB, 'osm:node:910', { id: authorBId }));
+
+    await wait(50);
+
+    assert.deepEqual(
+      service.placePhotos.map((e) => e.id),
+      [trustedId],
+      'only trusted shown initially'
+    );
+    assert.strictEqual(
+      service.untrustedContentCount,
+      2,
+      'two untrusted hidden'
+    );
+
+    assert.true(
+      service.revealPlacePhotoAuthor(authorAId),
+      'returns true for a known event'
+    );
+
+    assert.deepEqual(
+      service.placePhotos.map((e) => e.id).sort(),
+      [trustedId, authorAId].sort(),
+      "author A's untrusted photo is revealed"
+    );
+    assert.false(
+      service.placePhotos.some((e) => e.id === authorBId),
+      "author B's untrusted photo stays hidden"
+    );
+    assert.strictEqual(service.untrustedContentCount, 1, 'count decremented');
+  });
+
+  test('revealPlacePhotoAuthor returns false for an event that is not loaded', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+
+    await service.loadPhotosForPlace({ osmId: '911', osmType: 'node' });
+
+    assert.false(
+      service.revealPlacePhotoAuthor(makeEventId(999)),
+      'returns false for an unknown event'
+    );
+    assert.strictEqual(service.untrustedContentCount, 0, 'nothing to reveal');
+  });
+
+  test('revealPlacePhotoAuthor is cleared when the place changes', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+    const pk = makePubkey(90);
+    const untrustedId = makeEventId(920);
+
+    await service.loadPhotosForPlace({ osmId: '920', osmType: 'node' });
+    service.store.add(makePhotoEvent(pk, 'osm:node:920', { id: untrustedId }));
+
+    await wait(50);
+
+    service.revealPlacePhotoAuthor(untrustedId);
+    assert.strictEqual(service.placePhotos.length, 1, 'author revealed');
+
+    await service.loadPhotosForPlace({ osmId: '921', osmType: 'node' });
+
+    assert.deepEqual(
+      [...service.revealedUntrustedAuthors],
+      [],
+      'revealed authors cleared for the next place'
+    );
   });
 
   test('own photos are shown without provenance', async function (assert) {
@@ -904,12 +1211,128 @@ module('Unit | Service | nostr-data | place photos', function (hooks) {
     await service.loadPhotosForPlace({ osmId: '950', osmType: 'node' });
     service.store.add(makePhotoEvent(myPubkey, 'osm:node:950', { id: ownId }));
 
+    await wait(50);
+
     assert.strictEqual(
       service.placePhotos.length,
       1,
       'own photo shown without provenance'
     );
     assert.strictEqual(service.untrustedContentCount, 0);
+  });
+
+  test('keeps streaming place photos after a relay EOSEs', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+    const pk = makePubkey(90);
+    const slowId = makeEventId(904);
+
+    await service.loadPhotosForPlace({ osmId: '902', osmType: 'node' });
+
+    // The submission relay answers first (EOSE). A one-shot request with
+    // `completeOnAllEose()` would complete here and drop the slower relay.
+    this.reqMessages.next({
+      type: 'EOSE',
+      from: 'wss://submit.nostr.kosmos.org',
+    });
+
+    // The trusted relay answers afterwards with the actual place photo.
+    this.reqMessages.next({
+      type: 'EVENT',
+      from: 'wss://nostr.kosmos.org',
+      event: makePhotoEvent(pk, 'osm:node:902', { id: slowId }),
+    });
+
+    await wait(50);
+
+    assert.deepEqual(
+      service.placePhotos.map((e) => e.id),
+      [slowId],
+      'photo from the slower relay is shown'
+    );
+  });
+
+  test('keeps the live place photo subscription for the same place', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+
+    await service.loadPhotosForPlace({ osmId: '903', osmType: 'node' });
+    const first = service._photosNetworkSub;
+
+    await service.loadPhotosForPlace({ osmId: '903', osmType: 'node' });
+
+    assert.strictEqual(
+      service._photosNetworkSub,
+      first,
+      'same live subscription retained'
+    );
+    assert.notOk(first.closed, 'it is still open');
+  });
+
+  test('loadProfile keeps the live place photo subscription alive (regression)', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+    const userPubkey = makePubkey(90);
+    const pk = makePubkey(91);
+    const newPhotoId = makeEventId(910);
+
+    // Simulate a place opened via deep link before the stored Nostr session
+    // finishes restoring: the place photo subscriptions are already open.
+    await service.loadPhotosForPlace({ osmId: '910', osmType: 'node' });
+    const timelineSub = service._photosSub;
+    const networkSub = service._photosNetworkSub;
+    assert.ok(timelineSub, 'place photo timeline subscription open');
+
+    // Session restore then loads the user's profile.
+    await service.loadProfile(userPubkey);
+
+    assert.strictEqual(
+      service._photosSub,
+      timelineSub,
+      'loadProfile did not tear down the place photo timeline subscription'
+    );
+    assert.strictEqual(
+      service._photosNetworkSub,
+      networkSub,
+      'loadProfile did not tear down the live place photo subscription'
+    );
+    assert.notOk(timelineSub.closed, 'timeline subscription still open');
+
+    // A photo uploaded afterwards must show up without reopening the place.
+    service._recordProvenance(newPhotoId, 'wss://nostr.kosmos.org');
+    service.store.add(makePhotoEvent(pk, 'osm:node:910', { id: newPhotoId }));
+    await wait(50);
+
+    assert.deepEqual(
+      service.placePhotos.map((e) => e.id),
+      [newPhotoId],
+      'newly uploaded photo is streamed into placePhotos'
+    );
+  });
+
+  test('closes the live place photo subscription when switching places', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+
+    await service.loadPhotosForPlace({ osmId: '903', osmType: 'node' });
+    const first = service._photosNetworkSub;
+
+    await service.loadPhotosForPlace({ osmId: '904', osmType: 'node' });
+
+    assert.ok(first.closed, 'previous live subscription closed');
+    assert.notStrictEqual(
+      service._photosNetworkSub,
+      first,
+      'a new live subscription was opened'
+    );
+  });
+
+  test('closes the live place photo subscription for a null place', async function (assert) {
+    const service = this.owner.lookup('service:nostr-data');
+
+    await service.loadPhotosForPlace({ osmId: '905', osmType: 'node' });
+    const sub = service._photosNetworkSub;
+
+    await service.loadPhotosForPlace(null);
+
+    assert.ok(sub.closed, 'live subscription closed');
+    assert.strictEqual(service._photosNetworkSub, null);
   });
 });
 
@@ -943,6 +1366,10 @@ module('Unit | Service | nostr-data | my contributions', function (hooks) {
       1,
       'photo in contributions'
     );
+    assert.strictEqual(service.myContributionEvents[0].id, photoId);
+    const subscription = service._contributionsSub;
+    await service.loadContributions(makePubkey(62));
+    assert.strictEqual(service._contributionsSub, subscription);
     assert.strictEqual(service.myContributionEvents[0].id, photoId);
   });
 
@@ -1421,3 +1848,291 @@ module('Unit | Service | nostr-data | profiles', function (hooks) {
     );
   });
 });
+
+module(
+  'Unit | Service | nostr-data | kind 5 deletion persistence',
+  function (hooks) {
+    setupNostrDataService(hooks);
+
+    test('persists a deletion and replays it on restart to evict a stale cached photo', async function (assert) {
+      const service = this.owner.lookup('service:nostr-data');
+      await service._cachePromise;
+
+      const author = makePubkey(100);
+      const photo = makePhotoEvent(author, 'osm:node:1', {
+        id: makeEventId(700),
+        created_at: 100,
+      });
+      const deletion = makeDeletionEvent(author, [photo.id], {
+        id: makeEventId(701),
+        created_at: 200,
+      });
+
+      // Seed a stale photo into IDB while no deletion is known yet.
+      await service.cache.add(photo);
+      await service.cache.writeQueue.flush();
+      assert.strictEqual(
+        (await service.cache.query([{ ids: [photo.id] }])).length,
+        1,
+        'stale photo seeded in IDB'
+      );
+
+      // The deletion was seen (and persisted) in a previous session. Suppress
+      // the live reconcile so the seeded photo stays stale for the restart.
+      service._scheduleCacheReconcile = () => {};
+      service.store.add(deletion);
+      await Promise.allSettled([...service._pendingDeletionWrites]);
+      assert.ok(
+        await service.localForage.get('event-deletions', deletion.id),
+        'deletion persisted to localForage'
+      );
+
+      // Restart: forget in-memory state and replay from localForage.
+      service.store.deletes.clear();
+      service._deletedReferencedIds.clear();
+      await service._hydrateDeletions();
+
+      assert.true(
+        service.store.deletes.check(photo),
+        'deletion replayed into the delete manager'
+      );
+      assert.false(
+        service.store.hasEvent(photo.id),
+        'deleted photo is never re-inserted'
+      );
+      assert.strictEqual(
+        (await service.cache.query([{ ids: [photo.id] }])).length,
+        0,
+        'replay evicted the stale cached photo'
+      );
+    });
+
+    test('does not re-persist a replayed deletion event', async function (assert) {
+      const service = this.owner.lookup('service:nostr-data');
+      const author = makePubkey(101);
+      const deletion = makeDeletionEvent(author, [makeEventId(702)], {
+        id: makeEventId(703),
+      });
+
+      let setCalls = 0;
+      const realSet = service.localForage.set.bind(service.localForage);
+      service.localForage.set = (storeName, key, value) => {
+        if (storeName === 'event-deletions') setCalls++;
+        return realSet(storeName, key, value);
+      };
+
+      service.store.add(deletion);
+      await Promise.allSettled([...service._pendingDeletionWrites]);
+      service.store.add(deletion); // replay (e.g. cache + relay)
+      await Promise.allSettled([...service._pendingDeletionWrites]);
+
+      assert.strictEqual(setCalls, 1, 'replayed deletion was written once');
+    });
+
+    test('evicts a deleted photo from the cache even when it only exists on disk', async function (assert) {
+      const service = this.owner.lookup('service:nostr-data');
+      await service._cachePromise;
+
+      const author = makePubkey(102);
+      const photo = makePhotoEvent(author, 'osm:node:1', {
+        id: makeEventId(704),
+        created_at: 100,
+      });
+      await service.cache.add(photo);
+      await service.cache.writeQueue.flush();
+
+      // Author is known (the photo was inserted at some point), but the event is
+      // not in the store anymore — only in IDB.
+      service._trackEventAuthor(photo.id, author);
+
+      service.store.add(
+        makeDeletionEvent(author, [photo.id], { id: makeEventId(705) })
+      );
+
+      await waitUntil(
+        async () =>
+          (await service.cache.query([{ ids: [photo.id] }])).length === 0
+      );
+      assert.strictEqual(
+        (await service.cache.query([{ ids: [photo.id] }])).length,
+        0,
+        'disk-only photo evicted from IDB'
+      );
+    });
+
+    test('a cross-author deletion never evicts a cached photo', async function (assert) {
+      const service = this.owner.lookup('service:nostr-data');
+      await service._cachePromise;
+
+      const author = makePubkey(103);
+      const attacker = makePubkey(104);
+      const photo = makePhotoEvent(author, 'osm:node:1', {
+        id: makeEventId(706),
+        created_at: 100,
+      });
+      await service.cache.add(photo);
+      await service.cache.writeQueue.flush();
+      service._trackEventAuthor(photo.id, author);
+      service._recordProvenance(photo.id, 'wss://one.example');
+
+      service.store.add(
+        makeDeletionEvent(attacker, [photo.id], { id: makeEventId(707) })
+      );
+
+      assert.strictEqual(
+        (await service.cache.query([{ ids: [photo.id] }])).length,
+        1,
+        'cross-author deletion did not evict'
+      );
+      assert.true(
+        service._eventRelays.has(photo.id),
+        'cross-author deletion did not drop provenance'
+      );
+    });
+
+    test('does not write a photo to the cache if its deletion arrives before the batch flush', async function (assert) {
+      const service = this.owner.lookup('service:nostr-data');
+      await service._cachePromise;
+
+      const author = makePubkey(105);
+      const photo = makePhotoEvent(author, 'osm:node:1', {
+        id: makeEventId(708),
+        created_at: 100,
+      });
+      // A live control event in the same batch proves the batch has flushed.
+      const control = makePhotoEvent(author, 'osm:node:2', {
+        id: makeEventId(709),
+        created_at: 101,
+      });
+
+      service.store.add(photo);
+      service.store.add(control);
+      service.store.add(
+        makeDeletionEvent(author, [photo.id], { id: makeEventId(710) })
+      );
+
+      await waitUntil(
+        async () =>
+          (await service.cache.query([{ ids: [control.id] }])).length === 1
+      );
+
+      assert.strictEqual(
+        (await service.cache.query([{ ids: [photo.id] }])).length,
+        0,
+        'deleted photo never written'
+      );
+    });
+
+    test('cache writeQueue.processEvents drops a queued event deleted before it is written', async function (assert) {
+      const service = this.owner.lookup('service:nostr-data');
+      await service._cachePromise;
+      assert.ok(service.cache.writeQueue, 'writeQueue is available');
+
+      const author = makePubkey(107);
+      const photo = makePhotoEvent(author, 'osm:node:1', {
+        id: makeEventId(712),
+        created_at: 100,
+      });
+
+      // Register the deletion without triggering the live eviction, then queue
+      // the photo: only `processEvents` can drop it.
+      service._scheduleCacheReconcile = () => {};
+      service.store.add(
+        makeDeletionEvent(author, [photo.id], { id: makeEventId(713) })
+      );
+      await service.cache.add(photo);
+      await service.cache.writeQueue.flush();
+
+      assert.strictEqual(
+        await service.cache.event(photo.id),
+        undefined,
+        'queued deleted event was not written to the DB'
+      );
+    });
+
+    test('_fetchDeletionsForEventIds issues bounded kind 5 #e requests without time limits', function (assert) {
+      const service = this.owner.lookup('service:nostr-data');
+      const ids = Array.from({ length: 150 }, (_, i) => makeEventId(800 + i));
+
+      service._fetchDeletionsForEventIds(ids);
+
+      const filters = this.requestedFilters.filter((f) => f.kinds?.includes(5));
+      assert.strictEqual(filters.length, 2, '150 ids → 2 filters');
+      assert.strictEqual(filters[0]['#e'].length, 100);
+      assert.strictEqual(filters[1]['#e'].length, 50);
+      for (const filter of filters) {
+        assert.notOk('since' in filter, 'no since');
+        assert.notOk('until' in filter, 'no until');
+      }
+    });
+
+    test('fetchActivityPhotos filters deleted photos from cache and network arrays', async function (assert) {
+      const service = this.owner.lookup('service:nostr-data');
+
+      const userPubkey = makePubkey(1);
+      const contactPubkey = makePubkey(2);
+      const photo = makePhotoEvent(contactPubkey, 'osm:node:100', {
+        id: makeEventId(100),
+      });
+      const deletion = makeDeletionEvent(contactPubkey, [photo.id], {
+        id: makeEventId(101),
+      });
+
+      service.store.add(makeContactsEvent(userPubkey, [contactPubkey]));
+      await service.loadProfile(userPubkey);
+
+      await service.cache.add(photo);
+      await service.cache.writeQueue.flush();
+
+      // Keep the deletion known without letting the bulk reconcile evict the
+      // cached copy, so this exercises the fetch-time filter.
+      service._scheduleCacheReconcile = () => {};
+      service.store.add(deletion);
+
+      service.nostrRelay.pool.req = (_relays, filters) => {
+        this.requestedFilters.push(...filters);
+        return of({
+          type: 'EVENT',
+          event: photo,
+          from: 'wss://relay.example',
+        });
+      };
+
+      const result = await service.fetchActivityPhotos(1000, undefined, 'home');
+      const networkEvents = await result.networkEvents;
+
+      assert.deepEqual(result.cacheEvents, [], 'cached deleted photo excluded');
+      assert.strictEqual(
+        networkEvents.length,
+        0,
+        'network deleted photo excluded'
+      );
+    });
+
+    test('loadMyContributions omits a cached photo that has been deleted', async function (assert) {
+      const service = this.owner.lookup('service:nostr-data');
+      await service._cachePromise;
+
+      const myPk = makePubkey(106);
+      const photo = makePhotoEvent(myPk, 'osm:node:1', {
+        id: makeEventId(710),
+        created_at: 100,
+      });
+      await service.cache.add(photo);
+      await service.cache.writeQueue.flush();
+
+      service._scheduleCacheReconcile = () => {};
+      service.store.add(
+        makeDeletionEvent(myPk, [photo.id], { id: makeEventId(711) })
+      );
+
+      await service.loadMyContributions(myPk);
+
+      assert.deepEqual(
+        service.myContributionEvents,
+        [],
+        'deleted own photo is not in contributions'
+      );
+    });
+  }
+);

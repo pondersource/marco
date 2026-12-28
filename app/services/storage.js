@@ -30,6 +30,17 @@ export default class StorageService extends Service {
   @tracked isWidgetOpen = false;
   isNewConnection = true;
 
+  // Place writes that are currently in flight, keyed by a stable identity.
+  // Two operations on the same still-unsaved place share one write so we never
+  // create duplicate places.
+  _placeWrites = new Map();
+  // Serializes every mutation that touches list objects. The storage module
+  // reads a whole list, mutates it and writes it back, so concurrent mutations
+  // would otherwise overwrite each other.
+  _listWriteQueue = Promise.resolve();
+  // Monotonic token used to drop stale list loads that resolve out of order.
+  _listsLoadToken = 0;
+
   constructor() {
     super(...arguments);
 
@@ -196,29 +207,71 @@ export default class StorageService extends Service {
     this.loadAllPlaces(required);
   }
 
+  // Safe variant used by event handlers: never rejects, so a storage error
+  // can't surface as an unhandled rejection.
   async loadLists() {
     try {
-      if (!this.places.lists) return; // Wait for module init
-
-      // Ensure defaults exist first
-      await this.places.lists.initDefaults();
-
-      const lists = await this.places.lists.getAll();
-      this.lists = lists || [];
-
-      // Decorate with hardcoded icons for default lists (in-memory only)
-      this.lists.forEach((list) => {
-        if (list.id === 'to-go') {
-          list.icon = 'bookmark';
-        } else if (list.id === 'to-do') {
-          list.icon = 'check-square';
-        }
-      });
-
-      this.refreshPlaceListAssociations();
+      await this.refreshLists();
     } catch (e) {
       console.error('Failed to load lists:', e);
     }
+  }
+
+  // Loads the lists and updates the tracked state. Callers that need to know
+  // whether the refresh succeeded can await this directly; it rethrows.
+  async refreshLists() {
+    if (!this.places || !this.places.lists) {
+      // Module not ready yet; keep whatever we already have.
+      return this.lists;
+    }
+
+    const token = ++this._listsLoadToken;
+
+    // Ensure defaults exist first
+    await this.places.lists.initDefaults();
+
+    const lists = await this.places.lists.getAll();
+
+    // A newer refresh started while we were loading: never let an older
+    // response overwrite fresher state.
+    if (token !== this._listsLoadToken) {
+      return this.lists;
+    }
+
+    this.lists = (lists || []).map((list) => this.decorateList(list));
+    this.refreshPlaceListAssociations();
+    return this.lists;
+  }
+
+  // Hardcoded icons for the default lists (in-memory only).
+  decorateList(list) {
+    if (list.id === 'to-go') return { ...list, icon: 'bookmark' };
+    if (list.id === 'to-do') return { ...list, icon: 'check-square' };
+    return list;
+  }
+
+  // Picks up the confirmed list write and refreshes the UI state. The write has
+  // already succeeded at this point, so a refresh failure must never turn a
+  // successful operation into a reported failure. The storage change event
+  // will retry the refresh in the background.
+  async syncListsAfterWrite() {
+    try {
+      await this.refreshLists();
+    } catch (e) {
+      console.error('Storage write succeeded, but refreshing lists failed:', e);
+    }
+  }
+
+  // Runs `task` exclusively, so list mutations can't interleave and lose
+  // updates. Returns the task's result (including its rejection).
+  _runExclusive(task) {
+    const result = this._listWriteQueue.then(() => task());
+    // Keep the queue alive even when the task rejects.
+    this._listWriteQueue = result.then(
+      () => undefined,
+      () => undefined
+    );
+    return result;
   }
 
   refreshPlaceListAssociations() {
@@ -253,39 +306,138 @@ export default class StorageService extends Service {
   }
 
   async togglePlaceList(place, listId, shouldBeInList) {
-    if (!place) return;
+    if (!place || !listId) return null;
 
-    // Ensure place is saved first if it's new
-    let savedPlace = place;
-    if (!place.id || !place.geohash) {
-      if (shouldBeInList) {
-        // If adding to a list, we must save the place first
-        savedPlace = await this.storePlace(place);
-      } else {
-        return; // Can't remove an unsaved place from a list
-      }
+    return shouldBeInList
+      ? this.addPlaceToList(place, listId)
+      : this.removePlaceFromList(place, listId);
+  }
+
+  // Adds a place to a list, creating the place first if it isn't saved yet.
+  //
+  // Failure handling: if saving the place fails, no list write happens. If the
+  // list write fails afterwards, the place stays saved (we deliberately don't
+  // roll it back) and the thrown error is tagged with `placeSaved: true` so the
+  // UI can tell the user what actually happened.
+  async addPlaceToList(place, listId) {
+    const savedPlace = await this.ensureSaved(place);
+
+    if (!savedPlace || !savedPlace.id || !savedPlace.geohash) {
+      const error = new Error('The place could not be saved');
+      error.placeSaved = false;
+      throw error;
     }
 
     try {
-      if (shouldBeInList) {
-        await this.places.lists.addPlace(
-          listId,
-          savedPlace.id,
-          savedPlace.geohash
-        );
-      } else {
-        await this.places.lists.removePlace(listId, savedPlace.id);
-      }
-
-      // Reload lists to reflect changes
-      await this.loadLists();
-
-      // Return the updated place
-      return this.findPlaceById(savedPlace.id);
+      await this._runExclusive(() =>
+        this.places.lists.addPlace(listId, savedPlace.id, savedPlace.geohash)
+      );
     } catch (e) {
-      console.error('Failed to toggle place in list:', e);
-      throw e;
+      const error = new Error(
+        e?.message || 'Failed to add the place to the list'
+      );
+      error.placeSaved = true; // The place exists; only the list write failed.
+      error.cause = e;
+      throw error;
     }
+
+    await this.syncListsAfterWrite();
+
+    // Return the canonical, up-to-date place.
+    return this.findPlaceById(savedPlace.id) || savedPlace;
+  }
+
+  async removePlaceFromList(place, listId) {
+    const savedPlace = this.findSavedPlace(place);
+    if (!savedPlace || !savedPlace.id) {
+      // Nothing saved to remove from a list.
+      return null;
+    }
+
+    try {
+      await this._runExclusive(() =>
+        this.places.lists.removePlace(listId, savedPlace.id)
+      );
+    } catch (e) {
+      const error = new Error(
+        e?.message || 'Failed to remove the place from the list'
+      );
+      error.placeSaved = true;
+      error.cause = e;
+      throw error;
+    }
+
+    await this.syncListsAfterWrite();
+
+    return this.findPlaceById(savedPlace.id) || savedPlace;
+  }
+
+  // Returns the stored place matching the given (possibly unsaved) place, if
+  // there is one. Matches by internal id first, then by OSM id + type.
+  findSavedPlace(place) {
+    if (!place) return undefined;
+
+    if (place.id) {
+      const byId = this.findPlaceById(place.id);
+      if (byId) return byId;
+    }
+
+    if (place.osmId) {
+      return this.savedPlaces.find(
+        (p) =>
+          String(p.osmId) === String(place.osmId) &&
+          (!place.osmType || !p.osmType || p.osmType === place.osmType)
+      );
+    }
+
+    return undefined;
+  }
+
+  // Stable key for a place's identity, used to deduplicate concurrent writes.
+  placeIdentityKey(place) {
+    if (!place) return null;
+    if (place.id) return `id:${place.id}`;
+    if (place.osmId) return `osm:${place.osmType || ''}:${place.osmId}`;
+    if (typeof place.lat === 'number' && typeof place.lon === 'number') {
+      return `geo:${place.lat.toFixed(6)},${place.lon.toFixed(6)}`;
+    }
+    return null;
+  }
+
+  // Ensures the place exists in storage, creating it exactly once even when
+  // several operations race on the same unsaved place. Returns the saved place.
+  async ensureSaved(place) {
+    if (!place) return null;
+
+    const existing = this.findSavedPlace(place);
+    if (existing) return existing;
+
+    // A place that already carries both an id and a geohash is already stored,
+    // even if it isn't in our in-memory lists (yet). Never create a duplicate.
+    if (place.id && place.geohash) return place;
+
+    const key = this.placeIdentityKey(place);
+
+    if (key) {
+      const inFlight = this._placeWrites.get(key);
+      if (inFlight) return inFlight;
+    }
+
+    const write = this.storePlace(place);
+
+    if (key) {
+      this._placeWrites.set(key, write);
+      const cleanup = () => {
+        if (this._placeWrites.get(key) === write) {
+          this._placeWrites.delete(key);
+        }
+      };
+      // Clean up on both success and failure (a rejected handler here would
+      // otherwise become an unhandled rejection).
+      write.then(cleanup, cleanup);
+    }
+
+    return await write;
   }
 
   async getPlacesInList(listId) {
@@ -426,13 +578,19 @@ export default class StorageService extends Service {
   }
 
   async removePlace(place) {
-    await this.places.remove(place.id, place.geohash);
+    if (!place) return;
+
+    // The module also strips the place from every list, so this whole operation
+    // must not interleave with a list mutation.
+    await this._runExclusive(() => this.places.remove(place.id, place.geohash));
 
     // Update both lists
     this.savedPlaces = this.savedPlaces.filter((p) => p.id !== place.id);
     if (this.placesInView.length > 0) {
       this.placesInView = this.placesInView.filter((p) => p.id !== place.id);
     }
+
+    await this.syncListsAfterWrite();
   }
 
   async refreshPlace(place) {

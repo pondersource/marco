@@ -16,13 +16,26 @@
   --secondary-text-color: #898989;
   --border-color: #d8d8d8;
   --success-color: #2e7d32;
+  --warning-color: #b26a00;
   --secondary-background-color: #f0f0f0;
+
+  /* Visible diameter of the circular map controls (border included). */
+  --map-control-size: 38px;
+  --map-control-gap: 0.5rem;
+  --map-control-right: 1rem;
+  --map-control-bottom: 2.5rem;
 }
 
 html,
 body {
   height: 100%;
   overscroll-behavior: none; /* Prevent pull-to-refresh on mobile */
+
+  /* The mobile bottom sheet is translated below the viewport edge while
+     collapsed/dragging; without this the page becomes scrollable. `hidden`
+     (not `clip`) keeps the viewport a scroll container so focused inputs can
+     still be scrolled into view when the mobile keyboard opens. */
+  overflow: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-text-size-adjust: 100%;
@@ -53,6 +66,38 @@ body {
   outline: none; /* Prevent focus outline on click */
   position: absolute;
   inset: 0;
+}
+
+.photo-drop-overlay {
+  display: none;
+  pointer-events: none;
+  position: absolute;
+  inset: 72px 16px 16px;
+  z-index: 1000;
+  place-items: center;
+  border: 2px dashed #2a3743;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 45%);
+}
+
+.map-container.photo-dragging .photo-drop-overlay {
+  display: grid;
+}
+
+.map-container.sidebar-open .photo-drop-overlay {
+  left: calc(var(--sidebar-width) + 16px);
+}
+
+.photo-drop-overlay > span {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  background: white;
+  color: #2a3743;
+  padding: 1rem 1.5rem;
+  border-radius: 12px;
+  font-weight: 600;
+  box-shadow: 0 2px 12px rgb(0 0 0 / 15%);
 }
 
 /* Ensure RS widget is above the map but potentially hidden initially if needed */
@@ -140,6 +185,9 @@ body {
 .header-right {
   grid-area: user;
   justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .header-center {
@@ -295,12 +343,15 @@ body {
 }
 
 .photo-upload-item .error-overlay {
-  background: rgb(224 108 117 / 80%);
+  inset: auto auto 8px 8px;
+  background: var(--danger-color);
+  border-radius: 50%;
   cursor: pointer;
   border: none;
   padding: 0;
   margin: 0;
-  width: 100%;
+  width: 36px;
+  height: 36px;
 }
 
 .photo-upload-item .btn-remove-photo {
@@ -471,7 +522,6 @@ body {
     width: 100%;
     right: 0;
     border-radius: 16px 16px 0 0;
-    height: 66vh;
     top: auto;
     bottom: 0;
   }
@@ -713,6 +763,57 @@ body {
 .btn-trust-relay:disabled {
   cursor: default;
   opacity: 0.6;
+}
+
+.btn-auth-relay {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background-color: var(--primary-background-color);
+  border: 1px solid var(--border-color);
+  color: var(--secondary-text-color);
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.1s ease;
+  flex-shrink: 0;
+}
+
+.btn-auth-relay svg {
+  stroke: currentcolor;
+}
+
+.btn-auth-relay.is-required,
+.btn-auth-relay.is-challenged {
+  border-color: var(--warning-color);
+  color: var(--warning-color);
+}
+
+.btn-auth-relay.is-denied {
+  border-color: var(--danger-color);
+  color: var(--danger-color);
+}
+
+.btn-auth-relay.is-authorized {
+  border-color: var(--success-color);
+  color: var(--success-color);
+}
+
+.btn-auth-relay:hover:not(:disabled),
+.btn-auth-relay:active:not(:disabled) {
+  background-color: var(--secondary-background-color);
+}
+
+.btn-auth-relay:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.btn-link.retry-relay-auth {
+  font-size: 0.75rem;
+  white-space: nowrap;
 }
 
 .tooltip {
@@ -1008,6 +1109,15 @@ abbr[title] {
   scroll-snap-type: x mandatory;
   scrollbar-width: none; /* Firefox */
   background-color: var(--hover-bg);
+
+  /* The carousel is its own horizontal scroll container. Browsers resolve
+     touch-action at the nearest scroll container, so without this the sheet
+     content's `touch-action: none` (see the mobile `.sidebar-content` rule) is
+     ignored for touches on the photos: the browser would claim the vertical
+     gesture, fire pointercancel and abort the bottom-sheet drag. pan-x keeps
+     horizontal photo swiping native while letting vertical drags reach the
+     bottom-sheet modifier. */
+  touch-action: pan-x;
 }
 
 .photo-carousel-track::-webkit-scrollbar {
@@ -1115,8 +1225,15 @@ abbr[title] {
 @media (width <= 768px) {
   .photo-carousel.inline .photo-carousel-track {
     scroll-snap-type: none;
-    gap: 2px;
+    gap: 6px;
     background-color: var(--primary-background-color);
+  }
+
+  /* On mobile the inline carousel sits below the place type, not at the top of
+     the content, so it must not bleed upward — or sideways, so the photos line
+     up with the rest of the content. */
+  .photo-carousel.inline {
+    margin: 0 0 1rem;
   }
 
   .photo-carousel.inline .carousel-slide {
@@ -1124,6 +1241,7 @@ abbr[title] {
     height: 100px;
     width: auto;
     scroll-snap-align: none;
+    border-radius: 4px; /* Match the action buttons below */
   }
 
   .photo-carousel.inline .carousel-slide.landscape {
@@ -1283,6 +1401,16 @@ abbr[title] {
   background: rgb(255 204 51 / 40%);
 }
 
+.btn-danger {
+  background: var(--danger-color);
+  color: white;
+  border: none;
+}
+
+.btn-danger:hover {
+  background: var(--danger-color-dark);
+}
+
 .btn-blue {
   background: var(--link-color);
   color: white;
@@ -1342,38 +1470,98 @@ abbr[title] {
   }
 }
 
-/* Map controls */
+/* Map controls — large circular buttons stacked in the lower-right */
 
-.ol-control.ol-attribution {
-  bottom: 1rem;
+/* The control containers are invisible wrappers around their circles. */
+.ol-control.ol-zoom,
+.ol-control.ol-locate,
+.ol-control.ol-rotate {
+  display: flex;
+  flex-direction: column;
+  gap: var(--map-control-gap);
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
 }
 
-.ol-touch .ol-control.ol-attribution {
-  bottom: 0.5rem;
+.ol-control.ol-zoom button,
+.ol-control.ol-locate button,
+.ol-control.ol-rotate button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--map-control-size);
+  height: var(--map-control-size);
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border-color);
+  border-radius: 50%;
+  background: var(--primary-background-color);
+  box-shadow: 0 2px 5px rgb(0 0 0 / 15%);
+  color: var(--body-text-color);
+  font-size: calc(var(--map-control-size) * 0.5);
+  font-weight: normal;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ol-control.ol-locate .icon {
+  display: flex;
+  width: calc(var(--map-control-size) * 0.5);
+  height: calc(var(--map-control-size) * 0.5);
+}
+
+.ol-control.ol-zoom button:hover,
+.ol-control.ol-locate button:hover,
+.ol-control.ol-rotate button:hover,
+.ol-control.ol-zoom button:focus,
+.ol-control.ol-locate button:focus,
+.ol-control.ol-rotate button:focus {
+  background: var(--hover-bg);
+  color: var(--body-text-color);
+  outline: none;
+}
+
+/* Stack positions, derived from the button size + gap. */
+.ol-control.ol-attribution {
+  bottom: 1rem;
+  padding: 0.25rem 0.5rem;
+  background: rgb(255 255 255 / 50%);
+}
+
+.ol-control.ol-attribution ul {
+  padding: 0;
+  font-size: 10px;
+  color: var(--body-text-color);
+  opacity: 0.5;
+}
+
+.ol-control.ol-attribution a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.ol-control.ol-attribution a:hover {
+  text-decoration: underline;
 }
 
 .ol-control.ol-zoom {
-  bottom: 3rem;
-}
-
-.ol-touch .ol-control.ol-zoom {
-  bottom: 3.5rem;
+  bottom: var(--map-control-bottom);
 }
 
 .ol-control.ol-locate {
-  bottom: 6.5rem;
-}
-
-.ol-touch .ol-control.ol-locate {
-  bottom: 8.5rem;
+  bottom: calc(
+    var(--map-control-bottom) + 2 * var(--map-control-size) + 2 *
+      var(--map-control-gap)
+  );
 }
 
 .ol-control.ol-rotate {
-  bottom: 9rem;
-}
-
-.ol-touch .ol-control.ol-rotate {
-  bottom: 11.5rem;
+  bottom: calc(
+    var(--map-control-bottom) + 3 * var(--map-control-size) + 3 *
+      var(--map-control-gap)
+  );
 }
 
 .ol-control.ol-attribution,
@@ -1382,14 +1570,14 @@ abbr[title] {
 .ol-control.ol-rotate {
   top: auto;
   left: auto;
-  right: 1rem;
+  right: var(--map-control-right);
 }
 
-.ol-touch .ol-control.ol-attribution,
-.ol-touch .ol-control.ol-zoom,
-.ol-touch .ol-control.ol-locate,
-.ol-touch .ol-control.ol-rotate {
-  right: 0.5rem;
+/* On mobile, match the 40px profile button (.user-avatar). */
+@media (width <= 768px) {
+  :root {
+    --map-control-size: 40px;
+  }
 }
 
 /* Icons */
@@ -1555,12 +1743,12 @@ span.icon {
 }
 
 @media (width <= 768px) {
-  /* Sidebar/Bottom Sheet is open (Mobile: Bottom 50%) */
-
-  /* Center Y = (height/2) / 2 = height/4 = 25% + half header height */
+  /* Sidebar/Bottom Sheet is open (Mobile). Center the crosshair in the area
+     above the sheet, whose covered height is exposed as --sheet-inset by the
+     map container's syncSheetInset modifier. */
   .map-container.sidebar-open .map-crosshair {
     left: 50%; /* Reset desktop shift */
-    top: calc(25% + 30px); /* 30px approx half header height */
+    top: calc((100% - var(--sheet-inset, 50vh)) / 2 + 30px);
   }
 }
 
@@ -1585,23 +1773,89 @@ button.create-place {
 @media (width <= 768px) {
   .sidebar {
     width: 100%;
-    height: 50vh;
+    height: var(--sheet-height, 50vh);
     box-shadow: 0 -2px 10px rgb(0 0 0 / 10%);
     border-top-left-radius: 16px;
     border-top-right-radius: 16px;
     inset: auto 0 0;
+    transform: translateY(var(--sheet-offset, 0));
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    touch-action: pan-y;
   }
 
+  /* The bottom-sheet modifier owns the mobile entrance, so the desktop
+     slide-up keyframe must not run here. This selector matches the desktop
+     rule's specificity (0,2,0) and comes later in the file, so it wins. */
   .sidebar-opening .sidebar {
-    animation: sidebar-slide-up-bottom 0.18s cubic-bezier(0.16, 1, 0.3, 1)
-      forwards;
+    animation: none;
+  }
+
+  /* While a drag is in progress the sheet must track the pointer exactly. */
+  .sidebar.sheet-dragging {
+    transition: none;
+  }
+
+  /* Set by the modifier while it commits the sheet's initial hidden position.
+     With the transition off, the entrance then animates from fully hidden
+     instead of from the pre-measure offset of 0 (which looked like the sheet
+     shrinking down from the top). */
+  .sidebar.sheet-entering {
+    transition: none;
+  }
+
+  /* Injected by app/modifiers/bottom-sheet.js as the first child of the sheet.
+     Keep the gap above the bar, but tighten the gap toward the content. */
+  .sheet-handle {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: flex-start;
+    justify-content: center;
+    box-sizing: border-box;
+    height: 16px;
+    padding-top: 9px;
+    background: transparent;
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .sheet-handle::before {
+    content: '';
+    width: 40px;
+    height: 4px;
+    border-radius: 999px;
+    background: #ccc;
+  }
+
+  /* The header doubles as a drag surface; disable native scrolling there so
+     the gesture is not cancelled. The content is only scrollable while the
+     sheet is at its largest detent — below that, dragging anywhere on it
+     resizes the sheet (see the bottom-sheet modifier). */
+  .sidebar-header {
+    touch-action: none;
   }
 
   .sidebar-content {
+    touch-action: none;
     overflow-y: auto;
 
     /* Ensure content doesn't get hidden behind bottom safe areas on mobile */
     padding-bottom: env(safe-area-inset-bottom, 20px);
+  }
+
+  .sidebar.sheet-at-max .sidebar-content {
+    touch-action: pan-y;
+  }
+
+  /* A background (parent) sheet sits behind the interactive top sheet. Its
+     z-index must stay below .sidebar (3100) and below the app menu's desktop
+     3200, and it must not react to pointer events (it is also `inert`). */
+  .sidebar.sheet-background {
+    z-index: 3050;
+    pointer-events: none;
+  }
+
+  .sheet-background-layer {
+    pointer-events: none;
   }
 }
 
@@ -1831,6 +2085,25 @@ button.create-place {
   background: var(--hover-bg);
 }
 
+.place-lists-manager .edit-item {
+  padding: 0.5rem 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  background: none;
+  border: none;
+  text-align: left;
+  font-family: inherit;
+  font-size: 0.95rem;
+  color: var(--body-text-color);
+  cursor: pointer;
+}
+
+.place-lists-manager .edit-item:hover {
+  background: var(--hover-bg);
+}
+
 .place-lists-manager label {
   display: flex;
   align-items: center;
@@ -1863,6 +2136,44 @@ button.create-place {
   height: 1px;
   background: var(--divider-color);
   margin: 0.5rem 0;
+}
+
+/* Place Share Menu */
+.share-button-wrapper {
+  position: relative;
+}
+
+.place-share-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  margin-top: 0.5rem;
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 15%);
+  width: 200px;
+  z-index: 10;
+  padding: 0.5rem 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.place-share-menu button {
+  padding: 0.5rem 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  background: none;
+  border: none;
+  text-align: left;
+  font-size: 0.95rem;
+  color: var(--body-text-color);
+  cursor: pointer;
+}
+
+.place-share-menu button:hover {
+  background: var(--hover-bg);
 }
 
 /* Category Chips */
@@ -1970,11 +2281,26 @@ button.create-place {
   margin-top: 1.5rem;
 }
 
-.mobile-connect-actions {
+.signer-connect-actions {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
   margin-top: 1rem;
+}
+
+.signer-connect-secondary {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.signer-connect-secondary > * {
+  flex: 1;
+}
+
+.signer-connect-hint {
+  margin-top: 1rem;
+  color: #b45309;
+  font-size: 0.9rem;
 }
 
 .nostr-connect-status {
@@ -2027,7 +2353,17 @@ button.create-place {
   cursor: not-allowed;
 }
 
+.modal-content:has(.place-photo-upload) {
+  box-sizing: border-box;
+  max-height: 94vh;
+  max-height: 94dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .place-photo-upload h2 {
+  padding-right: 2rem;
+  overflow-wrap: anywhere;
   margin-top: 0;
   font-size: 1.2rem;
 }
@@ -2070,6 +2406,312 @@ button.create-place {
 
 .photo-tag-chip.is-selected {
   background: rgb(255 204 51 / 30%);
+}
+
+.photo-captured-at {
+  margin-bottom: 1.5rem;
+}
+
+.photo-captured-at > summary {
+  cursor: pointer;
+  color: #898989;
+  font-size: 0.9rem;
+}
+
+.photo-captured-at-content {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.photo-captured-at-hint {
+  color: #898989;
+  font-size: 0.85rem;
+  margin: 0;
+}
+
+.photo-captured-at-clear {
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: normal;
+  cursor: pointer;
+}
+
+.photo-captured-at-clear:hover {
+  text-decoration: underline;
+}
+
+/* Multi-photo upload: filmstrip, per-photo errors and discard prompt */
+
+/* Position of the multi-photo selection, shown over the preview and lined up
+   with the remove button in the opposite corner. */
+.photo-upload-item .photo-upload-position {
+  position: absolute;
+  z-index: 3;
+  top: 4px;
+  left: 8px;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  color: white;
+  font-size: 0.85rem;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 80%);
+  pointer-events: none;
+}
+
+.photo-filmstrip {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  overflow-x: auto;
+
+  /* No side padding: the first thumbnail lines up with the rest of the form.
+     The bottom room holds the selection underline, which sits below the photo. */
+  padding: 0 0 0.5rem;
+  margin-bottom: 0.75rem;
+  scrollbar-width: thin;
+}
+
+.filmstrip-thumb {
+  position: relative;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 60px;
+  height: 60px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: #1e262e;
+  cursor: pointer;
+}
+
+.filmstrip-thumb img {
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  object-fit: cover;
+  display: block;
+}
+
+/* Selection reads as a tab: a link-coloured underline below the photo, so the
+   image itself stays unobstructed and only upload status sits on top of it.
+   The bar always exists and only fades in and out, so switching photos never
+   moves anything and the old and new underlines cross-fade. */
+.filmstrip-thumb::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -5px;
+  left: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--link-color);
+  opacity: 0;
+}
+
+.filmstrip-thumb.is-selected::after {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .filmstrip-thumb::after {
+    transition: opacity 150ms ease-in-out;
+  }
+}
+
+.filmstrip-thumb:focus-visible {
+  outline: 2px solid var(--link-color);
+  outline-offset: 2px;
+}
+
+/* Published photos wash out toward white rather than fading to black, so the
+   green badge reads clearly against the tile. */
+.filmstrip-thumb.is-published {
+  cursor: not-allowed;
+  background: white;
+}
+
+.filmstrip-thumb.is-published img {
+  opacity: 0.45;
+  filter: grayscale(75%);
+}
+
+.filmstrip-badge {
+  position: absolute;
+  bottom: 2px;
+  right: 2px;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+}
+
+/* Progress is just a faint spinner — no filled circle or ring, so it does not
+   cover the photo while processing and uploading. */
+.filmstrip-busy {
+  box-shadow: none;
+  background: none;
+  filter: drop-shadow(0 0 2px rgb(0 0 0 / 55%));
+}
+
+/* Terminal state: a success-green circle with a white tick. No ring around it. */
+.filmstrip-published {
+  box-shadow: none;
+  background: var(--success-color);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .filmstrip-published {
+    animation: photo-published 180ms ease-out;
+  }
+}
+
+@keyframes photo-published {
+  from {
+    transform: scale(0.5);
+  }
+
+  to {
+    transform: scale(1);
+  }
+}
+
+.filmstrip-error {
+  background: var(--danger-color);
+}
+
+.filmstrip-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed #ccc;
+  background: transparent;
+}
+
+.filmstrip-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: #1e262e;
+}
+
+.photo-upload-validation-error {
+  color: var(--danger-color, #c00);
+  font-size: 0.9rem;
+  margin: 0 0 1rem;
+}
+
+.photo-upload-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+
+.photo-upload-status {
+  color: #898989;
+  font-size: 0.85rem;
+  margin: 0;
+  text-align: center;
+}
+
+.btn-link.photo-upload-add-more {
+  margin-top: 0.75rem;
+  font-size: 0.85rem;
+}
+
+.btn-link.photo-upload-add-more:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.photo-upload-error {
+  border: 1px solid rgb(224 108 117 / 50%);
+  border-radius: 8px;
+  background: rgb(224 108 117 / 8%);
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.photo-upload-error-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.25rem;
+  font-weight: 600;
+  color: var(--danger-color, #c00);
+}
+
+.photo-upload-error-message {
+  margin: 0 0 0.5rem;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.photo-upload-error-details {
+  font-size: 0.8rem;
+  margin-bottom: 0.75rem;
+}
+
+.photo-upload-error-details pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: rgb(0 0 0 / 5%);
+  padding: 0.5rem;
+  border-radius: 4px;
+  margin: 0.5rem 0 0;
+}
+
+.photo-upload-error-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+
+.photo-upload-discard {
+  border: 1px solid var(--divider-color);
+  border-radius: 8px;
+  padding: 1rem;
+  margin-top: 1rem;
+}
+
+.photo-upload-discard p {
+  margin: 0 0 0.75rem;
+}
+
+.photo-upload-discard-actions {
+  display: flex;
+  gap: 0.75rem;
+}
+
+/* Both choices take half the row, so neither reads as the default. */
+.photo-upload-discard-actions .btn {
+  flex: 1 1 0;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 .alert {
@@ -2162,7 +2804,10 @@ button.create-place {
 
 @media (width <= 768px) {
   .photo-gallery-overlay .main-photo-container {
-    padding: 2rem 0;
+    /* Clear the absolutely-positioned header: its 0.5rem top offset + the 48px
+       kebab/close row + a small gap, so the photo can never run under the credit
+       line or the buttons. A photo shorter than the area is centred lower still. */
+    padding: calc(0.5rem + 48px + 0.5rem) 0 2rem;
   }
 }
 
@@ -2170,6 +2815,104 @@ button.create-place {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
+}
+
+/* With a description below it, the photo needs less bottom padding: the caption
+   carries the separation, so the text sits nearer the image and the thumbnails
+   keep their room. Photos without a description are untouched. */
+.photo-gallery-overlay.has-description .main-photo-container {
+  padding-bottom: 0.5rem;
+}
+
+/* Photo description: one ellipsized line that folds out to the full text on tap.
+   It sits between the photo and the thumbnail strip, so expanding it grows
+   upward while the flex: 1 photo area shrinks. */
+.photo-gallery-overlay .photo-gallery-description {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  width: 100%;
+  margin: 0;
+  padding: 0.5rem 1rem 1.5rem;
+  border: 0;
+  appearance: none;
+  background: none;
+  color: rgb(255 255 255 / 80%);
+  font: inherit;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 60%);
+  cursor: pointer;
+}
+
+/* A description short enough to fit is plain text, not a control. */
+.photo-gallery-overlay p.photo-gallery-description {
+  cursor: default;
+}
+
+.photo-gallery-overlay .photo-gallery-description-text {
+  flex: 1;
+  min-width: 0;
+  max-height: 1.4em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  overflow-wrap: anywhere;
+  transition: max-height 220ms ease;
+}
+
+.photo-gallery-overlay
+  .photo-gallery-description.expanded
+  .photo-gallery-description-text {
+  max-height: min(40vh, var(--caption-full-height, 40vh));
+  overflow-y: auto;
+  white-space: normal;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+/* Lifts the clamp for the one measurement that sizes the fold. `scrollHeight`
+   already reports the full content height, so only the wrap and the transition
+   are changed — leaving `max-height` untouched means the class flip can never
+   start an animation. Never painted: added and removed in the same task. */
+.photo-gallery-overlay
+  .photo-gallery-description.is-measuring
+  .photo-gallery-description-text {
+  transition: none;
+  white-space: normal;
+}
+
+.photo-gallery-overlay .photo-gallery-description-chevron {
+  margin-top: 0.15em;
+  color: rgb(255 255 255 / 60%);
+}
+
+/* On a wide screen a full-width caption spans the whole viewport, which reads
+   badly and runs to a very long single line; keep it to twice the sidebar
+   column and centre it. Phones stay full width. */
+@media (width > 768px) {
+  .photo-gallery-overlay .photo-gallery-description {
+    max-width: calc(var(--sidebar-width) * 2);
+    margin-inline: auto;
+  }
+}
+
+@media (width <= 768px) {
+  .photo-gallery-overlay.has-description .main-photo-container {
+    padding-bottom: 0.25rem;
+  }
+
+  .photo-gallery-overlay .photo-gallery-description {
+    padding: 0.4rem 0.75rem 1.25rem;
+    font-size: 0.8rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .photo-gallery-overlay .photo-gallery-description-text {
+    transition: none;
+  }
 }
 
 /* Photo Carousel: Gallery Main Variant */
@@ -2201,6 +2944,33 @@ button.create-place {
 .photo-carousel.gallery-main .place-header-photo.landscape,
 .photo-carousel.gallery-main .place-header-photo.portrait {
   object-fit: contain;
+}
+
+/* Pinch-zoom and panning of the main photo (see app/modifiers/photo-zoom.js).
+   While the photo is zoomed the modifier owns the gesture, so the track stops
+   handing one-finger drags to the browser and they pan the photo instead. At
+   the natural scale the base `touch-action: pan-x` stays, which keeps swiping
+   between photos native — and the app viewport unzoomable. */
+.photo-carousel.gallery-main .photo-carousel-track.is-zoomed {
+  touch-action: none;
+  cursor: grab;
+}
+
+.photo-carousel.gallery-main .photo-carousel-track.is-zoomed:active {
+  cursor: grabbing;
+}
+
+/* The transform is applied by the modifier. It stays anchored to the photo's
+   centre, and the slide's `overflow: hidden` clips the magnified photo to the
+   visible slide so the surrounding chrome never moves with it. */
+.photo-carousel.gallery-main .carousel-slide img {
+  transform-origin: center center;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.photo-carousel.gallery-main .photo-carousel-track.is-zoomed img {
+  will-change: transform;
 }
 
 @media (width <= 768px) {
@@ -2289,6 +3059,7 @@ button.create-place {
   gap: 0.25rem;
 }
 
+/* Menu entries can be <button> or <a>; make links look like the buttons. */
 .dropdown-item {
   background: transparent;
   border: none;
@@ -2298,10 +3069,18 @@ button.create-place {
   font-size: 0.95rem;
   color: var(--body-text-color);
   white-space: nowrap;
+  text-decoration: none;
+  display: block;
 }
 
 .dropdown-item:hover {
   background: #f0f0f0;
+}
+
+.dropdown-item:disabled {
+  opacity: 0.6;
+  cursor: default;
+  background: transparent;
 }
 
 /* Photo gallery header (actions button + uploader info) */
@@ -2347,24 +3126,70 @@ button.create-place {
 }
 
 .photo-gallery-overlay .photo-gallery-uploader-date {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
   font-size: 0.8rem;
   color: rgb(255 255 255 / 70%);
   white-space: nowrap;
 }
 
+/* The header block ignores pointer events; re-enable them for the license link
+   shown on Wikimedia photos. Underline only on hover. */
+.photo-gallery-overlay .photo-gallery-uploader-info a {
+  color: inherit;
+  text-decoration: none;
+  pointer-events: auto;
+}
+
+.photo-gallery-overlay .photo-gallery-uploader-info a:hover {
+  text-decoration: underline;
+}
+
 @media (width <= 768px) {
+  /* Keep the header clear of the 48px close button at the top-right, plus a
+     small gap, so a long author name cannot run under it. */
   .photo-gallery-overlay .photo-gallery-header {
     flex-direction: row;
     align-items: flex-start;
-    gap: 0.5rem;
+    gap: 0.75rem;
     left: 0.5rem;
+    right: calc(0.5rem + 48px + 0.5rem);
   }
 
   .photo-gallery-overlay .photo-gallery-uploader-info {
     flex-direction: row;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.75rem;
     align-self: center;
+    min-width: 0; /* let the info shrink inside the bounded header */
+  }
+
+  /* Let the author name actually ellipsize instead of pushing the date under
+     the close button, and always keep the date in view. */
+  .photo-gallery-overlay .photo-gallery-uploader-name {
+    min-width: 0;
+  }
+
+  .photo-gallery-overlay .photo-gallery-uploader-date {
+    flex-shrink: 0;
+  }
+
+  /* Space is tight up here: keep the author and date, drop the license (it
+     stays reachable from the "License: …" menu entry). */
+  .photo-gallery-overlay .photo-gallery-uploader-date-sep,
+  .photo-gallery-overlay .photo-gallery-uploader-license {
+    display: none;
+  }
+
+  /* `line-height: normal` leaves text ink slightly below the centre of its line
+     box, so a graphic centred on the box (the kebab) looks higher than the
+     author name (and the smaller date sits high next to it). Trim the line box
+     to the cap height and baseline so the centring is optical. Browsers that do
+     not support `text-box` keep the previous behaviour. */
+  .photo-gallery-overlay .photo-gallery-uploader-name,
+  .photo-gallery-overlay .photo-gallery-uploader-date-value {
+    text-box: trim-both cap alphabetic;
   }
 }
 
@@ -2376,17 +3201,6 @@ button.create-place {
 
   to {
     transform: translateX(0);
-  }
-}
-
-/* Snappy slide-up from bottom (Mobile) */
-@keyframes sidebar-slide-up-bottom {
-  from {
-    transform: translateY(100%);
-  }
-
-  to {
-    transform: translateY(0);
   }
 }
 
@@ -2474,6 +3288,41 @@ button.create-place {
   align-items: center;
 }
 
+/* Left-aligned title used by the mobile header. The text is clipped with an
+   ellipsis so a long place name can't push the trailing button off-screen. */
+.sidebar-header-title {
+  min-width: 0;
+}
+
+.sidebar-header-title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Place details uses the mobile header as a content title, not a nav bar:
+   it is compact, borderless (via no-border) and sized like the body title. */
+@media (width <= 768px) {
+  .sidebar-header-place {
+    height: auto;
+
+    /* Match the top gap of the standard 56px header, whose title is vertically
+       centered (~1rem above it), so the place name is not crammed against the
+       drag handle. */
+    padding: 1rem 1rem 0.25rem;
+  }
+
+  .sidebar-header-place .sidebar-header-title {
+    font-size: 1.2rem;
+  }
+
+  /* The type sits directly under the name, so the content needs no top gap. */
+  .sidebar-content-place {
+    padding-top: 0;
+  }
+}
+
 /* Sidebar Loading State */
 .sidebar-loading {
   display: flex;
@@ -2515,10 +3364,32 @@ button.create-place {
 }
 
 /* Contributions Timeline */
+.contribution-stats {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  margin: -1rem -1rem 0;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--divider-color);
+  color: #666;
+  font-size: 0.95rem;
+
+  & > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+
+  & strong {
+    color: var(--body-text-color);
+  }
+}
+
 .contributions-list {
   list-style: none;
   padding: 0;
-  margin: -1rem -1rem 0;
+  margin: 0 -1rem;
 }
 
 .contribution-item {
@@ -2765,6 +3636,28 @@ button.create-place {
   margin: -1rem -1rem 0;
 }
 
+.activity-summary {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--divider-color);
+  background: var(--secondary-background-color);
+  color: #666;
+  text-decoration: none;
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+
+  & strong {
+    color: var(--body-text-color);
+  }
+
+  &:hover {
+    background: var(--hover-bg);
+  }
+}
+
 .activity-load-more {
   list-style: none;
   text-align: center;
@@ -2778,7 +3671,26 @@ button.create-place {
   align-items: center;
 }
 
-.activity-item {
+.sender-avatar,
+.sender-avatar-placeholder {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #f0f0f0;
+}
+
+.sender-avatar-placeholder {
+  background: #e0e0e0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.activity-row {
+  position: relative;
+  box-sizing: border-box;
   width: 100%;
   text-align: left;
   border: none;
@@ -2797,28 +3709,29 @@ button.create-place {
     background: var(--hover-bg);
   }
 
-  & .sender-avatar {
-    flex-shrink: 0;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    object-fit: cover;
-    background: #f0f0f0;
+  /* Stretch the place button over the row, leaving the profile link above it. */
+  & .activity-item::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
   }
 
-  & .sender-avatar-placeholder {
-    flex-shrink: 0;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: #e0e0e0;
+  & .profile-link {
+    position: relative;
+    z-index: 2;
     display: flex;
-    align-items: center;
-    justify-content: center;
-    color: #999;
+    border-radius: 50%;
   }
 
   & .header {
+    background: none;
+    padding: 0;
+    border: none;
+    font: inherit;
+    text-align: left;
+    color: inherit;
+    cursor: pointer;
     display: flex;
     align-items: baseline;
     justify-content: space-between;
@@ -2952,5 +3865,213 @@ button.create-place {
 
   to {
     opacity: 1;
+  }
+}
+
+/* Photo-first contribution: header entry point */
+.add-photo-action {
+  display: flex;
+  align-items: center;
+}
+
+.add-photo-btn {
+  width: 40px;
+  height: 40px;
+  border: none;
+  border-radius: 50%;
+  background: #2a3743;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.add-photo-btn:hover {
+  background: #34434f;
+}
+
+.add-photo-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Temporary camera marker at the pending photo's location */
+.photo-marker {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  display: none;
+}
+
+.photo-marker.active {
+  display: block;
+  animation: photo-marker-in 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)
+    forwards;
+}
+
+.photo-marker-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50% 50% 50% 0;
+  background: var(--marker-color-primary);
+  border: 2px solid #fff;
+  box-shadow: 0 3px 8px rgb(0 0 0 / 35%);
+  transform: rotate(-45deg);
+}
+
+.photo-marker-icon svg {
+  width: 22px;
+  height: 22px;
+  fill: #fff;
+  transform: rotate(45deg);
+}
+
+@keyframes photo-marker-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+/* Pending-photo panel shown above the search results */
+.pending-photo {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #e5e5e5;
+  background: #eef4fc;
+}
+
+.pending-photo-preview {
+  width: 56px;
+  height: 56px;
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #eee;
+}
+
+.pending-photo-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pending-photo-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pending-photo-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pending-photo-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 2px;
+  font-weight: 600;
+}
+
+.pending-photo-hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #5f6368;
+  line-height: 1.3;
+}
+
+.pending-photo-unsupported {
+  color: #5f6368;
+}
+
+.pending-photo-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-end;
+  flex-shrink: 0;
+  font-size: 0.8rem;
+}
+
+/* "Add photo here" confirmation for a pending photo, shown in place details. */
+.pending-photo-row {
+  margin-top: 1.2rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--divider-color);
+}
+
+.pending-photo-row .pending-photo {
+  border-bottom: none;
+  border-radius: 6px;
+}
+
+/* Place-page variant: preview, one primary action and Cancel, vertically
+   centered with the spare width distributed evenly into the gaps. */
+.pending-photo-place {
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Drop the actions box so its buttons become siblings of the preview and
+   space out with it. The panel's own gap stays as the minimum. */
+.pending-photo-place .pending-photo-actions {
+  display: contents;
+}
+
+.search-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 1rem;
+}
+
+.search-error .empty-state {
+  margin: 0;
+}
+
+/* Narrow phones: keep the pending panel and header actions from overflowing. */
+@media (width <= 480px) {
+  .app-header {
+    gap: 0.5rem;
+  }
+
+  .header-right {
+    gap: 4px;
+  }
+
+  .add-photo-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .pending-photo {
+    flex-wrap: wrap;
+  }
+
+  .pending-photo-actions {
+    flex-direction: row;
+    align-items: center;
+    width: 100%;
+    justify-content: flex-end;
   }
 }
