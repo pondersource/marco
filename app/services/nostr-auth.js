@@ -6,6 +6,11 @@ import {
   PrivateKeySigner,
 } from 'applesauce-signers';
 
+import {
+  buildNostrAppMetadata,
+  MARCO_SIGNING_KINDS,
+} from '../utils/nostr-app-metadata';
+
 const STORAGE_KEY = 'marco:nostr_pubkey';
 const STORAGE_KEY_TYPE = 'marco:nostr_signer_type'; // 'extension' | 'connect'
 const STORAGE_KEY_CONNECT_LOCAL_KEY = 'marco:nostr_connect_local_key';
@@ -14,7 +19,8 @@ const STORAGE_KEY_CONNECT_RELAY = 'marco:nostr_connect_relay';
 
 const DEFAULT_CONNECT_RELAY = 'wss://nostr.kosmos.org';
 
-import { isMobile } from '../utils/device';
+/** How long to wait for a remote signer to acknowledge a NIP-46 logout. */
+export const REMOTE_SIGNER_LOGOUT_TIMEOUT = 10000;
 
 export default class NostrAuthService extends Service {
   @service nostrRelay;
@@ -74,8 +80,16 @@ export default class NostrAuthService extends Service {
     }
   }
 
-  get isMobile() {
-    return isMobile();
+  /**
+   * NIP-46 client metadata: name/url/image are display hints for the signer
+   * app, and the requested permissions let it pre-approve what Marco signs.
+   */
+  get _appMetadata() {
+    return {
+      ...buildNostrAppMetadata(),
+      permissions:
+        NostrConnectSigner.buildSigningPermissions(MARCO_SIGNING_KINDS),
+    };
   }
 
   get isConnected() {
@@ -150,10 +164,19 @@ export default class NostrAuthService extends Service {
       const relay = DEFAULT_CONNECT_RELAY;
       localStorage.setItem(STORAGE_KEY_CONNECT_RELAY, relay);
 
+      // NIP-46 client metadata: name/url/image are display hints for the signer
+      // app, and the requested permissions let it pre-approve what Marco signs.
+      // This flow never sends a `connect` request, so the metadata only travels
+      // in the nostrconnect:// URI below.
+      const metadata = this._appMetadata;
+
       this._signerInstance = new NostrConnectSigner({
         pool: this.nostrRelay.pool,
         relays: [relay],
         signer: localSigner,
+        // Also the default for getNostrConnectURI(), and used if a future
+        // bunker:// flow sends a `connect` request.
+        metadata,
         onAuth: async (url) => {
           // NIP-46 auth callback. Normally the signer app does this natively via notification.
           // But if it requires an explicit browser window:
@@ -167,19 +190,8 @@ export default class NostrAuthService extends Service {
         },
       });
 
-      // Set the uri for display (e.g., to redirect via intent)
-      this.connectUri = this._signerInstance.getNostrConnectURI({
-        name: 'Marco',
-        url: window.location.origin,
-        description: 'An unhosted maps application.',
-        icons: [],
-      });
-
-      // Trigger the deep link intent immediately for the user if on mobile
-      if (this.isMobile) {
-        console.debug('Mobile detected, triggering deep link intent.');
-        window.location.href = this.connectUri;
-      }
+      // Set the uri so the UI can offer to open a signer app or show a QR code
+      this.connectUri = this._signerInstance.getNostrConnectURI(metadata);
 
       // Start listening to the relay
       console.debug('Opening signer connection to relay...');
@@ -237,6 +249,9 @@ export default class NostrAuthService extends Service {
       relays: [relay],
       signer: localSigner,
       remote: remotePubkey,
+      // Kept in sync with connectWithApp(); only used if a `connect` request is
+      // sent (bunker:// flow) or a URI is generated for this session.
+      metadata: this._appMetadata,
       onAuth: async (url) => {
         if (
           confirm(
@@ -267,17 +282,15 @@ export default class NostrAuthService extends Service {
   }
 
   async disconnect() {
+    const instance = this._signerInstance;
+    const wasConnect = this.signerType === 'connect';
+
+    // Clear local state immediately, regardless of what the remote signer does.
     this.pubkey = null;
     this.nostrData?.loadProfile(null);
     this.signerType = null;
     this.connectStatus = null;
     this.connectUri = null;
-    if (
-      this._signerInstance &&
-      typeof this._signerInstance.close === 'function'
-    ) {
-      await this._signerInstance.close();
-    }
     this._signerInstance = null;
 
     localStorage.removeItem(STORAGE_KEY);
@@ -285,5 +298,20 @@ export default class NostrAuthService extends Service {
     localStorage.removeItem(STORAGE_KEY_CONNECT_LOCAL_KEY);
     localStorage.removeItem(STORAGE_KEY_CONNECT_REMOTE_PUBKEY);
     localStorage.removeItem(STORAGE_KEY_CONNECT_RELAY);
+
+    if (!instance) return;
+
+    if (wasConnect && typeof instance.logout === 'function') {
+      // NIP-46: tell the remote signer to drop the session. logout() also
+      // closes the local connection and is a no-op when not connected. It is
+      // a courtesy hint, so a failure must not stop the local disconnect.
+      try {
+        await instance.logout({ timeout: REMOTE_SIGNER_LOGOUT_TIMEOUT });
+      } catch (error) {
+        console.warn('Failed to send NIP-46 logout to remote signer', error);
+      }
+    } else if (typeof instance.close === 'function') {
+      await instance.close();
+    }
   }
 }

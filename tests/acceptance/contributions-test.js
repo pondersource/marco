@@ -94,7 +94,7 @@ module('Acceptance | contributions navigation', function (hooks) {
 
     // Open the app menu
     await click('.menu-btn-integrated');
-    assert.dom('.sidebar.app-menu-pane').exists('App menu sidebar is open');
+    assert.dom('.sheet-top.app-menu-pane').exists('App menu sidebar is open');
 
     // Click "My Contributions"
     const buttons = document.querySelectorAll('.app-menu button');
@@ -109,7 +109,7 @@ module('Acceptance | contributions navigation', function (hooks) {
       'Transitions to /contributions'
     );
     assert
-      .dom('.sidebar-header-text-centered')
+      .dom('.sheet-top .sidebar-header-text-centered')
       .includesText('My Contributions', 'Header shows the title');
 
     // Contribution item should be visible
@@ -117,7 +117,7 @@ module('Acceptance | contributions navigation', function (hooks) {
     assert.dom('.contribution-place').includesText('Test Place');
 
     // Click back button -> returns to menu
-    await click('.sidebar-header .back-btn');
+    await click('.sheet-top .sidebar-header .back-btn');
     assert.strictEqual(currentURL(), '/menu', 'Goes back to /menu');
   });
 
@@ -152,7 +152,7 @@ module('Acceptance | contributions navigation', function (hooks) {
     await visit('/contributions');
     await waitFor('.sidebar');
 
-    await click('.sidebar-header .close-btn');
+    await click('.sheet-top .sidebar-header .close-btn');
     assert.strictEqual(currentURL(), '/', 'Returns to index');
   });
 
@@ -200,9 +200,7 @@ module('Acceptance | contributions navigation', function (hooks) {
     );
 
     // The selected place should have lat/lon so the map can pan
-    assert.ok(
-      mapUi.selectedPlace?.lat && mapUi.selectedPlace?.lon,
-      'Selected place has lat/lon coordinates'
-    );
+    assert.ok(mapUi.selectedPlace?.lat, 'Selected place has a latitude');
+    assert.ok(mapUi.selectedPlace?.lon, 'Selected place has a longitude');
   });
 });

@@ -57,14 +57,14 @@ export default class PlaceEditForm extends Component {
         />
       </div>
       <div class="form-group">
-        <label for="edit-desc">Description</label>
+        <label for="edit-desc">Notes</label>
         <textarea
           id="edit-desc"
           value={{this.description}}
           {{on "input" this.updateDescription}}
           class="form-control"
           rows="3"
-          placeholder="Add some details..."
+          placeholder="Personal notes for this place"
         ></textarea>
       </div>
       <div class="edit-actions">

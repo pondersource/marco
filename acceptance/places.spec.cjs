@@ -124,9 +124,10 @@ test('an edited place is saved in the same document', async ({
   await page.goto('/');
   await openList(page, 'Saved');
   await placeItem(page, 'Cabin').click();
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('button', { name: 'Saved', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit saved place' }).click();
   await page.getByLabel('Title').fill('Cabin by the lake');
-  await page.getByLabel('Description').fill('Bring a towel');
+  await page.getByLabel('Notes', { exact: true }).fill('Bring a towel');
   await page
     .locator('form')
     .getByRole('button', { name: 'Save', exact: true })

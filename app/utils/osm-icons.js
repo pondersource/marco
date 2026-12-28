@@ -94,6 +94,12 @@ export const POI_ICON_RULES = [
   { tags: { shop: true }, icon: 'shopping-bag' },
 
   // Natural
+  { tags: { natural: 'water' }, icon: 'water' },
+  { tags: { natural: 'wetland' }, icon: 'water' },
+  { tags: { waterway: 'river' }, icon: 'water' },
+  { tags: { waterway: 'stream' }, icon: 'water' },
+  { tags: { waterway: 'canal' }, icon: 'water' },
+  { tags: { waterway: 'riverbank' }, icon: 'water' },
   { tags: { natural: 'beach' }, icon: 'beach-umbrella-in-ground' },
   { tags: { leisure: 'park' }, icon: 'tree-and-bench-with-backrest' },
   { tags: { leisure: 'playground' }, icon: 'play-structure-with-slide' },

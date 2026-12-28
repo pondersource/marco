@@ -8,10 +8,13 @@ import bookmark from 'feather-icons/dist/icons/bookmark.svg?raw';
 import briefcase from 'feather-icons/dist/icons/briefcase.svg?raw';
 import featherCamera from 'feather-icons/dist/icons/camera.svg?raw';
 import checkSquare from 'feather-icons/dist/icons/check-square.svg?raw';
+import chevronDown from 'feather-icons/dist/icons/chevron-down.svg?raw';
 import chevronLeft from 'feather-icons/dist/icons/chevron-left.svg?raw';
 import chevronRight from 'feather-icons/dist/icons/chevron-right.svg?raw';
+import chevronUp from 'feather-icons/dist/icons/chevron-up.svg?raw';
 import alertTriangle from 'feather-icons/dist/icons/alert-triangle.svg?raw';
 import clock from 'feather-icons/dist/icons/clock.svg?raw';
+import crosshair from 'feather-icons/dist/icons/crosshair.svg?raw';
 import database from 'feather-icons/dist/icons/database.svg?raw';
 import edit from 'feather-icons/dist/icons/edit.svg?raw';
 import facebook from 'feather-icons/dist/icons/facebook.svg?raw';
@@ -21,6 +24,8 @@ import heart from 'feather-icons/dist/icons/heart.svg?raw';
 import home from 'feather-icons/dist/icons/home.svg?raw';
 import info from 'feather-icons/dist/icons/info.svg?raw';
 import instagram from 'feather-icons/dist/icons/instagram.svg?raw';
+import key from 'feather-icons/dist/icons/key.svg?raw';
+import link from 'feather-icons/dist/icons/link.svg?raw';
 import logIn from 'feather-icons/dist/icons/log-in.svg?raw';
 import logOut from 'feather-icons/dist/icons/log-out.svg?raw';
 import mail from 'feather-icons/dist/icons/mail.svg?raw';
@@ -35,6 +40,7 @@ import plus from 'feather-icons/dist/icons/plus.svg?raw';
 import search from 'feather-icons/dist/icons/search.svg?raw';
 import server from 'feather-icons/dist/icons/server.svg?raw';
 import settings from 'feather-icons/dist/icons/settings.svg?raw';
+import share from 'feather-icons/dist/icons/share.svg?raw';
 import shield from 'feather-icons/dist/icons/shield.svg?raw';
 import target from 'feather-icons/dist/icons/target.svg?raw';
 import trash2 from 'feather-icons/dist/icons/trash-2.svg?raw';
@@ -149,6 +155,7 @@ import transitVehicleOnRailwayTrack from '@waysidemapping/pinhead/dist/icons/tra
 import treeAndBenchWithBackrest from '@waysidemapping/pinhead/dist/icons/tree_and_bench_with_backrest.svg?raw';
 import villageBuildings from '@waysidemapping/pinhead/dist/icons/village_buildings.svg?raw';
 import wallHangingWithMountainsAndSun from '@waysidemapping/pinhead/dist/icons/wall_hanging_with_mountains_and_sun.svg?raw';
+import water from '@waysidemapping/pinhead/dist/icons/water.svg?raw';
 import windingWayWide from '@waysidemapping/pinhead/dist/icons/winding_way_wide.svg?raw';
 import waterStandpipeWithHandleAndDrinkingGlass from '@waysidemapping/pinhead/dist/icons/water_standpipe_with_handle_and_drinking_glass.svg?raw';
 import womensAndMensRestroomSymbol from '@waysidemapping/pinhead/dist/icons/womens_and_mens_restroom_symbol.svg?raw';
@@ -188,8 +195,10 @@ const ICONS = {
   camera,
   'feather-camera': featherCamera,
   'check-square': checkSquare,
+  'chevron-down': chevronDown,
   'chevron-left': chevronLeft,
   'chevron-right': chevronRight,
+  'chevron-up': chevronUp,
   'cigarette-with-smoke-curl': cigaretteWithSmokeCurl,
   'city-gate': cityGate,
   climbing_wall: climbingWall,
@@ -210,6 +219,7 @@ const ICONS = {
   'coffee-bean': coffeeBean,
   'comedy-mask-and-tragedy-mask': comedyMaskAndTragedyMask,
   croissant,
+  crosshair,
   'cup-and-saucer': cupAndSaucer,
   database,
   donut,
@@ -243,6 +253,8 @@ const ICONS = {
   'info-i': infoI,
   instagram,
   jewel,
+  key,
+  link,
   'log-in': logIn,
   'log-out': logOut,
   'lowrise-building': lowriseBuilding,
@@ -288,6 +300,7 @@ const ICONS = {
   search,
   server,
   settings,
+  share,
   'shopping-basket': shoppingBasket,
   'shopping-cart': shoppingCart,
   'table-tennis-paddle': tableTennisPaddle,
@@ -303,6 +316,7 @@ const ICONS = {
   'user-check': userCheck,
   'village-buildings': villageBuildings,
   'wall-hanging-with-mountains-and-sun': wallHangingWithMountainsAndSun,
+  water,
   'womens-and-mens-restroom-symbol': womensAndMensRestroomSymbol,
   whatsapp,
   wikipedia,
@@ -333,6 +347,7 @@ const FILLED_ICONS = [
   'person-sleeping-in-bed',
   'loading-ring',
   'nostrich',
+  'water',
 ];
 
 export function getIcon(name) {

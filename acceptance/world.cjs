@@ -1,3 +1,4 @@
+/* global window */
 // Stands in for the map, search and OpenStreetMap servers, and holds the steps
 // that several tests share.
 const { expect } = require('@playwright/test');
@@ -51,8 +52,8 @@ async function fakeWorld(context) {
   });
   await context.routeWebSocket(isOutside, (socket) => socket.close());
   await context.addInitScript(() => {
-    if (localStorage.getItem('marco:map-view')) return;
-    localStorage.setItem(
+    if (window.localStorage.getItem('marco:map-view')) return;
+    window.localStorage.setItem(
       'marco:map-view',
       JSON.stringify({ center: [5.12, 52.09], zoom: 14 })
     );
@@ -69,7 +70,7 @@ async function createPlace(page, title, description = '') {
   await search(page, title);
   await page.getByRole('button', { name: 'Create new place' }).click();
   await page.getByLabel('Title').fill(title);
-  await page.getByLabel('Description').fill(description);
+  await page.getByLabel('Notes', { exact: true }).fill(description);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
 }

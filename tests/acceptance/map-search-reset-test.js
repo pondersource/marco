@@ -61,7 +61,7 @@ module('Acceptance | map search reset', function (hooks) {
     // 1. Visit a category search URL
     await visit('/search?category=coffee&lat=52.52&lon=13.405');
 
-    assert.dom('.sidebar-header').includesText('Results');
+    assert.dom('.sheet-top .sidebar-header').includesText('Results');
     assert.ok(
       currentURL().includes('category=coffee'),
       'URL should have category param'
@@ -71,56 +71,56 @@ module('Acceptance | map search reset', function (hooks) {
     await waitFor('canvas', { timeout: 2000 });
 
     const canvas = document.querySelector('canvas');
-    if (canvas) {
-      // First Click (Close Sidebar)
-      await triggerEvent(canvas, 'pointerdown', {
-        clientX: 200,
-        clientY: 200,
-        button: 0,
-        isPrimary: true,
-      });
-      await triggerEvent(canvas, 'pointerup', {
-        clientX: 200,
-        clientY: 200,
-        button: 0,
-        isPrimary: true,
-      });
-      await triggerEvent(canvas, 'click', {
-        clientX: 200,
-        clientY: 200,
-        bubbles: true,
-      });
+    assert.ok(canvas, 'the map canvas is rendered');
 
-      // Wait for transition or UI update
-      await new Promise((r) => setTimeout(r, 500));
+    // First Click (Close Sidebar)
+    await triggerEvent(canvas, 'pointerdown', {
+      clientX: 200,
+      clientY: 200,
+      button: 0,
+      isPrimary: true,
+    });
+    await triggerEvent(canvas, 'pointerup', {
+      clientX: 200,
+      clientY: 200,
+      button: 0,
+      isPrimary: true,
+    });
+    await triggerEvent(canvas, 'click', {
+      clientX: 200,
+      clientY: 200,
+      bubbles: true,
+    });
 
-      // Sidebar should be hidden, but we should stay on the search route
-      assert.dom('.sidebar').doesNotExist('Sidebar should be closed');
-      assert.ok(
-        currentURL().includes('category=coffee'),
-        'Should have stayed on the search route with markers intact'
-      );
+    // Wait for transition or UI update
+    await new Promise((r) => setTimeout(r, 500));
 
-      // Second Click (Clear search and markers)
-      // Click slightly differently to ensure fresh event
-      await triggerEvent(canvas, 'pointerdown', {
-        clientX: 250,
-        clientY: 250,
-        button: 0,
-        isPrimary: true,
-      });
-      await triggerEvent(canvas, 'pointerup', {
-        clientX: 250,
-        clientY: 250,
-        button: 0,
-        isPrimary: true,
-      });
-      await triggerEvent(canvas, 'click', {
-        clientX: 250,
-        clientY: 250,
-        bubbles: true,
-      });
-    }
+    // Sidebar should be hidden, but we should stay on the search route
+    assert.dom('.sidebar').doesNotExist('Sidebar should be closed');
+    assert.ok(
+      currentURL().includes('category=coffee'),
+      'Should have stayed on the search route with markers intact'
+    );
+
+    // Second Click (Clear search and markers)
+    // Click slightly differently to ensure fresh event
+    await triggerEvent(canvas, 'pointerdown', {
+      clientX: 250,
+      clientY: 250,
+      button: 0,
+      isPrimary: true,
+    });
+    await triggerEvent(canvas, 'pointerup', {
+      clientX: 250,
+      clientY: 250,
+      button: 0,
+      isPrimary: true,
+    });
+    await triggerEvent(canvas, 'click', {
+      clientX: 250,
+      clientY: 250,
+      bubbles: true,
+    });
 
     // 3. Wait for transition
     await new Promise((r) => setTimeout(r, 1000));

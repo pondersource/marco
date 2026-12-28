@@ -33,6 +33,14 @@ export function getLocalizedName(tags, defaultName = 'Untitled Place') {
   return defaultName;
 }
 
+// The display name for a place: an explicit title (saved places) wins, then the
+// localized OSM name. Shared by the place details body and the drawer header so
+// both agree on the title.
+export function getPlaceName(place) {
+  if (!place) return 'Untitled Place';
+  return place.title || getLocalizedName(place.osmTags);
+}
+
 const PLACE_TYPE_KEYS = [
   'craft',
   'amenity',
@@ -47,6 +55,7 @@ const PLACE_TYPE_KEYS = [
   'public_transport',
   'highway',
   'waterway',
+  'water',
   'natural',
   'place',
   'border_type',

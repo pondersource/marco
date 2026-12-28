@@ -5,21 +5,24 @@ import { on } from '@ember/modifier';
 import { fn } from '@ember/helper';
 import or from 'ember-truth-helpers/helpers/or';
 import eq from 'ember-truth-helpers/helpers/eq';
-import and from 'ember-truth-helpers/helpers/and';
-import not from 'ember-truth-helpers/helpers/not';
 import PlaceDetails from './place-details';
+import PendingPhoto from './pending-photo';
+import DrawerHeader from './drawer-header';
 import Icon from './icon';
 import humanizeOsmTag from '../helpers/humanize-osm-tag';
-import { getLocalizedName, getPlaceType } from '../utils/osm';
+import { getLocalizedName, getPlaceName, getPlaceType } from '../utils/osm';
 import { hasCoordinates } from '../utils/geo';
 import { NEARBY_CATEGORY } from '../utils/poi-categories';
 import restoreScroll from '../modifiers/restore-scroll';
+import bottomSheet from '../modifiers/bottom-sheet';
 
 export default class PlacesSidebar extends Component {
   @service storage;
   @service router;
   @service mapUi;
   @service nostrData;
+  @service viewport;
+  @service('photo-contribution') photoContribution;
 
   @action
   createNewPlace() {
@@ -49,6 +52,13 @@ export default class PlacesSidebar extends Component {
     // Going "back" clears the specific selection but keeps the sidebar open (showing list)
     if (this.args.onSelect) {
       this.args.onSelect(null);
+    }
+  }
+
+  @action
+  retrySearch() {
+    if (this.router) {
+      this.router.refresh();
     }
   }
 
@@ -161,6 +171,22 @@ export default class PlacesSidebar extends Component {
     );
   }
 
+  get isMobile() {
+    return this.viewport.isMobile;
+  }
+
+  // The pending-photo indicator belongs above the search results, not on a
+  // selected place's details.
+  get showPendingPhoto() {
+    return !this.args.selectedPlace && this.photoContribution.hasPendingPhoto;
+  }
+
+  // The place-details drawer header shows the place name as its title on
+  // mobile; on desktop the name stays in the body above the photo carousel.
+  get placeName() {
+    return getPlaceName(this.args.selectedPlace);
+  }
+
   get hasHeaderPhoto() {
     return (
       this.args.selectedPlace &&
@@ -170,55 +196,50 @@ export default class PlacesSidebar extends Component {
   }
 
   <template>
-    <div class="sidebar">
-      <div
-        class="sidebar-header
-          {{if this.hasHeaderPhoto 'no-border'}}
-          {{if (and (not @selectedPlace) @onBack) 'has-back-btn'}}"
-      >
-        {{#if @selectedPlace}}
-          <button
-            type="button"
-            class="back-btn"
-            {{on "click" this.clearSelection}}
-          ><Icon @name="arrow-left" @size={{20}} @color="#333" /></button>
-        {{else}}
-          {{#if @onBack}}
-            <button type="button" class="back-btn" {{on "click" @onBack}}><Icon
-                @name="arrow-left"
-                @size={{20}}
-                @color="#333"
-              /></button>
-          {{/if}}
-          {{#if @onBack}}
-            <h2 class="sidebar-header-text-centered">
-              <span class="sidebar-header-icon-wrapper">
-                <Icon
-                  @name="bookmark"
-                  @size={{20}}
-                  @color={{or @color "#898989"}}
-                />
-              </span>
-              {{@title}}
-            </h2>
-          {{else}}
-            {{#if this.isNearbySearch}}
-              <h2><Icon @name="target" @size={{20}} @color="#ea4335" />
-                Nearby</h2>
-            {{else}}
-              <h2><Icon @name="search" @size={{20}} @color="#333" />
-                Results</h2>
-            {{/if}}
-          {{/if}}
-        {{/if}}
-        <button type="button" class="close-btn" {{on "click" @onClose}}><Icon
-            @name="x"
-            @size={{20}}
-            @color="#333"
-          /></button>
-      </div>
+    <div
+      class="sidebar"
+      {{bottomSheet detent="medium" onDismiss=@onClose background=@background}}
+    >
+      {{#if @selectedPlace}}
+        <DrawerHeader
+          @title={{if this.isMobile this.placeName null}}
+          @variant="place"
+          @onBack={{this.clearSelection}}
+          @onClose={{@onClose}}
+          @noBorder={{or this.hasHeaderPhoto this.isMobile}}
+        />
+      {{else if @onBack}}
+        <DrawerHeader
+          @title={{@title}}
+          @icon="bookmark"
+          @iconColor={{or @color "#898989"}}
+          @onBack={{@onBack}}
+          @onClose={{@onClose}}
+        />
+      {{else if this.isNearbySearch}}
+        <DrawerHeader
+          @title="Nearby"
+          @icon="target"
+          @iconColor="#ea4335"
+          @onClose={{@onClose}}
+        />
+      {{else}}
+        <DrawerHeader
+          @title="Results"
+          @icon="search"
+          @iconColor="#333"
+          @onClose={{@onClose}}
+        />
+      {{/if}}
 
-      <div class="sidebar-content" {{restoreScroll @scrollTop}}>
+      {{#if this.showPendingPhoto}}
+        <PendingPhoto />
+      {{/if}}
+
+      <div
+        class="sidebar-content {{if @selectedPlace 'sidebar-content-place'}}"
+        {{restoreScroll @scrollTop}}
+      >
         {{#if @selectedPlace}}
           <PlaceDetails
             @place={{@selectedPlace}}
@@ -231,6 +252,18 @@ export default class PlacesSidebar extends Component {
               <Icon @name="loading-ring" @size={{24}} @color="#898989" />
             </div>
           {{else}}
+            {{#if this.mapUi.searchFailed}}
+              <div class="search-error" role="alert">
+                <p class="empty-state">Search failed.</p>
+                <button
+                  type="button"
+                  class="btn btn-outline retry-search"
+                  {{on "click" this.retrySearch}}
+                >
+                  Retry
+                </button>
+              </div>
+            {{/if}}
             {{#if @places}}
               <ul class="places-list">
                 {{#each @places as |place|}}

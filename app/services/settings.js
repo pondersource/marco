@@ -3,8 +3,11 @@ import { tracked } from '@glimmer/tracking';
 
 import { DEFAULT_BLOSSOM_SERVER } from './blossom';
 
+const LEGACY_OVERPASS_API = 'https://overpass-api.de/api/interpreter';
+const OVERPASS_BTCMAP_MIGRATION_KEY = 'marco:migration:overpass-btcmap';
+
 const DEFAULT_SETTINGS = {
-  overpassApi: 'https://overpass-api.de/api/interpreter',
+  overpassApi: 'https://overpass.btcmap.org/api/interpreter',
   mapKinetic: true,
   photonApi: 'https://photon.komoot.io/api/',
   showQuickSearchButtons: true,
@@ -108,6 +111,16 @@ export default class SettingsService extends Service {
 
       const savedPhotonApi = localStorage.getItem('marco:photon-api');
       if (savedPhotonApi) settings.photonApi = savedPhotonApi;
+    }
+
+    // One-time migration: switch users still on the previous default Overpass
+    // provider to the BTC Map provider. Runs once per device, so users can
+    // change it again afterwards without it being re-applied.
+    if (!localStorage.getItem(OVERPASS_BTCMAP_MIGRATION_KEY)) {
+      if (settings.overpassApi === LEGACY_OVERPASS_API) {
+        settings.overpassApi = DEFAULT_SETTINGS.overpassApi;
+      }
+      localStorage.setItem(OVERPASS_BTCMAP_MIGRATION_KEY, 'true');
     }
 
     // Merge with defaults

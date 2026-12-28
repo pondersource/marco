@@ -22,6 +22,8 @@ export default class ActivityRoute extends Route {
   }
 
   deactivate() {
+    const content = document.querySelector('.sheet-top .sidebar-content');
+    if (content) this.mapUi.saveScrollPosition('activity', content.scrollTop);
     // Don't call activity.stop() — keep state alive when navigating to place
     // details and back. The service's willDestroy() handles final cleanup.
   }

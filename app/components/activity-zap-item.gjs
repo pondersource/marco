@@ -3,7 +3,7 @@ import { on } from '@ember/modifier';
 import { fn } from '@ember/helper';
 import formatRelativeDate from '../helpers/format-relative-date';
 import { npubEncode } from 'applesauce-core/helpers/pointers';
-import Icon from './icon';
+import UserAvatar from './user-avatar';
 
 export default class ActivityZapItem extends Component {
   get item() {
@@ -47,59 +47,50 @@ export default class ActivityZapItem extends Component {
   }
 
   <template>
-    <li>
+    <li class="activity-row">
       <button
         type="button"
-        class="activity-item"
+        class="activity-item header"
         {{on "click" (fn @onSelect @item)}}
       >
-        <div class="header">
-          <span class="sender-line">
-            <span class="sender-name">{{this.senderDisplayName}}</span>
-            {{! template-lint-disable no-whitespace-for-layout }}
-            <span class="action"> zapped your photo</span>
-          </span>
-          <span class="amount">{{this.item.amountSats}} ⚡</span>
-        </div>
-
-        <div class="context">
-          <div class="context-images">
-            {{#if this.senderAvatar}}
-              <img
-                class="sender-avatar"
-                src={{this.senderAvatar}}
-                alt=""
-                loading="lazy"
-              />
-            {{else}}
-              <div class="sender-avatar-placeholder">
-                <Icon @name="user" @size={{16}} @color="#999" />
-              </div>
-            {{/if}}
-            {{#if this.hasPhoto}}
-              <div class="context-thumb">
-                <img src={{this.photoThumbUrl}} alt="" loading="lazy" />
-              </div>
-            {{/if}}
-          </div>
-          <div class="context-text">
-            <span class="activity-place-name">
-              {{#if this.placeName}}
-                <span class="place-name-text">{{this.placeName}}</span>
-              {{else if this.placeNameLoading}}{{else}}
-                <span class="place-name-text">Unnamed place</span>
-              {{/if}}
-            </span>
-            <span class="activity-date">{{formatRelativeDate
-                @item.createdAt
-              }}</span>
-          </div>
-        </div>
-
-        {{#if this.item.message}}
-          <div class="message">{{this.item.message}}</div>
-        {{/if}}
+        <span class="sender-line">
+          <span class="sender-name">{{this.senderDisplayName}}</span>
+          {{! template-lint-disable no-whitespace-for-layout }}
+          <span class="action"> zapped your photo</span>
+        </span>
+        <span class="amount">{{this.item.amountSats}} ⚡</span>
       </button>
+
+      <div class="context">
+        <div class="context-images">
+          <UserAvatar
+            @src={{this.senderAvatar}}
+            @pubkey={{@item.senderPubkey}}
+            @name={{this.senderDisplayName}}
+          />
+          {{#if this.hasPhoto}}
+            <div class="context-thumb">
+              <img src={{this.photoThumbUrl}} alt="" loading="lazy" />
+            </div>
+          {{/if}}
+        </div>
+        <div class="context-text">
+          <span class="activity-place-name">
+            {{#if this.placeName}}
+              <span class="place-name-text">{{this.placeName}}</span>
+            {{else if this.placeNameLoading}}{{else}}
+              <span class="place-name-text">Unnamed place</span>
+            {{/if}}
+          </span>
+          <span class="activity-date">{{formatRelativeDate
+              @item.createdAt
+            }}</span>
+        </div>
+      </div>
+
+      {{#if this.item.message}}
+        <div class="message">{{this.item.message}}</div>
+      {{/if}}
     </li>
   </template>
 }

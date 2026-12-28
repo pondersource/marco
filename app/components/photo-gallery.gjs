@@ -8,6 +8,8 @@ import { modifier } from 'ember-modifier';
 import { task } from 'ember-concurrency';
 import { EventFactory } from 'applesauce-core';
 import { encodePointer } from 'applesauce-core/helpers/pointers';
+import { withMarcoClientTag } from '../utils/client-tag';
+import { copyText, toAbsoluteUrl } from '../utils/share';
 import or from 'ember-truth-helpers/helpers/or';
 import config from 'marco/config/environment';
 import DropdownMenu from './dropdown-menu';
@@ -15,12 +17,13 @@ import PhotoCarousel from './photo-carousel';
 import ZapPhotoModal from './zap-photo-modal';
 import Icon from './icon';
 import formatRelativeDate from '../helpers/format-relative-date';
+import { formatRelativeDate as formatDateValue } from '../utils/format-text';
 
 const MAX_NEVENT_RELAY_HINTS = 3;
 
 const GalleryContent = <template>
   <div
-    class="photo-gallery-overlay"
+    class="photo-gallery-overlay {{if @photoDescription 'has-description'}}"
     role="dialog"
     tabindex="-1"
     {{on "click" @handleBackgroundClick}}
@@ -39,11 +42,42 @@ const GalleryContent = <template>
             @iconColor="white"
             as |closeMenu|
           >
-            <button
-              class="dropdown-item"
-              type="button"
-              {{on "click" (fn @copyEventId closeMenu)}}
-            >Copy Photo Event ID</button>
+            {{#if @isWikipediaPhoto}}
+              <a
+                class="dropdown-item"
+                href={{@photoSourceUrl}}
+                target="_blank"
+                rel="noopener noreferrer"
+                {{on "click" closeMenu}}
+              >View on Wikimedia Commons</a>
+              {{#if @photoLicense}}
+                {{#if @photoLicenseUrl}}
+                  <a
+                    class="dropdown-item"
+                    href={{@photoLicenseUrl}}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    {{on "click" closeMenu}}
+                  >License: {{@photoLicense}}</a>
+                {{else}}
+                  <button class="dropdown-item" type="button" disabled>
+                    License:
+                    {{@photoLicense}}
+                  </button>
+                {{/if}}
+              {{/if}}
+            {{else}}
+              <button
+                class="dropdown-item"
+                type="button"
+                {{on "click" (fn @copyEventId closeMenu)}}
+              >Copy photo event ID</button>
+              <button
+                class="dropdown-item"
+                type="button"
+                {{on "click" (fn @copyShareLink closeMenu)}}
+              >Copy share link</button>
+            {{/if}}
             {{#if @canZapPhoto}}
               <button
                 class="dropdown-item"
@@ -61,14 +95,45 @@ const GalleryContent = <template>
           </DropdownMenu>
         </div>
 
-        {{#if (or @uploaderName @photoDate)}}
+        {{#if @isWikipediaPhoto}}
+          <div class="photo-gallery-uploader-info">
+            <span class="photo-gallery-uploader-name">
+              {{if @photoCredit @photoCredit "Wikimedia Commons"}}
+            </span>
+            {{#if (or @photoDateLabel @photoLicense)}}
+              <span class="photo-gallery-uploader-date">
+                {{#if @photoDateLabel}}
+                  <span
+                    class="photo-gallery-uploader-date-value"
+                  >{{~@photoDateLabel~}}</span>
+                  {{#if @photoLicense}}
+                    <span class="photo-gallery-uploader-date-sep">·</span>
+                  {{/if}}
+                {{/if}}
+                {{#if @photoLicense}}
+                  <span class="photo-gallery-uploader-license">
+                    {{#if @photoLicenseUrl}}
+                      <a
+                        href={{@photoLicenseUrl}}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >{{@photoLicense}}</a>
+                    {{else}}
+                      {{@photoLicense}}
+                    {{/if}}
+                  </span>
+                {{/if}}
+              </span>
+            {{/if}}
+          </div>
+        {{else if (or @uploaderName @photoDate)}}
           <div class="photo-gallery-uploader-info">
             {{#if @uploaderName}}
               <span class="photo-gallery-uploader-name">{{@uploaderName}}</span>
             {{/if}}
             {{#if @photoDate}}
               <span class="photo-gallery-uploader-date">
-                {{formatRelativeDate @photoDate}}
+                {{formatRelativeDate @photoDate utc=@photoDateUtc}}
               </span>
             {{/if}}
           </div>
@@ -92,8 +157,48 @@ const GalleryContent = <template>
           @scrollToEventId={{@currentPhoto.eventId}}
           @onVisiblePhotoChange={{@handleVisiblePhotoChange}}
           @name={{@placeName}}
+          @zoomResetKey={{@captionExpanded}}
         />
       </div>
+
+      {{#if @photoDescription}}
+        {{#if @captionClamped}}
+          <button
+            type="button"
+            class="photo-gallery-description {{if @captionExpanded 'expanded'}}"
+            aria-expanded={{if @captionExpanded "true" "false"}}
+            {{@measureCaption @currentPhoto.eventId}}
+            {{on "click" @toggleCaption}}
+          >
+            <span
+              class="photo-gallery-description-text"
+            >{{@photoDescription}}</span>
+            <Icon
+              class="photo-gallery-description-chevron"
+              @name={{if @captionExpanded "chevron-down" "chevron-up"}}
+              @size={{16}}
+              @color="currentColor"
+              aria-hidden="true"
+            />
+            <span class="visually-hidden">
+              {{if
+                @captionExpanded
+                "Hide full photo description"
+                "Show full photo description"
+              }}
+            </span>
+          </button>
+        {{else}}
+          <p
+            class="photo-gallery-description"
+            {{@measureCaption @currentPhoto.eventId}}
+          >
+            <span
+              class="photo-gallery-description-text"
+            >{{@photoDescription}}</span>
+          </p>
+        {{/if}}
+      {{/if}}
 
       <div class="thumbnail-strip-container">
         <PhotoCarousel
@@ -124,13 +229,23 @@ export default class PhotoGallery extends Component {
   @service toast;
   @service nostrAuth;
   @service nostrData;
-  @service nostrRelay;
   @service nostrZap;
   @service blossom;
   @service settings;
 
+  // The focused photo. `parsePlacePhotos` rebuilds the photo objects on every
+  // update, so identity is unstable — comparisons below go through `eventId`
+  // instead. The referenced Nostr event is immutable, so a held object stays
+  // valid even when a newer object for the same event replaces it.
   @tracked currentPhoto = this.args.selectedPhoto || this.args.photos?.[0];
   @tracked zapModalOpen = false;
+  // Whether the photo description is folded out. Reset on every photo switch, so
+  // a swipe never leaves the previous caption expanded.
+  @tracked captionExpanded = false;
+  // Whether the description is longer than the collapsed single line. Only then
+  // is it a control; a caption that fits renders as plain text, with no chevron
+  // and no tappable target.
+  @tracked captionClamped = false;
 
   get triggerIcon() {
     if (typeof window !== 'undefined' && window.innerWidth <= 768) {
@@ -147,14 +262,49 @@ export default class PhotoGallery extends Component {
     );
   }
 
+  get isWikipediaPhoto() {
+    return this.currentPhoto?.source === 'wikipedia';
+  }
+
+  get photoCredit() {
+    return this.currentPhoto?.credit || '';
+  }
+
+  get photoLicense() {
+    return this.currentPhoto?.license || '';
+  }
+
+  get photoLicenseUrl() {
+    return this.currentPhoto?.licenseUrl || '';
+  }
+
+  get photoSourceUrl() {
+    return this.currentPhoto?.sourceUrl || '';
+  }
+
+  // A Wikipedia photo's date, as either a year or a day (never a time). `null`
+  // when the Commons "Date" is absent or not parsable.
+  get photoDateLabel() {
+    const photo = this.currentPhoto;
+    if (!photo) return null;
+    if (photo.dateYear) return String(photo.dateYear);
+    if (!photo.capturedAt) return null;
+    return formatDateValue(photo.capturedAt, {
+      utc: photo.capturedAtPrecision === 'day',
+    });
+  }
+
   get canDeletePhoto() {
     return (
-      this.isCreator && this.settings.experimentalEnablePhotoDeletion === true
+      !this.isWikipediaPhoto &&
+      this.isCreator &&
+      this.settings.experimentalEnablePhotoDeletion === true
     );
   }
 
   get canZapPhoto() {
     return (
+      !this.isWikipediaPhoto &&
       !this.isCreator &&
       this.nostrAuth.isConnected &&
       !!this.nostrZap.getLightningAddress(this.currentPhoto?.pubkey)
@@ -170,9 +320,62 @@ export default class PhotoGallery extends Component {
   }
 
   get photoDate() {
-    const ts = this.currentPhoto?.publishedAt || this.currentPhoto?.createdAt;
+    const photo = this.currentPhoto;
+    const ts =
+      photo?.capturedAt || photo?.publishedAt || photo?.createdAt || null;
     return ts || null;
   }
+
+  // A day-precision `captured_at` is anchored at midnight UTC, so its calendar
+  // date must be rendered in UTC; exact (`second`) values are instants and
+  // render in the viewer's local time.
+  get photoDateUtc() {
+    return this.currentPhoto?.capturedAtPrecision === 'day';
+  }
+
+  // The visible photo description: a Wikipedia photo's article caption or
+  // Commons description (never the file-name fallback that `alt` carries for
+  // screen readers), and a Nostr photo's `alt` tag.
+  get photoDescription() {
+    return this.currentPhoto?.description || '';
+  }
+
+  @action
+  toggleCaption() {
+    this.captionExpanded = !this.captionExpanded;
+  }
+
+  // Keeps the collapsed caption's overflow and its wrapped height in step with
+  // the text. `--caption-full-height` is what the fold animates to, so it must be
+  // the real height: animating `max-height` to a value far taller than the text
+  // would finish in the first frame. The `eventId` argument re-runs this for each
+  // photo; `resize` re-wraps the text at the new width.
+  measureCaption = modifier((element, [eventId]) => {
+    const measure = () => {
+      // A resize listener can outlive the run it was added in by a frame; ignore
+      // it once the focused photo has moved on.
+      if (eventId !== this.currentPhoto?.eventId) return;
+
+      const text = element.querySelector('.photo-gallery-description-text');
+      if (!text) return;
+
+      // Lift the clamp to read the height the text wants when wrapped.
+      element.classList.add('is-measuring');
+      const fullHeight = text.scrollHeight;
+      element.classList.remove('is-measuring');
+      element.style.setProperty('--caption-full-height', `${fullHeight}px`);
+
+      // While expanded the text already wraps, so only the collapsed state can
+      // tell whether it is truncated (and so whether the fold is worth offering).
+      if (!element.classList.contains('expanded')) {
+        this.captionClamped = text.scrollWidth > text.clientWidth + 1;
+      }
+    };
+
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  });
 
   bindKeyboard = modifier((element, [handler]) => {
     document.addEventListener('keydown', handler);
@@ -194,6 +397,7 @@ export default class PhotoGallery extends Component {
       e.target.closest('.carousel-nav-btn') ||
       e.target.closest('.close-btn') ||
       e.target.closest('.photo-gallery-header') ||
+      e.target.closest('.photo-gallery-description') ||
       e.target.closest('.modal-overlay')
     ) {
       return;
@@ -202,16 +406,25 @@ export default class PhotoGallery extends Component {
     this.handleClose();
   }
 
-  @action
-  selectPhoto(photo) {
+  // Every photo switch goes through here, so the caption fold state never leaks
+  // from one photo to the next. Photos are compared by `eventId` because
+  // `parsePlacePhotos` rebuilds the objects on every update.
+  setCurrentPhoto(photo) {
+    if (photo?.eventId !== this.currentPhoto?.eventId) {
+      this.captionExpanded = false;
+      this.captionClamped = false;
+    }
     this.currentPhoto = photo;
   }
 
   @action
+  selectPhoto(photo) {
+    this.setCurrentPhoto(photo);
+  }
+
+  @action
   handleVisiblePhotoChange(photo) {
-    if (this.currentPhoto !== photo) {
-      this.currentPhoto = photo;
-    }
+    this.setCurrentPhoto(photo);
   }
 
   @action
@@ -219,47 +432,82 @@ export default class PhotoGallery extends Component {
     if (!this.args.photos || this.args.photos.length === 0) return;
 
     if (e.key === 'Escape') {
+      // Innermost first: an expanded description folds back before the gallery
+      // itself closes.
+      if (this.captionExpanded) {
+        this.captionExpanded = false;
+        return;
+      }
       this.handleClose();
       return;
     }
 
-    const currentIndex = this.args.photos.indexOf(this.currentPhoto);
+    const currentIndex = this.args.photos.findIndex(
+      (p) => p.eventId === this.currentPhoto?.eventId
+    );
     if (currentIndex === -1) return;
 
     if (e.key === 'ArrowLeft' && currentIndex > 0) {
-      this.currentPhoto = this.args.photos[currentIndex - 1];
+      this.setCurrentPhoto(this.args.photos[currentIndex - 1]);
     } else if (
       e.key === 'ArrowRight' &&
       currentIndex < this.args.photos.length - 1
     ) {
-      this.currentPhoto = this.args.photos[currentIndex + 1];
+      this.setCurrentPhoto(this.args.photos[currentIndex + 1]);
     }
   }
 
-  @action
-  async copyEventId(closeMenu) {
-    if (this.currentPhoto?.eventId) {
-      let value = this.currentPhoto.eventId;
-      try {
-        const nevent = encodePointer({
-          id: this.currentPhoto.eventId,
-          relays: this.nostrData
-            .getEventRelays(this.currentPhoto.eventId)
-            .slice(0, MAX_NEVENT_RELAY_HINTS),
-          author: this.currentPhoto.pubkey,
-          kind: 360,
-        });
-        if (nevent) value = nevent;
-      } catch (err) {
-        console.warn('Failed to encode nevent, copying raw event ID:', err);
-      }
+  // Builds the most portable reference for the current photo: an `nevent1…`
+  // with relay hints so other clients can resolve it, falling back to the raw
+  // event id if encoding fails.
+  buildEventReference() {
+    const eventId = this.currentPhoto?.eventId;
+    if (!eventId) return null;
 
+    try {
+      const nevent = encodePointer({
+        id: eventId,
+        relays: this.nostrData
+          .getEventRelays(eventId)
+          .slice(0, MAX_NEVENT_RELAY_HINTS),
+        author: this.currentPhoto.pubkey,
+        kind: 360,
+      });
+      if (nevent) return nevent;
+    } catch (err) {
+      console.warn('Failed to encode nevent, using raw event ID:', err);
+    }
+
+    return eventId;
+  }
+
+  @action
+  async copyEventId(closeMenu, e) {
+    e?.stopPropagation();
+    const reference = this.buildEventReference();
+    if (reference) {
       try {
-        await navigator.clipboard.writeText(value);
+        await copyText(reference);
         this.toast.show('Event ID copied to clipboard');
       } catch (err) {
         console.error('Failed to copy event ID:', err);
         this.toast.show('Failed to copy event ID');
+      }
+    }
+    closeMenu();
+  }
+
+  @action
+  async copyShareLink(closeMenu, e) {
+    e?.stopPropagation();
+    const reference = this.buildEventReference();
+    if (reference) {
+      try {
+        await copyText(toAbsoluteUrl(`/e/${reference}`));
+        this.toast.show('Share link copied to clipboard');
+      } catch (err) {
+        console.error('Failed to copy share link:', err);
+        this.toast.show('Failed to copy share link');
       }
     }
     closeMenu();
@@ -292,71 +540,69 @@ export default class PhotoGallery extends Component {
   }
 
   deletePhotoTask = task(async () => {
-    const deletedEventId = this.currentPhoto.eventId;
-    const deletedIndex = this.args.photos?.indexOf(this.currentPhoto) ?? -1;
+    // Hold the photo for the duration of the task: `args.photos` may drop the
+    // event once the kind 5 is added to the store below.
+    const photo = this.currentPhoto;
+    const deletedEventId = photo.eventId;
+    const deletedIndex =
+      this.args.photos?.findIndex((p) => p.eventId === deletedEventId) ?? -1;
 
     try {
       // Publish Nostr kind: 5 deletion event first so we don't end up with dead blossom links on a failure
       const tags = [['e', deletedEventId]];
 
-      if (this.currentPhoto.placeIdentifier) {
-        tags.push(['i', this.currentPhoto.placeIdentifier]);
+      if (photo.placeIdentifier) {
+        tags.push(['i', photo.placeIdentifier]);
       }
 
-      const event = await EventFactory.fromKind(5)
-        .content('Deleted photo')
-        .modifyPublicTags(() => tags)
+      const event = await withMarcoClientTag(
+        EventFactory.fromKind(5)
+          .content('Deleted photo')
+          .modifyPublicTags(() => tags)
+      )
         .as(this.nostrAuth.signer)
         .sign();
-      const responses = await this.nostrRelay.publish(
-        this.nostrData.activeWriteRelays,
-        event
-      );
-      this.nostrData.recordPublishResult(event.id, responses);
+      const responses = await this.nostrData.publishEvent(event);
       if (!responses?.some((res) => res.ok)) {
-        throw new Error('Failed to publish deletion event.');
+        throw new Error(this.nostrData.publishFailureMessage(responses));
       }
 
       // Remove from local store by adding the kind 5 to it
       this.nostrData.store.add(event);
 
-      // Now that the event is published, try to delete from Blossom
+      // Now that the event is published, try to delete from Blossom.
+      // Prefer the event's `x` hashes (primary + derived images); fall back
+      // to extracting them from the URLs for legacy events without `x`.
       const hashRegex = /[0-9a-f]{64}/i;
+      const hashes =
+        photo.hashes?.length > 0
+          ? photo.hashes
+          : [photo.url, photo.thumbUrl]
+              .map((url) => url?.match(hashRegex)?.[0])
+              .filter(Boolean);
 
-      if (this.currentPhoto.url) {
-        const match = this.currentPhoto.url.match(hashRegex);
-        if (match) {
-          try {
-            await this.blossom.delete(match[0]);
-          } catch (e) {
-            console.warn('Failed to delete main image from blossom:', e);
-          }
-        }
-      }
-
-      if (this.currentPhoto.thumbUrl) {
-        const match = this.currentPhoto.thumbUrl.match(hashRegex);
-        if (match) {
-          try {
-            await this.blossom.delete(match[0]);
-          } catch (e) {
-            console.warn('Failed to delete thumb image from blossom:', e);
-          }
+      for (const hash of new Set(hashes)) {
+        try {
+          await this.blossom.delete(hash);
+        } catch (e) {
+          console.warn(`Failed to delete blob ${hash} from blossom:`, e);
         }
       }
 
       this.toast.show('Photo deleted successfully');
 
-      // Navigate to the next remaining photo, or close the gallery if none left.
-      // this.args.photos may be stale until Glimmer re-renders, so filter locally.
+      // Navigate to the next remaining photo, or close the gallery if none
+      // left. `this.args.photos` may be stale until Glimmer re-renders, so
+      // filter locally.
       const remaining = (this.args.photos || []).filter(
         (p) => p.eventId !== deletedEventId
       );
       if (remaining.length === 0) {
         this.handleClose();
       } else {
-        this.currentPhoto =
-          remaining[Math.min(deletedIndex, remaining.length - 1)];
+        this.setCurrentPhoto(
+          remaining[Math.min(deletedIndex, remaining.length - 1)]
+        );
       }
     } catch (e) {
       console.error('Failed to delete photo:', e);
@@ -371,6 +617,7 @@ export default class PhotoGallery extends Component {
         @bindKeyboard={{this.bindKeyboard}}
         @handleKeydown={{this.handleKeydown}}
         @copyEventId={{this.copyEventId}}
+        @copyShareLink={{this.copyShareLink}}
         @canDeletePhoto={{this.canDeletePhoto}}
         @deletePhoto={{this.deletePhoto}}
         @handleClose={{this.handleClose}}
@@ -381,11 +628,23 @@ export default class PhotoGallery extends Component {
         @selectPhoto={{this.selectPhoto}}
         @uploaderName={{this.uploaderName}}
         @photoDate={{this.photoDate}}
+        @photoDateUtc={{this.photoDateUtc}}
+        @isWikipediaPhoto={{this.isWikipediaPhoto}}
+        @photoCredit={{this.photoCredit}}
+        @photoLicense={{this.photoLicense}}
+        @photoLicenseUrl={{this.photoLicenseUrl}}
+        @photoSourceUrl={{this.photoSourceUrl}}
+        @photoDateLabel={{this.photoDateLabel}}
         @triggerIcon={{this.triggerIcon}}
         @openZap={{this.openZap}}
         @closeZap={{this.closeZap}}
         @zapModalOpen={{this.zapModalOpen}}
         @canZapPhoto={{this.canZapPhoto}}
+        @photoDescription={{this.photoDescription}}
+        @captionExpanded={{this.captionExpanded}}
+        @captionClamped={{this.captionClamped}}
+        @toggleCaption={{this.toggleCaption}}
+        @measureCaption={{this.measureCaption}}
       />
     {{else}}
       {{#in-element this.destinationElement}}
@@ -394,6 +653,7 @@ export default class PhotoGallery extends Component {
           @bindKeyboard={{this.bindKeyboard}}
           @handleKeydown={{this.handleKeydown}}
           @copyEventId={{this.copyEventId}}
+          @copyShareLink={{this.copyShareLink}}
           @canDeletePhoto={{this.canDeletePhoto}}
           @deletePhoto={{this.deletePhoto}}
           @handleClose={{this.handleClose}}
@@ -404,11 +664,23 @@ export default class PhotoGallery extends Component {
           @selectPhoto={{this.selectPhoto}}
           @uploaderName={{this.uploaderName}}
           @photoDate={{this.photoDate}}
+          @photoDateUtc={{this.photoDateUtc}}
+          @isWikipediaPhoto={{this.isWikipediaPhoto}}
+          @photoCredit={{this.photoCredit}}
+          @photoLicense={{this.photoLicense}}
+          @photoLicenseUrl={{this.photoLicenseUrl}}
+          @photoSourceUrl={{this.photoSourceUrl}}
+          @photoDateLabel={{this.photoDateLabel}}
           @triggerIcon={{this.triggerIcon}}
           @openZap={{this.openZap}}
           @closeZap={{this.closeZap}}
           @zapModalOpen={{this.zapModalOpen}}
           @canZapPhoto={{this.canZapPhoto}}
+          @photoDescription={{this.photoDescription}}
+          @captionExpanded={{this.captionExpanded}}
+          @captionClamped={{this.captionClamped}}
+          @toggleCaption={{this.toggleCaption}}
+          @measureCaption={{this.measureCaption}}
         />
       {{/in-element}}
     {{/if}}
