@@ -60,6 +60,11 @@ export default class StorageService extends Service {
     this.rs.on('features-loaded', () => {
       this.rs.removeEventListener('pod-not-selected', revealPodSelection);
       this.rs.on('pod-not-selected', revealPodSelection);
+      // The widget finishes an LWS login, and rs.js waits for it, so attach it
+      // when the login page sends the user back.
+      if (RemoteStorage.LWS?.isRedirect(window.location.href)) {
+        this.showConnectWidget();
+      }
     });
 
     this.rs.on('ready', () => {

@@ -33,6 +33,42 @@ module('Unit | Service | storage', function (hooks) {
     }
   });
 
+  for (const [name, pendingState, attached] of [
+    ['attaches the widget to finish an LWS login', 'lws-state', 1],
+    ['leaves the login of another storage to rs.js', 'other-state', 0],
+  ]) {
+    test(name, async function (assert) {
+      const pendingKey = 'remotestorage:lws:openid-pending';
+      const originalUrl = window.location.href;
+      const redirectUri = new URL(window.location.pathname, originalUrl).href;
+      const container = document.createElement('div');
+      container.id = 'rs-widget-container';
+      document.body.appendChild(container);
+      window.sessionStorage.setItem(
+        pendingKey,
+        JSON.stringify({ redirectUri, state: pendingState })
+      );
+      window.history.replaceState(null, '', '?code=test&state=lws-state');
+      let service;
+      try {
+        service = this.owner.lookup('service:storage');
+        await new Promise((resolve) =>
+          service.rs.on('features-loaded', resolve)
+        );
+        assert.strictEqual(
+          container.querySelectorAll('.rs-widget').length,
+          attached
+        );
+        assert.strictEqual(service.isWidgetOpen, attached === 1);
+      } finally {
+        window.history.replaceState(null, '', originalUrl);
+        window.sessionStorage.removeItem(pendingKey);
+        service?.widget.destroy();
+        container.remove();
+      }
+    });
+  }
+
   test('refreshPlace skips invalid places', async function (assert) {
     let service = this.owner.lookup('service:storage');
     let result = await service.refreshPlace({});
