@@ -1,49 +1,33 @@
-# Agent Instructions for Marco
+# Instructions for agents
 
-Marco is a privacy-respecting, unhosted maps application that allows users to connect their own remote storage to sync place bookmarks across apps and devices.
+This repository is a Ponder Source fork of an open source app. All our app
+forks use the same `AGENTS.md`, `CLAUDE.md` and `CONTRIBUTING.md`. The upstream
+project may have different ones, and those do not apply here. When you merge
+from upstream, keep our versions of these three files.
 
-## Relevant Commands
+What is specific to this app is in [APP_NOTES.md](APP_NOTES.md): its upstream,
+its commands and how its code is organized. Read it before you start.
 
-All commands must be executed using `pnpm`. Never use `npm`.
+## Working in this fork
 
-- **Install dependencies:** `pnpm install`
-- **Start development server:** `pnpm start` (Runs Vite)
-- **Run tests:** `pnpm test` (Builds and runs via Testem)
-- **Linting:**
-  - `pnpm lint` (Runs ESLint, Stylelint, Prettier, and ember-template-lint concurrently)
-  - `pnpm lint:fix` (Automatically fixes linting and formatting errors)
+- You may commit, push branches and open pull requests in this fork without
+  asking first.
+- Never open a pull request on the upstream repository. GitHub often suggests
+  upstream as the base of a fork's pull request, so always name the
+  `pondersource` repository as the base yourself.
+- Start each branch from the latest default branch of this fork.
+- Run the checks listed in [APP_NOTES.md](APP_NOTES.md) before you open a pull
+  request, and say in the pull request which ones you ran.
 
-### NEVER RUN
+## Published files
 
-- `pnpm build` (only run for releases by the devs)
-- `git add`, `git commit`, or any other commands that modify git history or the staging area
+- Merging to the default branch can publish the live site.
+- The Atomic app catalog points to a versioned file, such as
+  `atomic/<app>-0.1.0.js`, by its address and its checksum. Never change or
+  remove a version that has been published. Give a change a new version number
+  and a new file.
 
-## Application Architecture & Frameworks
+## Licenses and credits
 
-### Core Stack
-
-- **Framework:** Ember.js (Octane / Polaris editions). The project heavily uses modern Ember paradigms including `.gjs` (template-tag format), `@glimmer/component`, and `@glimmer/tracking`.
-- **Build System:** Vite coupled with Embroider (`@embroider/vite`) for fast, modern asset compilation.
-
-### Mapping & Geocoding
-
-- **Maps:** Uses OpenLayers (`ol` and `ol-mapbox-style`) for rendering the map interface.
-- **Search:** Uses the Photon API (via `app/services/photon.js`) for geocoding and search functionality.
-- **Data Source:** OpenStreetMap (OSM) data is fetched and parsed to display rich place details.
-
-### Storage & Authentication
-
-- **RemoteStorage:** The app is "unhosted" meaning user data isn't locked in a central database. It uses `remotestoragejs` and `@remotestorage/module-places` to sync bookmarks to a user's chosen storage provider. (Managed in `app/services/storage.js`).
-- **OSM Auth:** Allows users to log into OpenStreetMap using OAuth 2.0 PKCE (`oauth2-pkce`) to fetch user info and potentially interact with OSM directly (Managed in `app/services/osm-auth.js`).
-
-### Directory Structure Highlights
-
-- `app/components/`: UI components using `.gjs` (Glimmer JS with embedded `<template>` tags).
-- `app/services/`: Core business logic, state management, and API integrations.
-- `app/utils/`: Helper functions for geohashing, parsing OSM tags, icon mapping, and link formatting.
-- `tests/`: Comprehensive QUnit test suite containing unit, integration, and acceptance tests.
-
-### Key Libraries
-
-- `ember-concurrency` / `ember-lifeline`: Managing async tasks and debouncing.
-- `remotestorage-widget`: The UI widget for connecting to a RemoteStorage provider.
+Keep the license files, `REDISTRIBUTION.md` where there is one, and the credits
+to the upstream authors.
