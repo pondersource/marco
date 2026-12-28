@@ -1,0 +1,10 @@
+{
+  "names": {
+    "_": "72424a5bdb8b3e6bcb2731643d43b26f3e3750ae61e5d601719aabd12ee94316"
+  },
+  "relays": {
+    "72424a5bdb8b3e6bcb2731643d43b26f3e3750ae61e5d601719aabd12ee94316": [
+      "wss://nostr.kosmos.org"
+    ]
+  }
+}

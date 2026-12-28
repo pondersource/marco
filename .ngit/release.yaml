@@ -1,0 +1,38 @@
+# Release manifest for `ngit release publish` (NIP-82).
+#
+# Gitea is canonical; this mirrors each release to Nostr with the archive
+# hosted on Blossom. Publishing needs the release identity's signer available to
+# ngit: the same npub the repository is announced under, which must stay the
+# same for every release. The `pubkey` below is enforced by ngit before any
+# upload. See https://ngit.dev/releases/manifest for the field reference.
+schema: 1
+identifier: earth.marco.Marco
+pubkey: npub1raustrrh5gjwt03zdj8syn9vmt2dwsv9t467m8c3gua636uxu89svgdees
+name: Marco
+summary: Unhosted maps app
+description: |
+  Marco is a privacy-respecting, unhosted maps app. It enhances OpenStreetMap
+  with decentralized user data and content, and syncs your place bookmarks via
+  your own remote storage across apps and devices.
+license: AGPL-3.0-only
+website: https://marco.earth
+repository: nostr://npub1raustrrh5gjwt03zdj8syn9vmt2dwsv9t467m8c3gua636uxu89svgdees/relay.ngit.dev/marco
+icon: https://marco.earth/icons/icon-512.png
+release_notes: CHANGELOG.md
+publication:
+  blossom_servers:
+    - https://blossom.kosmos.org
+  add_application_platforms: true
+assets:
+  # Built by scripts/release.sh from the tagged release/ tree. `{version}`
+  # expands to the release version (for example 1.41.0). Marco is a web app, so
+  # the archive is published for the `web` platform and the checksum is
+  # platform-agnostic; explicit MIME types keep the release metadata precise.
+  - file: dist/marco-{version}.tar.gz
+    filename: marco-{version}.tar.gz
+    platforms: [web]
+    mime: application/gzip
+  - file: dist/marco-{version}.tar.gz.sha256
+    filename: marco-{version}.tar.gz.sha256
+    platform_agnostic: true
+    mime: text/plain

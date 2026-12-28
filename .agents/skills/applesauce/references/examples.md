@@ -1,0 +1,152 @@
+# Examples
+
+Example source files included with this skill. Read the matching file from `assets/examples/` when you need a complete implementation.
+
+- `assets/examples/app-data/manager.tsx` — Sync, inspect, edit and delete all of a user's NIP-78 app-specific data using the NIP-77 sync loader
+- `assets/examples/app-handlers/open-with.tsx` — Resolve the apps your follows trust to open any nostr address, using NIP-89 recommendations
+- `assets/examples/app-handlers/publisher.tsx` — Manage the NIP-89 handler information (kind 31990) for your apps: browse, preview, edit, test, and delete handlers with AppHandlerFactory
+- `assets/examples/app-handlers/recommendations.tsx` — Manage your NIP-89 app recommendations: review the handlers you recommend per event kind and add or remove them
+- `assets/examples/articles/blog.tsx` — Browse a user's blog: pick a pubkey, see all their articles, and read them
+- `assets/examples/articles/rendering.tsx` — Create and display long-form articles with comments using NIP-23
+- `assets/examples/badges/editor.tsx` — Edit profile badge pins: reorder, add from awards, and remove
+- `assets/examples/badges/profile.tsx` — Render profile badges via casts and inspect who issued each award
+- `assets/examples/blossom/server-manager.tsx` — Blossom Server Manager for managing Blossom servers for decentralized content hosting
+- `assets/examples/bookmarks/manager.tsx` — Manage your public and hidden NIP-51 bookmarks, loading each bookmarked article from its author's outboxes and each note from your inboxes and outboxes
+- `assets/examples/cache/nostr-idb.tsx` — Nostr IDB Cache for caching events using IndexedDB with nostr-idb for offline support and faster loading
+- `assets/examples/cache/window.nostrdb.tsx` — Window NostrDB Cache for caching events using window.nostrdb.js for fast local storage and retrieval
+- `assets/examples/cache/worker-relay.tsx` — Worker Relay Cache using Web Workers with worker-relay for background event caching and processing
+- `assets/examples/calendar/map.tsx` — Display calendar events on an interactive map with geolocation
+- `assets/examples/calendar/timeline.tsx` — Browse NIP-52 events in a calendar with month, week, three-day, and day views
+- `assets/examples/cashu-wallet/admin.tsx` — Admin dashboard for the NIP-60 Cashu wallet implementation with management and debugging panels
+- `assets/examples/cashu-wallet/cashu-wallet.tsx` — Full-featured NIP-60 Cashu wallet with token management, nutzaps, and Lightning integration
+- `assets/examples/cashu-wallet/mint-discovery.tsx` — Discover and browse Cashu mint information and recommendations from the Nostr network
+- `assets/examples/cashu-wallet/multiple-wallets.tsx` — Minimal lightning wallet that switches between WebLN, NWC, and a NIP-60 Cashu backend
+- `assets/examples/casting/custom.tsx` — Define a custom cast class for NIP-34 repository announcements. Ordinary clients should use the built-in GitRepository cast; this example teaches cast construction.
+- `assets/examples/comment/feed.tsx` — Display a feed of comments with threading and reply functionality
+- `assets/examples/contacts/manager.tsx` — Browse any user's contact list, or sign in to follow and unfollow people from your own
+- `assets/examples/contacts/open-ranking.tsx` — Score contacts with an ORE provider that supports ORE-02.
+- `assets/examples/contacts/trusted-assertions.tsx` — Score contacts using assertions from trusted NIP-85 providers.
+- `assets/examples/database/turso-wasm.tsx` — Store and query events using Turso WASM database with SQLite in the browser
+- `assets/examples/database/worker-relay.tsx` — An example of using Web Workers and SQLite WASM with the @snort/worker-relay package for persisting events to a SQLite database
+- `assets/examples/emojis/packs.tsx` — Browse emoji packs published on a relay and inspect every emoji in a selected pack
+- `assets/examples/feed/hide-spam-replies.tsx` — Hide reply spam from a live feed with the on-device nspam classifier from applesauce-extra
+- `assets/examples/feed/loading-reactions.tsx` — Stress-test batched reaction event loading for a dense, virtualized relay feed
+- `assets/examples/feed/pow-notes.tsx` — Display notes with proof of work (mining difficulty) requirements
+- `assets/examples/feed/reactions-timeline.tsx` — Display a timeline of reactions (likes, reposts) with user profiles and caching
+- `assets/examples/feed/relay-timeline.tsx` — Display a real-time timeline of notes from a selected relay with caching support
+- `assets/examples/feed/spam-filter.tsx` — Score live replies from ten popular relays with the nspam on-device spam classifier and measure how fast it runs in the browser
+- `assets/examples/file/explorer.tsx` — Browse kind 1063 file metadata events with reactive filters and cast-driven UI
+- `assets/examples/file/publisher.tsx` — Upload a file to the user's blossom servers, build a kind 1063 event, and publish it to outbox relays.
+- `assets/examples/gift-wrap/dashboard.tsx` — Sync every NIP-59 gift wrap a set of relays will serve, authenticating with NIP-42 where required, and rank the recipients
+- `assets/examples/gift-wrap/generator.tsx` — Stress-test a recipient's NIP-59 inbox with valid messages and faults at every encryption layer
+- `assets/examples/gift-wrap/receiver.tsx` — Receive, decrypt and durably store every NIP-59 gift wrap for an account with shared automatic and manual processing
+- `assets/examples/git/favorite-repos-feed.tsx` — Public feed of users' favorite Git repositories from NIP-51 lists
+- `assets/examples/git/grasp-server-manager.tsx` — Grasp server manager for NIP-34 user grasp lists (kind 10317)
+- `assets/examples/git/issues-dashboard.tsx` — A GitHub-style issues dashboard across your NIP-34 repositories with a query bar, synced as fast as possible with NIP-77
+- `assets/examples/git/pull-request-dashboard.tsx` — A GitHub-style inbox of patches and pull requests across all of your NIP-34 repositories, synced with NIP-77
+- `assets/examples/git/repo-issues.tsx` — A GitHub-style issues page for a single NIP-34 repository, loaded with incremental per-relay NIP-77 sync
+- `assets/examples/git/repo-pull-requests.tsx` — A GitHub-style pull requests page for a single NIP-34 repository, loaded with incremental per-relay NIP-77 sync
+- `assets/examples/git/repo-search-feed.tsx` — Search NIP-34 repository announcements via NIP-50 on ngit index relay
+- `assets/examples/git/repository-manager.tsx` — A tabbed, GitHub-style settings page for managing every field of your NIP-34 git repositories
+- `assets/examples/group/community.tsx` — Discord-style community client that treats a NIP-29 relay as a server and its groups as channels
+- `assets/examples/group/groups.tsx` — Browse and manage Nostr groups with metadata and member information
+- `assets/examples/group/relay-chat.tsx` — Group chat functionality using relay-based messaging
+- `assets/examples/group/threads.tsx` — Display threaded conversations within groups with replies
+- `assets/examples/hashtags/explore.tsx` — Explore and browse content by hashtags with filtering
+- `assets/examples/highlight/article.tsx` — Create and publish highlights on articles by selecting text, with markdown rendering and mention support
+- `assets/examples/highlight/timeline.tsx` — Display a timeline of highlighted articles and content
+- `assets/examples/loader/event-counts.tsx` — Progressively load reaction, comment, repost and zap counts for a scrolling feed with the count service
+- `assets/examples/loader/infinite-scroll.tsx` — Infinite scroll a user's notes from their NIP-65 outbox relays without jumps, driven by intersection observers
+- `assets/examples/loader/parallel-async-loading.tsx` — Load multiple user profiles in parallel with async operations
+- `assets/examples/loader/social-graph.tsx` — Crawl a user's follow graph out to several hops to stress test the social graph loader's speed and completeness
+- `assets/examples/loader/sync-loader.tsx` — Confidently load a set of events from multiple relays using NIP-77 negentropy sync with a paginated request fallback
+- `assets/examples/loader/timeline-scrubber.tsx` — Scrub a user's timeline backward and forward across their NIP-65 outbox relays to stress test the timeline loader
+- `assets/examples/messages/gift-wrap.tsx` — A NIP-17 inbox that keeps decrypted messages in an encrypted AsyncRumorStore so conversations survive reloads without decrypting again
+- `assets/examples/messages/legacy.tsx` — A LegacyMessagesClient inbox with cached history, encrypted storage, recoverable sends and explicit decryption
+- `assets/examples/messages/ndr.tsx` — A double-ratchet NdrMessagesClient with direct chats, groups, encrypted attachments, reactions, receipts, typing, and app-key device management
+- `assets/examples/messages/personal-notes.tsx` — Private notes and replies using an account-scoped WrappedMessagesClient
+- `assets/examples/moderation/reported-media.tsx` — Sync every NIP-56 report from a set of relays, load the reported events in bulk and review the reported images and videos
+- `assets/examples/moderation/reported-users.tsx` — Sync every NIP-56 report from a set of relays and rank the most reported users and the most active reporters
+- `assets/examples/moderation/reports.tsx` — Sync every NIP-56 report from a set of relays and get an overview of reasons, activity, reporters and targets
+- `assets/examples/moderation/social-graph.tsx` — Sync the reports and mute lists published by a user and their contacts to see who their social graph mutes and reports
+- `assets/examples/mutes/manager.tsx` — Browse any user's mute list, or sign in to add and remove public and private mutes on your own
+- `assets/examples/napplet/browser.tsx` — A simple timeline of NIP-5D napplet manifests with links to open them
+- `assets/examples/napplet/handlers.tsx` — Sync a napplet store to discover archetypes and intents, then pick the napplets that handle each of them with public or private kind 31129 preferences
+- `assets/examples/napplet/identity.tsx` — Run a built-in napplet that reads your identity and performs common social actions through the kehto host
+- `assets/examples/napplet/loader.tsx` — Run NIP-5D napplets with the kehto runtime, using applesauce as the cache-first data layer behind every NAP
+- `assets/examples/napplet/messages.tsx` — Plugs multiple messaging protocol adapters into a built-in or pasted napplet through NAP-DM
+- `assets/examples/napplet/outbox-feed.tsx` — Run a built-in napplet that reads a live feed from its authors' outboxes while the host tunes the outbox relay selection
+- `assets/examples/napplet/outbox-publish.tsx` — Run a built-in napplet that publishes a note to the user's outboxes and every mentioned user's inboxes, then reads it back
+- `assets/examples/napplet/outbox-relays.tsx` — Run a built-in napplet that maps a contact list onto the outbox relays the host selects, with coverage, missing and orphaned users
+- `assets/examples/napplet/store.tsx` — A NIP-5D napplet app store with relay, NIP-50 search, author, contacts, archetype and capability filters
+- `assets/examples/negentrapy/mentions.tsx` — Display notes with user mentions and highlight mentioned users
+- `assets/examples/negentrapy/note-reactions.tsx` — Display reactions (likes, reposts) on notes with user information
+- `assets/examples/negentrapy/relay-difference.tsx` — Compare events across different relays to see differences in data availability
+- `assets/examples/notes/composing.tsx` — Compose and publish notes with @ mentions and media uploads to configured Blossom servers.
+- `assets/examples/notes/rendering.tsx` — Render formatted notes and media with Blossom server fallbacks.
+- `assets/examples/notes/simple-composer.tsx` — Compose notes with @ mentions, live previews, and Blossom file uploads.
+- `assets/examples/notifications/mentions.tsx` — A full page notifications view that syncs every note and comment that @ mentions a user with NIP-77, then syncs the full thread of a selected mention
+- `assets/examples/notifications/threads.tsx` — A thread activity dashboard that syncs every NIP-10 and NIP-22 thread the signed in user is part of with NIP-77 and measures how fast each sync step completes
+- `assets/examples/notifications/zaps.tsx` — A creator dashboard that syncs every zap the signed in user received with NIP-77, summarizes earnings and lets the creator thank zappers with comments and reactions
+- `assets/examples/nsite/feed.tsx` — A live relay feed of NIP-5A nsites with a cast-driven details dialog, snapshots, copy lineage and social activity
+- `assets/examples/nutzap/contacts.tsx` — Send nutzaps (Lightning payments via Cashu) to contacts with mint quotes
+- `assets/examples/nutzap/zap-feed.tsx` — Display a feed of nutzaps (Lightning payments) with user information
+- `assets/examples/nutzap/zap-profile.tsx` — Display nutzap information on user profiles with mint details
+- `assets/examples/nwc/auth-uri.tsx` — Create and parse wallet authentication URIs for Nostr Wallet Connect (NIP-47)
+- `assets/examples/nwc/connection-string.tsx` — Parse and display wallet connection strings with support detection
+- `assets/examples/nwc/simple-wallet.tsx` — Simple wallet interface for paying invoices and sending Lightning payments via Nostr Wallet Connect
+- `assets/examples/nwc/transactions.tsx` — View and manage wallet transaction history with filtering and details
+- `assets/examples/nwc/wallet-info.tsx` — Display wallet information including balance, capabilities, and connection status
+- `assets/examples/nwc/wallet-service.tsx` — Implement a wallet service that handles Nostr Wallet Connect requests and payments
+- `assets/examples/outbox/client-startup.tsx` — Boot a social client by hydrating a local cache, selecting contact outboxes, and syncing lists and metadata
+- `assets/examples/outbox/contacts-sync.tsx` — Sync every event published by a user's contacts in a date range using NIP-77 negentropy and outbox relay selection
+- `assets/examples/outbox/photo-gallery.tsx` — Sync a photographer's notes and every reply, reaction and zap around them with NIP-77 from their outboxes and inboxes, then browse the images as a sortable photo grid
+- `assets/examples/outbox/relay-selection.tsx` — Select optimal relays for publishing events based on mailbox discovery
+- `assets/examples/outbox/social-feed.tsx` — Display a social feed using outbox relays for optimal event distribution
+- `assets/examples/outbox/video-gallery.tsx` — Sync a creator's notes and NIP-71 video events from their outboxes, then browse every video as a grid built from the imeta posters, blurhashes, durations, resolutions and fallback sources
+- `assets/examples/poll/timeline.tsx` — Display polls with voting functionality and results
+- `assets/examples/relay-discovery/attributes.tsx` — Discover and display relay attributes and metadata
+- `assets/examples/relay-discovery/contacts-relays.tsx` — Graph a user's contacts connected to the outbox relays they publish to
+- `assets/examples/relay-discovery/mailbox-map.tsx` — Visualize mailbox relays on a map with geolocation data
+- `assets/examples/relay-discovery/monitor-feed.tsx` — Display relay monitor announcements and status information
+- `assets/examples/relay-discovery/monitors-map.tsx` — Visualize relay monitors on a map with status and location data
+- `assets/examples/relay-discovery/relay-directory.tsx` — Sync the NIP-66 relay reports of a few monitors with the sync loader, then filter and sort the relays by any attribute to discover new ones
+- `assets/examples/relay/completion-conditions.tsx` — Race request completion conditions against one live REQ across many relays and audit what each one keeps and misses
+- `assets/examples/relay/local-liveness.tsx` — Track relay health locally with RelayLiveness while live subscriptions skip relays in cooldown
+- `assets/examples/relay/multi-user-auth.tsx` — Authenticate multiple users on a single relay connection (NIP-42) and watch the per-user auth state
+- `assets/examples/relay/multi-user-sync-auth.tsx` — Run a NIP-77 negentropy sync on a relay that requires NIP-42 auth, waiting for multiple users to authenticate
+- `assets/examples/relay/optimistic-verification.tsx` — Watch OptimisticEventVerifier skip more signature checks as each relay earns trust, with evidence persisted in localForage
+- `assets/examples/relay/remote-monitor-liveness.tsx` — Route subscriptions around offline relays using NIP-66 monitor reports instead of probing relays locally
+- `assets/examples/rx-views/contacts-latest-posts.tsx` — Latest kind 1 post from each contact, fetched from the 3 fastest outbox relays (by RTT from a single monitor)
+- `assets/examples/rx-views/friends-of-friends.tsx` — Browse a user's contact network — click any contact to navigate their connections
+- `assets/examples/rx-views/mailbox-statuses.tsx` — Check the health of a user's inbox and outbox relays using a relay monitor
+- `assets/examples/rx-views/metadata-distribution.tsx` — Check which metadata events are present on a user's outbox relays
+- `assets/examples/search/mentions.tsx` — Search a user's NIP-50 capable inbox relays for events that tag their pubkey
+- `assets/examples/search/open-ranking.tsx` — Search web-of-trust-ranked profiles through an authenticated Open Ranking provider.
+- `assets/examples/search/primal.tsx` — Search for users and content using Primal search API
+- `assets/examples/search/relay.tsx` — Search for users on a NIP-50 capable relay (default relay.ditto.pub)
+- `assets/examples/search/vertex.tsx` — Search for users and content using Vertex search API
+- `assets/examples/signers/accounts.tsx` — Manage multiple Nostr accounts with different signers and switch between them
+- `assets/examples/signers/bunker-provider.tsx` — Create a Nostr Connect provider that allows remote signers to authenticate and sign events
+- `assets/examples/signers/bunker.tsx` — Authenticate and sign events using Nostr Connect (NIP-46) bunker protocol
+- `assets/examples/signers/nbunksec.tsx` — Create and restore nbunksec sessions with an immediate Nostr Connect QR login flow
+- `assets/examples/signers/password.tsx` — Create and manage signers with password-based encryption for private keys
+- `assets/examples/simple/event-deletion.tsx` — Delete notes and events from the Nostr network using deletion events
+- `assets/examples/simple/profile-editor.tsx` — Edit and update your Nostr profile with a live preview of changes
+- `assets/examples/social-graph/nostr-social-graph.tsx` — Load and display social graph connections (follows, followers) between users
+- `assets/examples/stream/viewer.tsx` — View live streams with chat functionality and stream metadata
+- `assets/examples/threading/thread-loading.tsx` — Sync massive hell threads of NIP-10 replies, NIP-22 comments and reactions while skipping dead relays using NIP-66 monitors and local liveness
+- `assets/examples/torrent/feed.tsx` — Browse torrents from a set of relays with their metadata, reactions, zaps and NIP-22 comments
+- `assets/examples/torrent/manager.tsx` — Manage your published NIP-35 torrents: edit them with TorrentFactory.modify and delete old versions with NIP-09
+- `assets/examples/torrent/publisher.tsx` — Build and publish a NIP-35 torrent from a .torrent file or magnet link with TorrentFactory
+- `assets/examples/torrent/search.tsx` — Narrow NIP-35 torrents by several search tags at once with NIP-91 AND filters, external IDs and a category tree
+- `assets/examples/trusted-assertions/manager.tsx` — Discover, add, remove and configure your NIP-85 trusted assertion providers (kind 10040)
+- `assets/examples/user-status/explorer.tsx` — Browse the statuses of a user's contacts loaded from their outboxes, filter by type, and resolve their links
+- `assets/examples/user-status/manager.tsx` — Set and clear your statuses with links, custom emojis, and expiration, and follow your contacts' statuses
+- `assets/examples/user-status/now-playing.tsx` — Publish an expiring music status while playing local audio files and see what your contacts are listening to
+- `assets/examples/zap/dashboard.tsx` — Look up any user and sync every zap they sent with NIP-77 to see who they zapped, which events they zapped and their zapping activity over time
+- `assets/examples/zap/live-graph.tsx` — zap/live-graph
+- `assets/examples/zap/loading-zaps.tsx` — Display a timeline of kind 1 notes with zaps loaded per note via createZapsLoader.
+- `assets/examples/zap/timeline.tsx` — Display a timeline of zaps (Lightning payments) with amounts and recipients
+- `assets/examples/zap/zap-history.tsx` — Visualize zap (Lightning payment) relationships as a graph
+- `assets/examples/zap/zap-modal.tsx` — Zap a note through a modal with amount presets and a QR invoice.

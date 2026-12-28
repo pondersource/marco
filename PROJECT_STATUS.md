@@ -1,10 +1,10 @@
 # Project Status: Marco
 
-**Last Updated:** Wed Apr 1 2026
+**Last Updated:** Mon Dec 7 2026
 
 ## Project Context
 
-We are building **Marco**, a decentralized maps application using **Ember.js** (Octane/Polaris), **Vite**, and **OpenLayers**. The core feature is storing place bookmarks in **RemoteStorage.js**.
+We are building **Marco**, a decentralized maps application using **Ember.js 7.4** (Octane), **Ember CLI 7.4** with Embroider + **Vite**, and **OpenLayers**, running on Node ≥ 22.22 (Node 24 LTS recommended). The core feature is storing place bookmarks in **RemoteStorage.js**.
 
 ## What We Have Done
 

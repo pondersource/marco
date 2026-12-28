@@ -10,6 +10,7 @@ import {
   uniqNormalizedRelays,
 } from 'marco/utils/nostr';
 import { DEFAULT_BLOSSOM_SERVER } from 'marco/services/blossom';
+import { MockNostrRelayAuthService } from 'marco/tests/helpers/mock-nostr';
 
 class MockNostrDataService extends Service {
   @service settings;
@@ -94,6 +95,7 @@ module('Integration | Component | app-menu/settings/nostr', function (hooks) {
 
     this.owner.register('service:nostrData', MockNostrDataService);
     this.owner.register('service:nostrAuth', MockNostrAuthService);
+    this.owner.register('service:nostrRelayAuth', MockNostrRelayAuthService);
     this.settings = this.owner.lookup('service:settings');
     this.onChange = () => {};
   });
@@ -207,6 +209,64 @@ module('Integration | Component | app-menu/settings/nostr', function (hooks) {
     assert.deepEqual(this.settings.nostrWriteRelayExclusions, [
       'wss://mailbox-write.example.com',
     ]);
+  });
+
+  test('auth button only appears for relays that asked for auth', async function (assert) {
+    this.settings.update('nostrWriteRelays', [
+      'wss://custom-write.example.com',
+    ]);
+    this.owner.lookup('service:nostrRelayAuth').authStates = {
+      'wss://mailbox-write.example.com': 'required',
+    };
+
+    const element = await renderAndOpenDetails(this);
+    const rows = writeRows(element);
+
+    const askedRow = rowByText(rows, 'mailbox-write.example.com');
+    const askedBtn = askedRow.querySelector('.btn-auth-relay');
+    assert.dom(askedBtn).exists('shown for a relay that asked');
+    assert.true(
+      askedBtn.classList.contains('is-required'),
+      'reflecting the required state'
+    );
+
+    const quietRow = rowByText(rows, 'custom-write.example.com');
+    assert
+      .dom(quietRow.querySelector('.btn-auth-relay'))
+      .doesNotExist('hidden for a relay that never asked');
+  });
+
+  test('authorized relay shows the auth button and denied relay offers a retry', async function (assert) {
+    this.settings.update('nostrWriteRelays', [
+      'wss://custom-write.example.com',
+    ]);
+    this.owner.lookup('service:nostrRelayAuth').authStates = {
+      'wss://mailbox-write.example.com': 'authorized',
+      'wss://custom-write.example.com': 'denied',
+    };
+
+    const element = await renderAndOpenDetails(this);
+    const rows = writeRows(element);
+
+    const authorizedBtn = rowByText(
+      rows,
+      'mailbox-write.example.com'
+    ).querySelector('.btn-auth-relay');
+    assert.true(
+      authorizedBtn.classList.contains('is-authorized'),
+      'authorized relay keeps the auth button'
+    );
+
+    const deniedRow = rowByText(rows, 'custom-write.example.com');
+    assert.true(
+      deniedRow
+        .querySelector('.btn-auth-relay')
+        .classList.contains('is-denied'),
+      'denied relay keeps the auth button'
+    );
+    assert
+      .dom(deniedRow.querySelector('.retry-relay-auth'))
+      .exists('denied relay offers a retry');
   });
 
   test('media server dropdown shows only the default server when no blossom servers discovered', async function (assert) {

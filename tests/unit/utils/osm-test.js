@@ -107,4 +107,20 @@ module('Unit | Utility | osm', function (hooks) {
     const result = getPlaceType(tags);
     assert.strictEqual(result, null);
   });
+
+  test('getPlaceType uses the water sub-tag for water bodies', function (assert) {
+    assert.strictEqual(
+      getPlaceType({ natural: 'water', water: 'lake' }),
+      'Lake'
+    );
+    assert.strictEqual(
+      getPlaceType({ natural: 'water', water: 'reservoir' }),
+      'Reservoir'
+    );
+  });
+
+  test('getPlaceType falls back to "Water" when natural=water has no sub-tag', function (assert) {
+    const result = getPlaceType({ natural: 'water' });
+    assert.strictEqual(result, 'Water');
+  });
 });

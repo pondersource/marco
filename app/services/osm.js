@@ -132,6 +132,11 @@ export default class OsmService extends Service {
     this.controller = new AbortController();
     const signal = this.controller.signal;
 
+    // Tag keys that make an element a nearby place. `natural` and `place`
+    // cover landmark features (beaches, islands, viewpoints, localities) that
+    // would otherwise be invisible to nearby search. `highway`/`waterway` are
+    // intentionally excluded: named streets and rivers are everywhere and
+    // would swamp the results within a small radius.
     const typeKeys = [
       'amenity',
       'shop',
@@ -142,6 +147,8 @@ export default class OsmService extends Service {
       'craft',
       'building',
       'landuse',
+      'natural',
+      'place',
       'public_transport',
       'aeroway',
     ];

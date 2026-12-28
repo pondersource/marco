@@ -4,6 +4,9 @@ What is specific to this app. The rules that all our forks share are in
 [AGENTS.md](AGENTS.md).
 
 - **Upstream:** [raucao/marco](https://gitea.kosmos.org/raucao/marco)
+- **Merged up to:** version 1.45.0 (28 December 2026). `CHANGELOG.md`, `release/`,
+  `scripts/` and the `tools/release` submodule belong to upstream's releases;
+  our live site does not use them.
 - **Live site:** <https://marco.pondersource.com>, published on every push to
   `master` (`.github/workflows/pages.yml`)
 

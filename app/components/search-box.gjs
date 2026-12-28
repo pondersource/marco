@@ -8,7 +8,17 @@ import { task, timeout } from 'ember-concurrency';
 import Icon from '#components/icon';
 import humanizeOsmTag from '../helpers/humanize-osm-tag';
 import { POI_CATEGORIES } from '../utils/poi-categories';
+import {
+  parseNostrEventReference,
+  nostrEventRouteParam,
+  nostrEventLabel,
+} from '../utils/nostr';
 import { eq, or } from 'ember-truth-helpers';
+
+// Interactive, as-you-type Nostr lookup. Kept short so a pasted reference
+// either resolves quickly or the field stops spinning; a later "Enter" that
+// opens /e/ benefits from the store cache populated by this attempt.
+const NOSTR_LOOKUP_TIMEOUT_MS = 5000;
 
 export default class SearchBoxComponent extends Component {
   @service photon;
@@ -17,11 +27,20 @@ export default class SearchBoxComponent extends Component {
   @service router;
   @service mapUi;
   @service map; // Assuming we might need map context, but mostly we use router
+  @service nostrData;
+  @service toast;
 
   @tracked _internalQuery = '';
   @tracked results = [];
   @tracked isFocused = false;
   @tracked isLoading = false;
+  // Separate from `isLoading` so the spinner only appears while resolving a
+  // Nostr reference, leaving ordinary Photon/category/saved popover UX alone.
+  @tracked isNostrLookup = false;
+
+  // Last completed reference lookup, used to re-apply its outcome on refocus
+  // without a second network round-trip (or duplicate toast). Reset in clear().
+  _lastNostrRef = null;
 
   get query() {
     return this.args.query ?? this._internalQuery;
@@ -44,6 +63,9 @@ export default class SearchBoxComponent extends Component {
     }
 
     if (value.length < 2) {
+      // Cancel any in-flight (e.g. Nostr) lookup so it can't pop a stale row
+      // or toast over an input the user has since shortened.
+      this.searchTask.cancelAll();
       this.results = [];
       return;
     }
@@ -80,6 +102,14 @@ export default class SearchBoxComponent extends Component {
     const query = typeof term === 'string' ? term : this.query;
 
     if (query.length < 2) return;
+
+    // A Nostr event reference opens the /e/ handler instead of running a
+    // Photon/bookmark search.
+    const routeParam = nostrEventRouteParam(query);
+    if (routeParam) {
+      await this.resolveNostrReference(query, routeParam);
+      return;
+    }
 
     this.isLoading = true;
     try {
@@ -131,6 +161,56 @@ export default class SearchBoxComponent extends Component {
     }
   });
 
+  nostrResult(routeParam, event) {
+    const { title, description } = nostrEventLabel(event);
+    return {
+      source: 'nostr',
+      id: routeParam,
+      icon: 'nostrich',
+      title,
+      description,
+    };
+  }
+
+  async resolveNostrReference(query, routeParam) {
+    // Re-apply the cached outcome on refocus rather than re-running a relay
+    // lookup (and re-toasting) for a reference we have already resolved.
+    if (this._lastNostrRef?.param === routeParam) {
+      this.results = this._lastNostrRef.result
+        ? [this._lastNostrRef.result]
+        : [];
+      return;
+    }
+
+    this.isNostrLookup = true;
+    try {
+      const event = await this.nostrData.loadEventByPointer(
+        parseNostrEventReference(query),
+        NOSTR_LOOKUP_TIMEOUT_MS
+      );
+
+      // The query may have changed (or been cleared) while we waited. Drop a
+      // stale outcome instead of toasting or showing a row for the wrong
+      // input; this also covers builds where cancellation does not interrupt
+      // the awaited lookup.
+      if (nostrEventRouteParam(this.query) !== routeParam) {
+        return;
+      }
+
+      const result = event ? this.nostrResult(routeParam, event) : null;
+      this._lastNostrRef = { param: routeParam, result };
+
+      if (result) {
+        this.results = [result];
+      } else {
+        this.results = [];
+        this.toast.show('Could not find this event on any relay.');
+      }
+    } finally {
+      this.isNostrLookup = false;
+    }
+  }
+
   @action
   handleFocus() {
     this.isFocused = true;
@@ -153,6 +233,16 @@ export default class SearchBoxComponent extends Component {
   handleSubmit(event) {
     event.preventDefault();
     if (!this.query) return;
+
+    // A Nostr event reference is opened by the /e/ route; the route reports
+    // its own errors ("not found" / "not linked to a place").
+    const nostrRef = nostrEventRouteParam(this.query);
+    if (nostrRef) {
+      this.results = [];
+      this.isFocused = false;
+      this.router.transitionTo('event', nostrRef);
+      return;
+    }
 
     let queryParams = { q: this.query, selected: null, category: null };
 
@@ -195,6 +285,14 @@ export default class SearchBoxComponent extends Component {
       return;
     }
 
+    if (place.source === 'nostr') {
+      // Open the /e/ handler. Intentionally skip the shared lines below so we
+      // don't overwrite the input with the result label.
+      this.results = [];
+      this.router.transitionTo('event', place.id);
+      return;
+    }
+
     this.query = place.title;
     if (this.args.onQueryChange) {
       this.args.onQueryChange(place.title);
@@ -233,6 +331,7 @@ export default class SearchBoxComponent extends Component {
     this.osm.cancelAll();
     this.photon.cancelAll();
 
+    this._lastNostrRef = null;
     this.query = '';
     this.results = [];
     if (this.args.onQueryChange) {
@@ -271,9 +370,10 @@ export default class SearchBoxComponent extends Component {
               (eq this.mapUi.loadingState.type "text")
               (eq this.mapUi.loadingState.type "category")
               (eq this.mapUi.loadingState.type "nearby")
+              this.isNostrLookup
             )
           }}
-            <Icon @name="loading-ring" @size={{20}} />
+            <Icon @name="loading-ring" @size={{20}} class="search-spinner" />
           {{else}}
             <Icon @name="search" @size={{20}} @color="#5f6368" />
           {{/if}}

@@ -8,7 +8,14 @@ export default class ContributionsController extends Controller {
   @service mapUi;
   @service nostrAuth;
   @service contributions;
-  @service storage;
+
+  get scrollKey() {
+    return 'contributions';
+  }
+
+  get returnRoute() {
+    return { name: 'contributions' };
+  }
 
   loadContributionsTask = task({ restartable: true }, async (pubkey) => {
     if (!pubkey) return;
@@ -16,7 +23,7 @@ export default class ContributionsController extends Controller {
   });
 
   get scrollTop() {
-    return this.mapUi.getScrollPosition('contributions');
+    return this.mapUi.getScrollPosition(this.scrollKey);
   }
 
   get items() {
@@ -31,12 +38,14 @@ export default class ContributionsController extends Controller {
   selectContribution(item) {
     if (!item) return;
 
-    const sidebarContent = document.querySelector('.sidebar-content');
+    const sidebarContent = document.querySelector(
+      '.sheet-top .sidebar-content'
+    );
     if (sidebarContent) {
-      this.mapUi.saveScrollPosition('contributions', sidebarContent.scrollTop);
+      this.mapUi.saveScrollPosition(this.scrollKey, sidebarContent.scrollTop);
     }
 
-    this.mapUi.returnToRoute = { name: 'contributions' };
+    this.mapUi.returnToRoute = this.returnRoute;
     this.mapUi.showSidebar();
     this.mapUi.preventNextZoom = true;
 

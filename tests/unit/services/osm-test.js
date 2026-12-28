@@ -518,4 +518,32 @@ module('Unit | Service | osm', function (hooks) {
     assert.strictEqual(fetchCalled, 0, 'API was not hit');
     assert.strictEqual(result.title, 'Warm In-Memory');
   });
+
+  test('getNearbyPois lets natural and place landmarks through the Overpass query', async function (assert) {
+    let service = this.owner.lookup('service:osm');
+    service.settings = { overpassApi: 'http://test-api' };
+
+    let requestedUrl;
+    service.fetchWithRetry = async (url) => {
+      requestedUrl = url;
+      return { ok: true, json: async () => ({ elements: [] }) };
+    };
+
+    await service.getNearbyPois(12.1541, 119.8183, 50);
+
+    const query = new URL(requestedUrl).searchParams.get('data');
+
+    assert.true(
+      query.includes('natural'),
+      'query allows natural features such as named beaches'
+    );
+    assert.true(
+      query.includes('place'),
+      'query allows place features such as named islands and localities'
+    );
+    assert.false(
+      query.includes('highway'),
+      'query still excludes named streets'
+    );
+  });
 });

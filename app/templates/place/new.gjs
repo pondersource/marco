@@ -1,9 +1,9 @@
 import Component from '@glimmer/component';
 import { service } from '@ember/service';
 import { action } from '@ember/object';
-import { on } from '@ember/modifier';
 import PlaceEditForm from '#components/place-edit-form';
-import Icon from '#components/icon';
+import DrawerHeader from '#components/drawer-header';
+import bottomSheet from '../../modifiers/bottom-sheet';
 
 export default class PlaceNewTemplate extends Component {
   @service router;
@@ -57,16 +57,13 @@ export default class PlaceNewTemplate extends Component {
 
   <template>
     {{#if this.mapUi.isSidebarVisible}}
-      <div class="sidebar">
-        <div class="sidebar-header">
-          <h2><Icon @name="plus-circle" @size={{20}} @color="#ea4335" />
-            New Place</h2>
-          <button
-            type="button"
-            class="close-btn"
-            {{on "click" this.close}}
-          ><Icon @name="x" @size={{20}} @color="#333" /></button>
-        </div>
+      <div class="sidebar" {{bottomSheet detent="medium" onDismiss=this.close}}>
+        <DrawerHeader
+          @title="New Place"
+          @icon="plus-circle"
+          @iconColor="#ea4335"
+          @onClose={{this.close}}
+        />
 
         <div class="sidebar-content">
           <p class="helper-text">
