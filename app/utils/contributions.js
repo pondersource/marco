@@ -11,6 +11,17 @@ import { extractMediaHashes } from './photo-tags';
 
 const HOUR_IN_SECONDS = 60 * 60;
 
+export function getContributionStats(items) {
+  const places = new Set();
+  let photoCount = 0;
+  for (const item of items) {
+    if (item.type !== 'photo') continue;
+    if (item.placeIdentifier) places.add(item.placeIdentifier);
+    photoCount += item.photos.length;
+  }
+  return { placeCount: places.size, photoCount };
+}
+
 /**
  * A single contribution timeline entry.
  *

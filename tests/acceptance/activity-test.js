@@ -222,6 +222,7 @@ module('Acceptance | activity', function (hooks) {
         await click('.activity-summary');
         assert.strictEqual(currentURL(), `/u/${npub}`);
         assert.dom('.contribution-item').exists({ count: 7 });
+        assert.dom('.contribution-stats').hasText('7 places 7 photos');
         await click('.back-btn');
         assert.strictEqual(currentURL(), '/activity');
         assert.dom('.activity-summary').exists({ count: 1 });

@@ -1,6 +1,6 @@
 import Component from '@glimmer/component';
 import { action } from '@ember/object';
-import { tracked } from '@glimmer/tracking';
+import { cached, tracked } from '@glimmer/tracking';
 import { on } from '@ember/modifier';
 import Icon from './icon';
 import DrawerHeader from './drawer-header';
@@ -12,9 +12,19 @@ import not from 'ember-truth-helpers/helpers/not';
 import or from 'ember-truth-helpers/helpers/or';
 import restoreScroll from '../modifiers/restore-scroll';
 import bottomSheet from '../modifiers/bottom-sheet';
+import { getContributionStats } from '../utils/contributions';
+
+function formatCount(count) {
+  return count.toLocaleString();
+}
 
 export default class ContributionsTimelineComponent extends Component {
   @tracked isNostrConnectModalOpen = false;
+
+  @cached
+  get stats() {
+    return getContributionStats(this.args.items);
+  }
 
   @action
   openNostrConnectModal(event) {
@@ -69,6 +79,18 @@ export default class ContributionsTimelineComponent extends Component {
               to places.</p>
           {{/if}}
         {{else}}
+          <div class="contribution-stats">
+            <span>
+              <Icon @name="map-pin" @size={{16}} @color="currentColor" />
+              <strong>{{formatCount this.stats.placeCount}}</strong>
+              {{if (eq this.stats.placeCount 1) "place" "places"}}
+            </span>
+            <span>
+              <Icon @name="feather-camera" @size={{16}} @color="currentColor" />
+              <strong>{{formatCount this.stats.photoCount}}</strong>
+              {{if (eq this.stats.photoCount 1) "photo" "photos"}}
+            </span>
+          </div>
           <ul class="contributions-list">
             {{#each @items as |item|}}
               {{#if (eq item.type "photo")}}
