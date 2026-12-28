@@ -3,6 +3,7 @@ import { action } from '@ember/object';
 import { tracked } from '@glimmer/tracking';
 import {
   EMPTY,
+  Subject,
   from,
   timeout,
   filter,
@@ -168,6 +169,8 @@ export default class NostrDataService extends Service {
   // when its author matches the referenced event's author).
   _eventAuthors = new Map();
   _provenanceReady = null;
+  // A second relay can establish trust without a new EventStore insertion.
+  trustChanges$ = new Subject();
 
   // Set of pubkeys from the user's follow list (kind 3 contacts) for O(1)
   // trust lookups. Rebuilt whenever contacts change.
@@ -480,6 +483,7 @@ export default class NostrDataService extends Service {
     } catch (e) {
       console.debug('[nostr-data] Failed to hydrate relay provenance', e);
     }
+    this.trustChanges$.next();
   }
 
   // Record that `eventId` was seen on `relayUrl`. Merges into the existing
@@ -493,6 +497,7 @@ export default class NostrDataService extends Service {
     }
     if (set.has(relayUrl)) return;
     set.add(relayUrl);
+    this.trustChanges$.next(eventId);
     const urls = Array.from(set);
     // Fire-and-forget persistence; never blocks the render path.
     this.localForage.set(PROVENANCE_STORE, eventId, urls).catch((e) => {
@@ -988,9 +993,15 @@ export default class NostrDataService extends Service {
         this.myContributionEvents = events;
       });
 
-    // 2. Populate the store from the local Nostr IDB cache (instant)
+    await this.loadContributions(pubkey);
+  }
+
+  // Populate the shared store without changing the connected account's timeline.
+  async loadContributions(pubkey) {
+    if (!pubkey) return;
+    const filters = [{ kinds: [360, 5], authors: [pubkey] }];
     try {
-      await this._cachePromise;
+      await Promise.all([this._cachePromise, this._provenanceReady]);
 
       const cachedEvents = await this.cache.query(filters);
 
@@ -1001,17 +1012,15 @@ export default class NostrDataService extends Service {
       }
     } catch (e) {
       console.warn(
-        '[nostr-data] Failed to read my contributions from local Nostr IDB cache',
+        '[nostr-data] Failed to read contributions from local Nostr IDB cache',
         e
       );
     }
 
-    // 3. Request fresh events from the network in the background (captures
-    // provenance; own-author events bypass trust filtering anyway).
-    this._requestContentWithProvenance(
+    return this._requestContentWithProvenance(
       this.activeReadRelays,
       filters,
-      '[nostr-data] Error fetching my contribution events:'
+      '[nostr-data] Error fetching contribution events:'
     );
   }
 
@@ -1560,6 +1569,7 @@ export default class NostrDataService extends Service {
       .subscribe((contacts) => {
         this.contacts = contacts;
         this._contactPubkeys = new Set(contacts.map((c) => c.pubkey));
+        this.trustChanges$.next();
 
         // ContactsModel emits an empty array before the kind 3 event is loaded,
         // so only resolve "contacts loaded" once the event is actually present.
@@ -1891,6 +1901,7 @@ export default class NostrDataService extends Service {
 
   willDestroy() {
     super.willDestroy(...arguments);
+    this.trustChanges$.complete();
     this._cleanupSubscriptions();
     this._clearProfileSubs();
     this._attemptedProfilePubkeys.clear();

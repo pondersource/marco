@@ -14,6 +14,16 @@ release. Do not edit release notes in the forge or on Nostr.
 
 ## [Unreleased]
 
+### Added
+
+- Open a public profile from an avatar in Activity to browse that user's
+  photo contributions and visit the places they shared.
+- My Contributions and public profiles now show the total number of distinct
+  places and photos in the contribution list.
+- Home and Explore now show up to five consecutive photo contributions per
+  person, then summarize the remaining photos and distinct places with a
+  link to their profile. Incoming zaps stay visible.
+
 ## [1.45.0] - 2026-12-27
 
 ### Added

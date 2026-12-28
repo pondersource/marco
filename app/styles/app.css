@@ -3364,10 +3364,32 @@ button.create-place {
 }
 
 /* Contributions Timeline */
+.contribution-stats {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  margin: -1rem -1rem 0;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--divider-color);
+  color: #666;
+  font-size: 0.95rem;
+
+  & > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+
+  & strong {
+    color: var(--body-text-color);
+  }
+}
+
 .contributions-list {
   list-style: none;
   padding: 0;
-  margin: -1rem -1rem 0;
+  margin: 0 -1rem;
 }
 
 .contribution-item {
@@ -3614,6 +3636,28 @@ button.create-place {
   margin: -1rem -1rem 0;
 }
 
+.activity-summary {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--divider-color);
+  background: var(--secondary-background-color);
+  color: #666;
+  text-decoration: none;
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+
+  & strong {
+    color: var(--body-text-color);
+  }
+
+  &:hover {
+    background: var(--hover-bg);
+  }
+}
+
 .activity-load-more {
   list-style: none;
   text-align: center;
@@ -3627,7 +3671,26 @@ button.create-place {
   align-items: center;
 }
 
-.activity-item {
+.sender-avatar,
+.sender-avatar-placeholder {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #f0f0f0;
+}
+
+.sender-avatar-placeholder {
+  background: #e0e0e0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.activity-row {
+  position: relative;
+  box-sizing: border-box;
   width: 100%;
   text-align: left;
   border: none;
@@ -3646,28 +3709,29 @@ button.create-place {
     background: var(--hover-bg);
   }
 
-  & .sender-avatar {
-    flex-shrink: 0;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    object-fit: cover;
-    background: #f0f0f0;
+  /* Stretch the place button over the row, leaving the profile link above it. */
+  & .activity-item::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
   }
 
-  & .sender-avatar-placeholder {
-    flex-shrink: 0;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: #e0e0e0;
+  & .profile-link {
+    position: relative;
+    z-index: 2;
     display: flex;
-    align-items: center;
-    justify-content: center;
-    color: #999;
+    border-radius: 50%;
   }
 
   & .header {
+    background: none;
+    padding: 0;
+    border: none;
+    font: inherit;
+    text-align: left;
+    color: inherit;
+    cursor: pointer;
     display: flex;
     align-items: baseline;
     justify-content: space-between;

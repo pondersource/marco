@@ -11,6 +11,7 @@ export default class MapUiService extends Service {
   @tracked creationCoordinates = null;
   @tracked returnToSearch = false;
   @tracked returnToRoute = null;
+  @tracked profileFromActivity = false;
   @tracked currentCenter = null;
   @tracked currentBounds = null;
   @tracked currentZoom = null;

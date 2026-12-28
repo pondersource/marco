@@ -1,12 +1,14 @@
 import Component from '@glimmer/component';
 import { action } from '@ember/object';
-import { tracked } from '@glimmer/tracking';
+import { cached, tracked } from '@glimmer/tracking';
 import { on } from '@ember/modifier';
 import Icon from './icon';
 import DrawerHeader from './drawer-header';
 import TabNav from './tab-nav';
 import ActivityZapItem from './activity-zap-item';
 import ActivityPhotoItem from './activity-photo-item';
+import ActivitySummaryItem from './activity-summary-item';
+import { collapseActivityItems } from '../utils/activity';
 import Modal from './modal';
 import NostrConnect from './nostr-connect';
 import not from 'ember-truth-helpers/helpers/not';
@@ -18,6 +20,11 @@ import bottomSheet from '../modifiers/bottom-sheet';
 
 export default class ActivityTimelineComponent extends Component {
   @tracked isNostrConnectModalOpen = false;
+
+  @cached
+  get displayItems() {
+    return collapseActivityItems(this.args.items);
+  }
 
   tabs = [
     { label: 'Home', value: 'home' },
@@ -75,11 +82,13 @@ export default class ActivityTimelineComponent extends Component {
           <p class="empty-state">No activity yet.</p>
         {{else}}
           <ul class="activity-list">
-            {{#each @items as |item|}}
+            {{#each this.displayItems as |item|}}
               {{#if (eq item.type "zap")}}
                 <ActivityZapItem @item={{item}} @onSelect={{@onSelect}} />
               {{else if (eq item.type "photo")}}
                 <ActivityPhotoItem @item={{item}} @onSelect={{@onSelect}} />
+              {{else if (eq item.type "summary")}}
+                <ActivitySummaryItem @item={{item}} />
               {{/if}}
             {{/each}}
             <li

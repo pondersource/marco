@@ -17,6 +17,7 @@ Router.map(function () {
   });
   this.route('contributions');
   this.route('activity');
+  this.route('profile', { path: '/u/:npub' });
   this.route('oauth', function () {
     this.route('osm-callback', { path: '/osm/callback' });
   });

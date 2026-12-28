@@ -1,5 +1,8 @@
 import { module, test } from 'qunit';
-import { groupPhotoContributions } from 'marco/utils/contributions';
+import {
+  getContributionStats,
+  groupPhotoContributions,
+} from 'marco/utils/contributions';
 
 function makePhotoEvent({
   id,
@@ -33,6 +36,33 @@ function makeDeletionEvent({ id, targetId, pubkey = 'pubkey-1' }) {
 }
 
 module('Unit | Utility | contributions', function () {
+  test('stats count places once across visits and include all surviving photos', function (assert) {
+    const entries = groupPhotoContributions([
+      makePhotoEvent({ id: 'a', created_at: 100 }),
+      makePhotoEvent({ id: 'b', created_at: 101 }),
+      makePhotoEvent({ id: 'c', created_at: 20000 }),
+      makePhotoEvent({
+        id: 'd',
+        created_at: 300,
+        placeIdentifier: 'osm:way:123',
+      }),
+      makePhotoEvent({
+        id: 'e',
+        created_at: 400,
+        placeIdentifier: 'osm:node:456',
+      }),
+      makeDeletionEvent({ id: 'delete', targetId: 'e' }),
+    ]);
+    assert.deepEqual(getContributionStats(entries), {
+      placeCount: 2,
+      photoCount: 4,
+    });
+    assert.deepEqual(getContributionStats([]), {
+      placeCount: 0,
+      photoCount: 0,
+    });
+  });
+
   test('groupPhotoContributions returns empty for no events', function (assert) {
     assert.deepEqual(groupPhotoContributions([]), []);
     assert.deepEqual(groupPhotoContributions(null), []);

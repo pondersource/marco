@@ -2,6 +2,7 @@ import Component from '@glimmer/component';
 import { service } from '@ember/service';
 import { on } from '@ember/modifier';
 import Icon from './icon';
+import UserAvatar from './user-avatar';
 
 // The header row shared by every drawer/sidebar sheet.
 //
@@ -72,7 +73,9 @@ export default class DrawerHeaderComponent extends Component {
             {{#if @logo}}
               <span class="app-logo-icon">{{@logo}}</span>
             {{/if}}
-            {{#if @icon}}
+            {{#if @profile}}
+              <UserAvatar @src={{@profile.avatar}} />
+            {{else if @icon}}
               <Icon @name={{@icon}} @size={{20}} @color={{this.iconColor}} />
             {{/if}}
             <span class="sidebar-header-title-text">{{@title}}</span>
@@ -81,23 +84,27 @@ export default class DrawerHeaderComponent extends Component {
       {{else if this.desktopWithBack}}
         {{#if @title}}
           <h2 class="sidebar-header-text-centered">
-            {{#if @icon}}
+            {{#if @profile}}
+              <UserAvatar @src={{@profile.avatar}} />
+            {{else if @icon}}
               <span class="sidebar-header-icon-wrapper">
                 <Icon @name={{@icon}} @size={{20}} @color={{this.iconColor}} />
               </span>
             {{/if}}
-            {{@title}}
+            <span class="sidebar-header-title-text">{{@title}}</span>
           </h2>
         {{/if}}
       {{else if @title}}
-        <h2>
+        <h2 class="sidebar-header-title">
           {{#if @logo}}
             <span class="app-logo-icon">{{@logo}}</span>
           {{/if}}
-          {{#if @icon}}
+          {{#if @profile}}
+            <UserAvatar @src={{@profile.avatar}} />
+          {{else if @icon}}
             <Icon @name={{@icon}} @size={{20}} @color={{this.iconColor}} />
           {{/if}}
-          {{@title}}
+          <span class="sidebar-header-title-text">{{@title}}</span>
         </h2>
       {{/if}}
 
