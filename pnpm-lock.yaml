@@ -54,8 +54,8 @@ importers:
         specifier: ^1.5.4
         version: 1.5.4
       remotestoragejs:
-        specifier: file:vendor/remotestoragejs-2.0.0-beta.10-pondersource.11-listings.1.tgz
-        version: file:vendor/remotestoragejs-2.0.0-beta.10-pondersource.11-listings.1.tgz(@inrupt/solid-client-authn-browser@5.0.3)(@inrupt/solid-client@4.0.0)(typescript@5.9.3)
+        specifier: file:vendor/remotestoragejs-2.0.0-beta.10-pondersource.12.tgz
+        version: file:vendor/remotestoragejs-2.0.0-beta.10-pondersource.12.tgz(@inrupt/solid-client-authn-browser@5.0.3)(@inrupt/solid-client@4.0.0)(typescript@5.9.3)
       rxjs:
         specifier: ^7.8.2
         version: 7.8.2
@@ -5176,9 +5176,9 @@ packages:
     resolution: {integrity: sha512-jXjn3htKpBx+ZBZUBvo9J5xEafgWtaopZ/KU65C9KZ1NLDXKp631pTOm3D68oqg5ce1B19E1wCBIWDM59MP+yw==, tarball: file:vendor/remotestorage-widget-1.8.2-pondersource.6-atomic.1.tgz}
     version: 1.8.2-pondersource.6-atomic.1
 
-  remotestoragejs@file:vendor/remotestoragejs-2.0.0-beta.10-pondersource.11-listings.1.tgz:
-    resolution: {integrity: sha512-jxz5YPH7dKcdE1msFddE9kvMb/gT10WJ1fvSNnc0OkGrmbvWrPhy0OaLZaWmWY8Jd7BXrDs2xnyhOKHtzSe7Kw==, tarball: file:vendor/remotestoragejs-2.0.0-beta.10-pondersource.11-listings.1.tgz}
-    version: 2.0.0-beta.10-pondersource.11-listings.1
+  remotestoragejs@file:vendor/remotestoragejs-2.0.0-beta.10-pondersource.12.tgz:
+    resolution: {integrity: sha512-lA6T4OCkbivbs+jCquMVSKoqyywiprc2ZibbvUsqXs8CmWRnOxG8hVjxwDwFWuNMpwt0cshkyr7d8c+ACC2KZw==, tarball: file:vendor/remotestoragejs-2.0.0-beta.10-pondersource.12.tgz}
+    version: 2.0.0-beta.10-pondersource.12
     peerDependencies:
       '@inrupt/solid-client': ^4.0.0
       '@inrupt/solid-client-authn-browser': ^5.0.2
@@ -12333,7 +12333,7 @@ snapshots:
 
   remotestorage-widget@file:vendor/remotestorage-widget-1.8.2-pondersource.6-atomic.1.tgz: {}
 
-  remotestoragejs@file:vendor/remotestoragejs-2.0.0-beta.10-pondersource.11-listings.1.tgz(@inrupt/solid-client-authn-browser@5.0.3)(@inrupt/solid-client@4.0.0)(typescript@5.9.3):
+  remotestoragejs@file:vendor/remotestoragejs-2.0.0-beta.10-pondersource.12.tgz(@inrupt/solid-client-authn-browser@5.0.3)(@inrupt/solid-client@4.0.0)(typescript@5.9.3):
     dependencies:
       '@azure/msal-browser': 4.29.0
       '@ng-org/orm': 0.1.2-alpha.25
