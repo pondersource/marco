@@ -1,5 +1,11 @@
 import { module, test } from 'qunit';
-import { visit, currentURL, click, waitFor } from '@ember/test-helpers';
+import {
+  visit,
+  currentURL,
+  click,
+  waitFor,
+  rerender,
+} from '@ember/test-helpers';
 import { setupApplicationTest } from 'marco/tests/helpers';
 import Service from '@ember/service';
 import { tracked } from '@glimmer/tracking';
@@ -174,6 +180,53 @@ module('Acceptance | activity', function (hooks) {
       this.load = sinon.stub().resolves();
       data.loadContributions = this.load;
     });
+
+    for (const mode of ['home', 'explore']) {
+      test(`${mode}: summary updates across pages and opens the full profile`, async function (assert) {
+        const activity = this.owner.lookup('service:activity');
+        activity.sourceMode = mode;
+        const post = { ...activity.items[0], type: 'photo' };
+        activity.items = Array.from({ length: 6 }, () => ({ ...post }));
+        await visit('/activity');
+        assert.dom('.activity-item').exists({ count: 5 });
+        assert
+          .dom('.activity-summary')
+          .hasText('Alice shared 1 more photo at 1 place');
+
+        activity.items = [
+          ...activity.items,
+          {
+            ...post,
+            placeIdentifier: 'osm:node:456',
+            photos: [post.photo, post.photo],
+          },
+        ];
+        await rerender();
+        assert.dom('.activity-item').exists({ count: 5 });
+        assert.dom('.activity-summary').exists({ count: 1 });
+        assert
+          .dom('.activity-summary')
+          .hasText('Alice shared 3 more photos at 2 places');
+        this.events.next(
+          activity.items.map((item, i) => ({
+            id: `photo-${i}`,
+            pubkey,
+            kind: 360,
+            created_at: item.createdAt,
+            tags: [
+              ['i', `osm:node:${i + 1}`],
+              ['imeta', `url https://x.com/photo-${i}.jpg`, 'dim 800x600'],
+            ],
+          }))
+        );
+        await click('.activity-summary');
+        assert.strictEqual(currentURL(), `/u/${npub}`);
+        assert.dom('.contribution-item').exists({ count: 7 });
+        await click('.back-btn');
+        assert.strictEqual(currentURL(), '/activity');
+        assert.dom('.activity-summary').exists({ count: 1 });
+      });
+    }
 
     test('zap avatar opens profile, place and back to Activity', async function (assert) {
       await visit('/activity');

@@ -3614,6 +3614,28 @@ button.create-place {
   margin: -1rem -1rem 0;
 }
 
+.activity-summary {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--divider-color);
+  background: var(--secondary-background-color);
+  color: #666;
+  text-decoration: none;
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+
+  & strong {
+    color: var(--body-text-color);
+  }
+
+  &:hover {
+    background: var(--hover-bg);
+  }
+}
+
 .activity-load-more {
   list-style: none;
   text-align: center;

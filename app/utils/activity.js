@@ -16,6 +16,51 @@ import {
 } from 'applesauce-common/helpers';
 import { parsePhotoFromEvent, applyDeletions } from './contributions';
 
+const CONSECUTIVE_PHOTO_LIMIT = 5;
+
+// Work on the merged timeline so incoming zaps always interrupt a photo run.
+// Keep the original entries intact for pagination and live updates.
+export function collapseActivityItems(items, limit = CONSECUTIVE_PHOTO_LIMIT) {
+  const rows = [];
+  let author;
+  let count = 0;
+  let summary;
+  const hiddenPlaces = new Set();
+
+  for (const item of items) {
+    if (item.type !== 'photo' || !item.senderPubkey) {
+      author = null;
+      rows.push(item);
+      continue;
+    }
+
+    if (author !== item.senderPubkey) {
+      author = item.senderPubkey;
+      count = 0;
+      summary = null;
+    }
+    if (++count <= limit) {
+      rows.push(item);
+      continue;
+    }
+
+    if (!summary) {
+      hiddenPlaces.clear();
+      summary = {
+        type: 'summary',
+        sender: item,
+        hiddenPlaceCount: 0,
+        hiddenPhotoCount: 0,
+      };
+      rows.push(summary);
+    }
+    if (item.placeIdentifier) hiddenPlaces.add(item.placeIdentifier);
+    summary.hiddenPlaceCount = hiddenPlaces.size;
+    summary.hiddenPhotoCount += item.photos?.length || (item.photo ? 1 : 0);
+  }
+  return rows;
+}
+
 /**
  * A single activity timeline entry.
  *
