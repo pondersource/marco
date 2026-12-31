@@ -208,8 +208,8 @@ importers:
         specifier: ^3.6.0
         version: 3.6.0
       remotestorage-widget:
-        specifier: file:vendor/remotestorage-widget-1.8.2-pondersource.6-atomic.1.tgz
-        version: file:vendor/remotestorage-widget-1.8.2-pondersource.6-atomic.1.tgz
+        specifier: file:vendor/remotestorage-widget-1.8.2-pondersource.7.tgz
+        version: file:vendor/remotestorage-widget-1.8.2-pondersource.7.tgz
       sinon:
         specifier: ^22.1.0
         version: 22.1.0
@@ -5183,9 +5183,9 @@ packages:
   relativize-url@0.1.1:
     resolution: {integrity: sha512-Z3uvG8fITjw8Xcz6ACzO6QZoI02D574Q6PBKvYUfkOxILtiDV9aOBSeSytIky1bBKX/JeK3/YNqCD9sM5FH+Bw==}
 
-  remotestorage-widget@file:vendor/remotestorage-widget-1.8.2-pondersource.6-atomic.1.tgz:
-    resolution: {integrity: sha512-jXjn3htKpBx+ZBZUBvo9J5xEafgWtaopZ/KU65C9KZ1NLDXKp631pTOm3D68oqg5ce1B19E1wCBIWDM59MP+yw==, tarball: file:vendor/remotestorage-widget-1.8.2-pondersource.6-atomic.1.tgz}
-    version: 1.8.2-pondersource.6-atomic.1
+  remotestorage-widget@file:vendor/remotestorage-widget-1.8.2-pondersource.7.tgz:
+    resolution: {integrity: sha512-6qlolYi0ee9Mo49v4COb3Ju2pw61OhIhi/6lOx3mPMyOaT30LEl2CQUxGm3w1yy99IVuHfDt0vRuKtS5koxwEA==, tarball: file:vendor/remotestorage-widget-1.8.2-pondersource.7.tgz}
+    version: 1.8.2-pondersource.7
 
   remotestoragejs@file:vendor/remotestoragejs-2.0.0-beta.10-pondersource.15.tgz:
     resolution: {integrity: sha512-VJ7KC0+VSEoZa5TKXu7S2VirnZAfoo7NpuY2BpVr6oYZiy6Bw3ctFj7fRRo/dfeCSOVIOGOPWfkgaBzxWqiP0Q==, tarball: file:vendor/remotestoragejs-2.0.0-beta.10-pondersource.15.tgz}
@@ -12352,7 +12352,7 @@ snapshots:
 
   relativize-url@0.1.1: {}
 
-  remotestorage-widget@file:vendor/remotestorage-widget-1.8.2-pondersource.6-atomic.1.tgz: {}
+  remotestorage-widget@file:vendor/remotestorage-widget-1.8.2-pondersource.7.tgz: {}
 
   remotestoragejs@file:vendor/remotestoragejs-2.0.0-beta.10-pondersource.15.tgz(@inrupt/solid-client-authn-browser@5.0.3)(@inrupt/solid-client@4.0.0)(typescript@5.9.3):
     dependencies:
